@@ -1,0 +1,23 @@
+{
+  "counts": {
+    "sft/train": 25,
+    "sft/validation": 6,
+    "sft/test": 6,
+    "cpt/train": 679,
+    "cpt/validation": 113,
+    "cpt/test": 127
+  },
+  "sources": {
+    "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/fault-tolerance/checkpointing.md": "6c5683701f6c6318857fe493cea685e771d4662d254bd064d661989985d5f444",
+    "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/fault-tolerance/state.md": "bb224a6aebbacdcea432a362ff90d0c1308f65fdaf507f76f61f124131065ede",
+    "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/ops/state/checkpoints.md": "b12f356f7a16b4431b1fc99e43977ed5f47bcc54fa5f5dda35d8d827a33332ac",
+    "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/ops/state/savepoints.md": "8a31430011a6fb2dec58380002178b217de2ef66f2a719b7a20749e973932bc2",
+    "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/ops/state/state_backends.md": "e4bdec4dadc6d45043a687895f1656c9e4d683cdbc5f8f2df7bf624a7f365687",
+    "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/operators/windows.md": "c957b94748061efb5bd6b64edf93171aec4f883f6704c1de0de2ec59b27eb0c1",
+    "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/operators/process_function.md": "5d7208bbaa34e7095207af8a02ce09d98565557d91b46e716516b1ca02df903c",
+    "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/operators/asyncio.md": "54d9e8e5823f760d9c05c2d19783b215b1eee825107e85d4a2d89b0f209998a7",
+    "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/operators/overview.md": "70d54a9d1173a1601d4a020f5a04ef6bad4f5f5c50f6cd2ac69582d97b1b331e",
+    "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/event-time/generating_watermarks.md": "d581d280feaf942b3c89167198a68a9938b020796e3a79748e7f460f7ebb136e",
+    "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/execution_mode.md": "d7b7dcb3b4e6729d12b78a994b2b1f671d1b5333e999096c22a398dede5a0e36"
+  }
+}

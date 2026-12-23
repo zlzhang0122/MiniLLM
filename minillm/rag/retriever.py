@@ -82,7 +82,7 @@ class RAG:
             return {"answer": hits[0]["text"], "sources": hits[:1]}
         suffix = f"\n问题：{question}\n回答："
         prompt = "资料："
-        budget = (self.llm.model.config.max_length - max_new_tokens
+        budget = (self.llm.context_length - max_new_tokens
                   - len((prompt + suffix).encode()) - 2)
         sources = []
         for hit in hits:

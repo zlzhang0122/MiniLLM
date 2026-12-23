@@ -4,7 +4,7 @@ from time import perf_counter
 import torch
 import torch.nn.functional as F
 
-from ..data.dataset import samples
+from ..data.dataset import records, samples
 from ..inference.llm import LLM
 from .accuracy import accuracy, recall_at_k
 
@@ -17,7 +17,11 @@ class Evaluator:
     def loss(self, path):
         model = self.llm.model
         total = count = 0
-        for ids, labels in samples(path, model.config.max_length, False):
+        if self.llm.qwen:
+            dataset = (model.example(r, False) for r in records(path, False))
+        else:
+            dataset = samples(path, model.config.max_length, False)
+        for ids, labels in dataset:
             logits = model(torch.tensor([ids], device=self.llm.device))[0]
             targets = torch.tensor(labels, device=self.llm.device)
             total += F.cross_entropy(logits, targets, reduction="sum").item()

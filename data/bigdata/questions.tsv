@@ -1,0 +1,38 @@
+topic	prompt	response
+checkpointing	Flink 如何在代码中启用周期性检查点？	调用执行环境的 enableCheckpointing 方法，传入以毫秒为单位的间隔。
+checkpointing	Flink 检查点为什么要求数据源可以回放？	恢复时需要从快照记录的源位置重新读取后续数据。
+checkpointing	Flink 检查点频率过高会有什么代价？	频繁快照会增加运行时开销，但通常能减少故障后需要回放的数据量。
+checkpointing	Flink 如何限制两个检查点之间的最短暂停时间？	在 CheckpointConfig 上调用 setMinPauseBetweenCheckpoints。
+checkpoints	Flink 大状态生产作业适合哪种检查点存储？	使用 FileSystemCheckpointStorage，将快照写入可靠的分布式存储。
+checkpoints	Flink 的 JobManagerCheckpointStorage 将快照放在哪里？	快照保存在 JobManager 的堆内存中，适合小状态场景。
+checkpoints	Flink 的状态后端与检查点存储各负责什么？	状态后端负责运行中的状态读写，检查点存储负责持久化快照。
+state	Flink 中保存每个用户的单个最近值应该用什么状态？	按用户分区后使用 ValueState。
+state	Flink 如何按键保存一组列表元素？	在键控流上使用 ListState。
+state	Flink MapState 和 ValueState 的数据组织方式有何区别？	MapState 为每个流键维护一组键值对，ValueState 为每个流键维护一个值。
+state	Flink 的键控状态为什么要先执行 keyBy？	keyBy 按键分区，使同一个键的记录访问同一份键控状态。
+state_backends	Flink 的 HashMapStateBackend 将工作状态存储在哪里？	存储在 TaskManager 的 JVM 堆中。
+state_backends	Flink 哪个状态后端支持增量检查点？	EmbeddedRocksDBStateBackend 支持增量检查点。
+state_backends	Flink 作业的状态量超过可用 JVM 堆时如何选后端？	可以选用 EmbeddedRocksDBStateBackend，利用本地磁盘保存工作状态。
+windows	Flink 滚动窗口之间是否有重叠？	没有。滚动窗口按固定长度连续划分时间。
+windows	Flink 滑动窗口何时会发生重叠？	滑动步长小于窗口长度时，相邻窗口会重叠。
+windows	Flink 如何按用户活动的间隔划分会话？	按用户分区，使用会话窗口并设置不活跃间隔。
+windows	Flink 全局窗口为何需要自定义触发器？	全局窗口没有自然结束时间，默认触发器不会触发计算。
+windows	Flink 窗口增量聚合可以使用哪些函数？	可以使用 ReduceFunction 或 AggregateFunction。
+process_function	Flink 哪个回调负责处理定时器触发事件？	onTimer 回调。
+process_function	Flink 如何在 KeyedProcessFunction 中注册事件时间定时器？	通过上下文的 timerService 调用 registerEventTimeTimer。
+process_function	Flink 对同一键和时间戳重复注册同类定时器会怎样？	定时器会去重，到期只触发一次回调。
+overview	Flink 中将一条输入映射为任意数量输出的算子是什么？	flatMap。
+overview	Flink 中一条输入固定产生一条输出的转换是什么？	map。
+overview	Flink 中如何只保留满足条件的记录？	使用 filter 算子并提供布尔判断条件。
+execution_mode	Flink 的 BATCH 执行模式适用于什么数据源？	有界数据源。
+execution_mode	Flink 在 AUTOMATIC 模式遇到无界源时使用什么执行模式？	STREAMING。
+execution_mode	Flink 如何从命令行指定批执行模式？	使用 -Dexecution.runtime-mode=BATCH。
+savepoints	Flink 升级作业时为什么要给有状态算子手动设置 UID？	稳定的 UID 有助于将保存点中的状态映射回对应算子。
+savepoints	Flink 手动创建并用于迁移作业的状态快照叫什么？	Savepoint。
+savepoints	Flink 从保存点恢复时如何明确允许跳过无法映射的状态？	使用 --allowNonRestoredState，并确认可以丢弃对应状态。
+asyncio	Flink Async I/O 中哪个方法保证输出顺序与输入一致？	orderedWait。
+asyncio	Flink Async I/O 中哪个方法允许结果乱序返回？	unorderedWait。
+asyncio	Flink 异步 I/O 的 capacity 参数限制什么？	每个并行实例允许的并发异步请求数量。
+generating_watermarks	Flink 如何避免空闲分区阻碍整体水位线推进？	在 WatermarkStrategy 上配置 withIdleness。
+generating_watermarks	Flink 用哪个方法设置有界乱序的水位线策略？	WatermarkStrategy.forBoundedOutOfOrderness。
+generating_watermarks	Flink 如何限制快速数据源的水位线领先幅度？	通过 withWatermarkAlignment 配置水位线对齐。

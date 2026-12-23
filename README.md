@@ -103,4 +103,43 @@ logits = model.eval()(input_ids)
 
 仅支持无偏置、无注意力 dropout、无 RoPE 缩放、独立输出权重的标准 SiLU 架构。
 转换处理模型参数，不转换分词器。自定义词表请使用对应分词器和张量接口。
-Trainer、LLM 与 Evaluator 的文本接口使用项目自带的 259 项字节词表。
+自研模型的文本接口使用项目自带的 259 项字节词表。Qwen3 使用其原生分词器。
+
+## Qwen3-0.6B 与 Flink 垂类训练
+
+[数据说明](data/bigdata/README.md) · [训练配置](configs/training/qwen3.yaml) · [逐题对比](reports/qwen3-flink-sft.json)
+
+在仓库根目录执行以下命令。原文已随项目提供，下载脚本只补齐缺失文档并校验摘要。
+默认加载 Qwen/Qwen3-0.6B，可用 --model 指向本地的完整基座目录。
+
+```bash
+python -m pip install -e '.[qwen3]'
+python scripts/download_flink.py
+python -m minillm.data.builder
+python scripts/train_qwen3.py --output outputs/qwen3-run
+python scripts/evaluate_qwen3.py outputs/qwen3-run
+python scripts/infer_qwen3.py 'Flink 如何选择状态后端？' --model outputs/qwen3-run
+```
+
+默认仅执行一轮 SFT。训练命令额外指定 --cpt 会先在全部训练文本上做 LoRA 继续预训练，
+指定 --dpo 会在 SFT 后用偏好对训练。DPO 更新前计算固定参考模型的对数概率差。
+使用新的输出目录可避免覆盖现有适配器。默认 CPU FP32，完整基座单独存放。
+输出包含 PEFT 适配器、分词器和 metrics.json。若基座位置变化，在推理或评测时传入
+`--base-model /path/to/Qwen3-0.6B`。
+
+```python
+from minillm import AutoModel, Trainer, LLM, Evaluator
+
+model = AutoModel.from_pretrained("Qwen/Qwen3-0.6B")
+trainer = Trainer(model)
+trainer.sft("data/bigdata/sft/train.jsonl", use_lora=True, rank=8, alpha=16, batch_size=2)
+trainer.save("outputs/flink-adapter")
+llm = LLM("outputs/flink-adapter")
+print(llm.generate("Flink 窗口如何增量聚合？", max_new_tokens=64))
+```
+
+使用原生聊天模板关闭思考模式，SFT 和 DPO 只对回答及结束符计分。
+评测采用贪心生成，最多 32 个新 token。answer_loss 按参考答案 token 加权，
+exact_match 比较去除首尾空白的字符串。逐题报告来自 CPU 上的单轮 SFT，
+未加入 CPT 或 DPO。验证集与测试集各仅 6 题，部分输出被长度上限截断。
+测试集损失从 6.585 降到 4.444，完全匹配均为 0/6，模型仍会编造方法名。

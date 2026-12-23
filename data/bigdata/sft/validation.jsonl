@@ -1,0 +1,6 @@
+{"source": "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/execution_mode.md", "prompt": "Flink 的 BATCH 执行模式适用于什么数据源？", "response": "有界数据源。"}
+{"source": "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/execution_mode.md", "prompt": "Flink 在 AUTOMATIC 模式遇到无界源时使用什么执行模式？", "response": "STREAMING。"}
+{"source": "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/execution_mode.md", "prompt": "Flink 如何从命令行指定批执行模式？", "response": "使用 -Dexecution.runtime-mode=BATCH。"}
+{"source": "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/ops/state/savepoints.md", "prompt": "Flink 升级作业时为什么要给有状态算子手动设置 UID？", "response": "稳定的 UID 有助于将保存点中的状态映射回对应算子。"}
+{"source": "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/ops/state/savepoints.md", "prompt": "Flink 手动创建并用于迁移作业的状态快照叫什么？", "response": "Savepoint。"}
+{"source": "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/ops/state/savepoints.md", "prompt": "Flink 从保存点恢复时如何明确允许跳过无法映射的状态？", "response": "使用 --allowNonRestoredState，并确认可以丢弃对应状态。"}

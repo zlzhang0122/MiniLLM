@@ -60,6 +60,11 @@ class MiniLLM(nn.Module):
 
 class AutoModel:
     @classmethod
+    def from_pretrained(cls, path, **kwargs):
+        from .qwen3 import Qwen3
+        return Qwen3(path, **kwargs)
+
+    @classmethod
     def from_config(cls, path, *, checkpoint=False):
         from .registry import MODELS
 

@@ -16,4 +16,5 @@ include = ["minillm", "minillm.*"]
 namespaces = false
 
 [project.optional-dependencies]
-alignment = ["transformers==4.48.3"]
+alignment = ["transformers==4.51.3"]
+qwen3 = ["transformers==4.51.3", "peft==0.15.2", "accelerate==1.6.0"]

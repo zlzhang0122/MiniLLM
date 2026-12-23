@@ -10,19 +10,32 @@ from ..tokenizer.tokenizer import ANSWER, BOS, EOS, VOCAB_SIZE, encode, prompt_i
 
 
 class LLM:
-    def __init__(self, path, *, device="cpu"):
+    def __init__(self, path, *, device="cpu", base_model=None):
         folder = Path(path)
+        self.device = device
+        self.qwen = not (folder / "config.yaml").exists() and (
+            (folder / "adapter_config.json").exists() or (folder / "config.json").exists()
+            or str(path).startswith("Qwen/"))
+        if self.qwen:
+            self.model = AutoModel.from_pretrained(path, device=device, base_model=base_model)
+            self.context_length = self.model.context_length
+            return
         self.model = AutoModel.from_config(folder / "config.yaml", checkpoint=True)
         if self.model.config.vocab_size != VOCAB_SIZE:
             raise ValueError("LLM 使用固定字节词表，其他词表请直接调用模型并使用对应分词器")
         checkpoint = torch.load(folder / "model.pt", weights_only=True, map_location="cpu")
         self.model.load_state_dict(checkpoint["weights"])
         self.model.to(device).eval()
-        self.device = device
+        self.context_length = self.model.config.max_length
         self.is_chat = checkpoint["is_chat"]
 
     def generate_tokens(self, prompt, *, max_new_tokens=128, temperature=0.0,
                         top_k=0, top_p=1.0, use_cache=True):
+        if self.qwen:
+            yield from self.model.generate_tokens(prompt, max_new_tokens=max_new_tokens,
+                                                  temperature=temperature, top_k=top_k,
+                                                  top_p=top_p, use_cache=use_cache)
+            return
         ids = prompt_ids(prompt) if self.is_chat else [BOS, *encode(prompt)]
         limit = self.model.config.max_length
         if len(ids) > limit or max_new_tokens < 0:
@@ -42,6 +55,9 @@ class LLM:
             ids = [token] if use_cache else ids + [token]
 
     def stream(self, prompt, **options):
+        if self.qwen:
+            yield from self.model.stream(prompt, **options)
+            return
         decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         for token in self.generate_tokens(prompt, **options):
             if text := decoder.decode(bytes([token])):

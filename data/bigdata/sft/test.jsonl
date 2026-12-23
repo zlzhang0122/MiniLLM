@@ -1,0 +1,6 @@
+{"source": "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/operators/asyncio.md", "prompt": "Flink Async I/O 中哪个方法保证输出顺序与输入一致？", "response": "orderedWait。"}
+{"source": "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/operators/asyncio.md", "prompt": "Flink Async I/O 中哪个方法允许结果乱序返回？", "response": "unorderedWait。"}
+{"source": "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/operators/asyncio.md", "prompt": "Flink 异步 I/O 的 capacity 参数限制什么？", "response": "每个并行实例允许的并发异步请求数量。"}
+{"source": "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/event-time/generating_watermarks.md", "prompt": "Flink 如何避免空闲分区阻碍整体水位线推进？", "response": "在 WatermarkStrategy 上配置 withIdleness。"}
+{"source": "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/event-time/generating_watermarks.md", "prompt": "Flink 用哪个方法设置有界乱序的水位线策略？", "response": "WatermarkStrategy.forBoundedOutOfOrderness。"}
+{"source": "https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/dev/datastream/event-time/generating_watermarks.md", "prompt": "Flink 如何限制快速数据源的水位线领先幅度？", "response": "通过 withWatermarkAlignment 配置水位线对齐。"}
