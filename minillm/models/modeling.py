@@ -38,7 +38,9 @@ class MiniLLM(nn.Module):
     def load_hf_weights(self, state_dict):
         return load_hf_weights(self, state_dict)
 
-    def forward(self, ids, *, cache=None):
+    def forward(self, ids, *, cache=None, batch_cache=None):
+        if batch_cache is not None:
+            return self._paged_forward(ids, batch_cache)
         offset = cache[0][0].size(2) if cache else 0
         end = offset + ids.size(1)
         if end > self.config.max_length:
@@ -56,6 +58,17 @@ class MiniLLM(nn.Module):
             cache[:] = updated
             x = x[:, -1:]
         return self.head(self.norm(x))
+
+    def _paged_forward(self, ids, cache):
+        x = self.tokens(ids)
+        cos, sin = self.rotary(cache.positions.flatten(), x.dtype)
+        shape = (ids.size(0), 1, ids.size(1), -1)
+        rotary = (cos.view(shape), sin.view(shape))
+        for i, block in enumerate(self.blocks):
+            def update(k, v, layer=i):
+                return cache.update(k, v, layer)
+            x, _ = block(x, rotary, cache.mask, update)
+        return self.head(self.norm(x[:, -1]))
 
 
 class AutoModel:

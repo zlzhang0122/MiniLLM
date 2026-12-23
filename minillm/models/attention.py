@@ -27,7 +27,9 @@ class CausalAttention(nn.Module):
         q = rotate(split_heads(self.q_proj(x)), *rotary)
         k = rotate(split_heads(self.k_proj(x)), *rotary)
         v = split_heads(self.v_proj(x))
-        if past is not None:
+        if callable(past):
+            k, v = past(k, v)
+        elif past is not None:
             k = torch.cat((past[0], k), dim=2)
             v = torch.cat((past[1], v), dim=2)
         keys = k.repeat_interleave(self.groups, dim=1)

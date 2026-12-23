@@ -143,3 +143,60 @@ print(llm.generate("Flink 窗口如何增量聚合？", max_new_tokens=64))
 exact_match 比较去除首尾空白的字符串。逐题报告来自 CPU 上的单轮 SFT，
 未加入 CPT 或 DPO。验证集与测试集各仅 6 题，部分输出被长度上限截断。
 测试集损失从 6.585 降到 4.444，完全匹配均为 0/6，模型仍会编造方法名。
+
+## 批量推理与 LLMEngine
+
+```python
+from minillm import LLM, SamplingParams
+
+llm = LLM("outputs/qwen3-bigdata", max_num_seqs=8,
+          max_num_batched_tokens=512, num_blocks=128, block_size=16,
+          enable_prefix_caching=True)
+params = SamplingParams(max_tokens=64, temperature=0.7, top_k=40,
+                        top_p=0.9, repetition_penalty=1.1, seed=42)
+outputs = llm.generate(["介绍 Flink", "介绍 Kafka"], params)
+for output in outputs:
+    print(output.request_id, output.text, output.finish_reason)
+```
+
+单个字符串仍返回字符串，字符串列表返回按输入顺序排列的 RequestOutput 列表。
+stream 逐段返回文本。max_new_tokens 是 max_tokens 的兼容别名。
+temperature=0 使用贪心解码。重复、频率和存在惩罚计入提示和已生成的 token。
+同一请求的随机生成器随请求保存，seed 不依赖批次顺序。
+
+需要动态加入、抢占或取消请求时，直接逐步驱动单线程引擎。
+
+```python
+from minillm import LLMEngine, SamplingParams
+
+engine = LLMEngine("outputs/my-model", max_num_seqs=4, max_num_batched_tokens=64)
+engine.add_request("a", "Flink", SamplingParams(max_tokens=32))
+engine.add_request("b", "Kafka", SamplingParams(max_tokens=16))
+while engine.has_unfinished_requests():
+    for result in engine.step():
+        if result.finished:
+            print(result.request_id, result.text, result.finish_reason)
+```
+
+- step 返回该步有输出的请求，text 和 token_ids 是累计结果。分块预填充期间可能返回空列表。
+  stop 表示遇到结束符，length 表示达到生成或上下文上限。
+- FCFS 准入，按步轮转。每步消耗不超过 max_num_batched_tokens 个输入 token。
+  相同本步输入宽度的请求合批，历史长度可以不同。已完成请求释放空间后下一步补位。
+- abort_request(id) 移除等待或运行中的请求。preempt_request(id) 把运行请求退回等待队尾，
+  重新准入时恢复生成历史并重算缺少的 KV。容量不足时默认排队，不自动抢占。
+- 首次缓存推理分配固定 KV 池。默认至多约 4096 个槽，按块向上取整。
+  单个请求按提示长度加最大生成长度减一预留槽位，超出池容量会报错。
+  可用 num_blocks × block_size 调整容量。关闭缓存时完整序列要能放入单步预算。
+- KV 池字节数为 2 × 层数 × 槽数 × KV 头数 × 头维度 × 每元素字节数。
+  开启前缀复用后，已释放请求的完整提示块按 LRU 淘汰，保留最后一个提示 token 重算。
+  在途请求独占块。注意力计算前按页表收集稠密张量，尚无融合的 PagedAttention GPU 内核。
+- 自研模型、旧模型和 Qwen3 共用调度器、采样器和缓存池。Qwen3 通过 Transformers Cache
+  接口向池写入各层 K/V，仍使用原模型的注意力算子。
+
+运行以下 CPU 示例可比较全量重算、KV 缓存与前缀复用，检查逐 token 结果是否一致。
+输出的池大小不包含模型权重和临时张量。短测吞吐量受硬件、线程数及输入长度影响。
+
+```bash
+python examples/benchmark_engine.py outputs/qwen3-bigdata --tokens 8 --threads 6
+python examples/benchmark_engine.py outputs/my-model
+```

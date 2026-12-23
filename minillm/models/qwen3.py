@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-import torch
 from torch import nn
 
 
@@ -59,49 +58,15 @@ class Qwen3(nn.Module):
         self.net.save_pretrained(folder, safe_serialization=True)
         self.tokenizer.save_pretrained(folder)
 
-    def generate_tokens(self, question, *, max_new_tokens=64, temperature=0.0,
-                        top_k=0, top_p=1.0, use_cache=True):
-        from transformers import TopKLogitsWarper, TopPLogitsWarper
+    def generate_tokens(self, question, *, max_new_tokens=64, **options):
+        from ..inference.llm import LLM
 
-        ids = torch.tensor([self.prompt(question)], device=self.device)
-        if ids.size(1) + max_new_tokens > self.context_length or max_new_tokens < 0:
-            raise ValueError("生成长度无效或超出 Qwen3 上下文")
-        if temperature < 0 or not 0 < top_p <= 1 or top_k < 0:
-            raise ValueError("采样参数无效")
-        self.eval()
-        past = None
-        eos = self.net.generation_config.eos_token_id
-        stops = eos if isinstance(eos, list) else [eos]
-        for _ in range(max_new_tokens):
-            with torch.inference_mode():
-                out = self.net(input_ids=ids, past_key_values=past, use_cache=use_cache)
-                scores = out.logits[:, -1]
-                if temperature:
-                    scores = scores / temperature
-                    if top_k:
-                        scores = TopKLogitsWarper(top_k)(ids, scores)
-                    if top_p < 1:
-                        scores = TopPLogitsWarper(top_p)(ids, scores)
-                    token = torch.multinomial(scores.softmax(-1), 1)
-                else:
-                    token = scores.argmax(dim=-1, keepdim=True)
-                value = token.item()
-                if value in stops:
-                    break
-                past = out.past_key_values
-                ids = token if use_cache else torch.cat((ids, token), dim=1)
-            yield value
+        yield from LLM(self).generate_tokens(question, max_new_tokens=max_new_tokens, **options)
 
-    def stream(self, question, **options):
-        pending = []
-        for token in self.generate_tokens(question, **options):
-            pending.append(token)
-            text = self.tokenizer.decode(pending, skip_special_tokens=True)
-            if text and not text.endswith("�"):
-                yield text
-                pending.clear()
-        if pending:
-            yield self.tokenizer.decode(pending, skip_special_tokens=True)
+    def stream(self, question, *, max_new_tokens=64, **options):
+        from ..inference.llm import LLM
+
+        yield from LLM(self).stream(question, max_new_tokens=max_new_tokens, **options)
 
     def generate(self, question, **options):
         return "".join(self.stream(question, **options)).strip()
