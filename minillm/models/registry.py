@@ -1,1 +1,4 @@
-"""模型注册与查找。"""
+from .legacy import LegacyMiniLM
+from .modeling import MiniLLM
+
+MODELS = {"llama": MiniLLM, "legacy": LegacyMiniLM}

@@ -39,3 +39,17 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual([y for _, labels in chunks for y in labels], [*b"abcd", EOS])
             (path / "qa.jsonl").write_text('{"prompt":"Q","response":"A"}', encoding="utf-8")
             self.assertEqual(next(samples(path, 5, True))[1], [-100, -100, 65, EOS])
+
+    def test_unversioned_legacy_checkpoint(self):
+        from minillm.models import ModelConfig
+
+        model = AutoModel.from_config(ModelConfig(architecture="legacy")).eval()
+        ids = torch.tensor([[256, 7, 9]])
+        with tempfile.TemporaryDirectory() as folder:
+            Trainer(model).save(folder)
+            Path(folder, "config.yaml").write_text(
+                "hidden_size: 64\nnum_heads: 4\nnum_layers: 2\nmax_length: 256\n")
+            llm = LLM(folder)
+            torch.testing.assert_close(llm.model(ids), model(ids))
+            self.assertEqual(llm.generate("Q", max_new_tokens=4),
+                             llm.generate("Q", max_new_tokens=4, use_cache=False))

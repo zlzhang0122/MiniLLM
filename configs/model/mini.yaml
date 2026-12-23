@@ -2,3 +2,8 @@ hidden_size: 64
 num_heads: 4
 num_layers: 2
 max_length: 256
+architecture: llama
+num_kv_heads: 2
+intermediate_size: 176
+rms_norm_eps: 0.000001
+rope_theta: 10000.0

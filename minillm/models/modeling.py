@@ -1,40 +1,69 @@
 import torch
 from torch import nn
 
-from ..tokenizer.tokenizer import VOCAB_SIZE
+from .attention import CausalAttention
 from .configuration import ModelConfig
+from .embedding import RotaryEmbedding
+from .mlp import SwiGLU
+from .normalization import RMSNorm
+from .weight_loader import load_hf_weights
 
 
-class MiniLM(nn.Module):
-    """自回归语言模型，输入 [batch, length]，输出各位置的下一字节分数。"""
+class DecoderLayer(nn.Module):
+    def __init__(self, config):
+        super().__init__()
+        self.input_layernorm = RMSNorm(config.hidden_size, config.rms_norm_eps)
+        self.self_attn = CausalAttention(config)
+        self.post_attention_layernorm = RMSNorm(config.hidden_size, config.rms_norm_eps)
+        self.mlp = SwiGLU(config)
+
+    def forward(self, x, rotary, mask, past=None):
+        delta, present = self.self_attn(self.input_layernorm(x), rotary, mask, past)
+        x = x + delta
+        return x + self.mlp(self.post_attention_layernorm(x)), present
+
+
+class MiniLLM(nn.Module):
+    """LLaMA 风格的因果语言模型，默认返回 [batch, length, vocab] 张量。"""
 
     def __init__(self, config: ModelConfig):
         super().__init__()
         self.config = config
-        width = config.hidden_size
-        self.tokens = nn.Embedding(VOCAB_SIZE, width)
-        self.positions = nn.Embedding(config.max_length, width)
-        self.blocks = nn.ModuleList(
-            nn.TransformerEncoderLayer(
-                width, config.num_heads, 4 * width, dropout=0.0,
-                activation="gelu", batch_first=True, norm_first=True,
-            )
-            for _ in range(config.num_layers)
-        )
-        self.norm = nn.LayerNorm(width)
-        self.head = nn.Linear(width, VOCAB_SIZE, bias=False)
+        self.tokens = nn.Embedding(config.vocab_size, config.hidden_size)
+        self.rotary = RotaryEmbedding(config)
+        self.blocks = nn.ModuleList(DecoderLayer(config) for _ in range(config.num_layers))
+        self.norm = RMSNorm(config.hidden_size, config.rms_norm_eps)
+        self.head = nn.Linear(config.hidden_size, config.vocab_size, bias=False)
 
-    def forward(self, ids):
-        length = ids.size(1)
-        positions = torch.arange(length, device=ids.device)
-        x = self.tokens(ids) + self.positions(positions)
-        mask = positions[None, :] > positions[:, None]
-        for block in self.blocks:
-            x = block(x, src_mask=mask, is_causal=True)
+    def load_hf_weights(self, state_dict):
+        return load_hf_weights(self, state_dict)
+
+    def forward(self, ids, *, cache=None):
+        offset = cache[0][0].size(2) if cache else 0
+        end = offset + ids.size(1)
+        if end > self.config.max_length:
+            raise ValueError("输入及缓存长度超过 max_length")
+        positions = torch.arange(offset, end, device=ids.device)
+        mask = torch.arange(end, device=ids.device) > positions[:, None]
+        x = self.tokens(ids)
+        rotary = self.rotary(positions, x.dtype)
+        updated = []
+        for i, block in enumerate(self.blocks):
+            x, present = block(x, rotary, mask, cache[i] if cache else None)
+            if cache is not None:
+                updated.append(present)
+        if cache is not None:
+            cache[:] = updated
+            x = x[:, -1:]
         return self.head(self.norm(x))
 
 
 class AutoModel:
     @classmethod
-    def from_config(cls, path) -> MiniLM:
-        return MiniLM(ModelConfig.load(path))
+    def from_config(cls, path, *, checkpoint=False):
+        from .registry import MODELS
+
+        config = path if isinstance(path, ModelConfig) else ModelConfig.load(path, checkpoint=checkpoint)
+        if config.architecture not in MODELS:
+            raise ValueError(f"未知模型架构 {config.architecture}")
+        return MODELS[config.architecture](config)

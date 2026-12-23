@@ -6,13 +6,15 @@ from pathlib import Path
 import torch
 
 from ..models.modeling import AutoModel
-from ..tokenizer.tokenizer import ANSWER, BOS, EOS, encode, prompt_ids
+from ..tokenizer.tokenizer import ANSWER, BOS, EOS, VOCAB_SIZE, encode, prompt_ids
 
 
 class LLM:
     def __init__(self, path, *, device="cpu"):
         folder = Path(path)
-        self.model = AutoModel.from_config(folder / "config.yaml")
+        self.model = AutoModel.from_config(folder / "config.yaml", checkpoint=True)
+        if self.model.config.vocab_size != VOCAB_SIZE:
+            raise ValueError("LLM 使用固定字节词表，其他词表请直接调用模型并使用对应分词器")
         checkpoint = torch.load(folder / "model.pt", weights_only=True, map_location="cpu")
         self.model.load_state_dict(checkpoint["weights"])
         self.model.to(device).eval()

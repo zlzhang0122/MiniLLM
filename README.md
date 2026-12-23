@@ -70,3 +70,37 @@ print(evaluator.benchmark("你好"))
 for text in llm.stream("你好", temperature=0.8, top_k=20, top_p=0.9):
     print(text, end="", flush=True)
 ```
+
+## 自研 Transformer 与数值对齐
+
+`configs/model/mini.yaml` 默认使用两层 LLaMA 风格解码器。每层包含前置 RMSNorm、
+RoPE、因果注意力、SwiGLU 和残差连接。4 个查询头共享 2 个 KV 头。
+将 `num_kv_heads` 设为 1 可使用 MQA，设为 `num_heads` 可使用 MHA。
+训练和推理共用注意力实现，缓存保留旋转后的键和原始值。
+`LLM` 加载缺少 architecture 字段的旧检查点时走 legacy 路径。
+
+安装可选依赖后，运行包含数值对齐的完整测试。未安装 Transformers 时，对齐测试会跳过。
+
+```bash
+python -m pip install -e '.[alignment]'
+OMP_NUM_THREADS=1 python -m unittest discover -s tests -v
+```
+
+测试在 CPU FP32 下使用随机初始化的 Hugging Face LlamaForCausalLM（eager 注意力），
+无需下载权重。双方使用相同输入和参数，逐项检查 RoPE、RMSNorm、SwiGLU、
+注意力、解码层、logits、移位交叉熵、参数梯度、一次 AdamW 更新和缓存解码。
+绝对与相对容差均为 1e-5。参见 [对齐测试](tests/alignment/test_llama.py)。
+
+若已有标准 Hugging Face LLaMA 实例 `hf_model` 和对应的输入 ID，可直接转换。
+
+```python
+from minillm.models import MiniLLM, ModelConfig
+
+model = MiniLLM(ModelConfig.from_hf(hf_model.config))
+model.load_hf_weights(hf_model.state_dict())
+logits = model.eval()(input_ids)
+```
+
+仅支持无偏置、无注意力 dropout、无 RoPE 缩放、独立输出权重的标准 SiLU 架构。
+转换处理模型参数，不转换分词器。自定义词表请使用对应分词器和张量接口。
+Trainer、LLM 与 Evaluator 的文本接口使用项目自带的 259 项字节词表。

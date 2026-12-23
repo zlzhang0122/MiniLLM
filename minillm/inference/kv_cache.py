@@ -5,6 +5,12 @@ import torch.nn.functional as F
 
 
 def cached_logits(model, ids, cache):
+    if model.config.architecture == "llama":
+        return model(ids, cache=cache)[:, -1]
+    return _legacy_logits(model, ids, cache)
+
+
+def _legacy_logits(model, ids, cache):
     offset = cache[0][0].size(2) if cache else 0
     length = ids.size(1)
     if offset and length != 1:

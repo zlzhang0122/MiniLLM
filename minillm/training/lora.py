@@ -1,4 +1,4 @@
-"""在注意力联合投影和输出层上训练低秩增量。"""
+"""在注意力投影和输出层上训练低秩增量。"""
 
 from contextlib import contextmanager
 
@@ -25,7 +25,13 @@ def lora(model, rank, alpha):
     if rank < 1 or alpha <= 0:
         raise ValueError("rank 和 alpha 必须为正")
     original = [(p, p.requires_grad) for p in model.parameters()]
-    targets = [(block.self_attn, "in_proj_weight") for block in model.blocks]
+    targets = []
+    for block in model.blocks:
+        attn = block.self_attn
+        if isinstance(attn, nn.MultiheadAttention):
+            targets.append((attn, "in_proj_weight"))
+        else:
+            targets.extend((proj, "weight") for proj in (attn.q_proj, attn.k_proj, attn.v_proj))
     targets.append((model.head, "weight"))
     model.requires_grad_(False)
     success = False

@@ -14,3 +14,6 @@ license = {file = "LICENSE"}
 [tool.setuptools.packages.find]
 include = ["minillm", "minillm.*"]
 namespaces = false
+
+[project.optional-dependencies]
+alignment = ["transformers==4.48.3"]
