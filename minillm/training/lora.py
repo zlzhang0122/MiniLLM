@@ -1,0 +1,41 @@
+"""在注意力联合投影和输出层上训练低秩增量。"""
+
+from contextlib import contextmanager
+
+import torch
+from torch import nn
+from torch.nn.utils import parametrize
+
+
+class LowRankUpdate(nn.Module):
+    def __init__(self, weight, rank=8):
+        super().__init__()
+        rows, cols = weight.shape
+        self.a = nn.Parameter(weight.new_empty(rank, cols))
+        self.b = nn.Parameter(weight.new_zeros(rows, rank))
+        nn.init.normal_(self.a, std=cols ** -0.5)
+
+    def forward(self, weight):
+        return weight + self.b @ self.a
+
+
+@contextmanager
+def lora(model):
+    original = [(p, p.requires_grad) for p in model.parameters()]
+    targets = [(block.self_attn, "in_proj_weight") for block in model.blocks]
+    targets.append((model.head, "weight"))
+    model.requires_grad_(False)
+    success = False
+    try:
+        for module, name in targets:
+            update = LowRankUpdate(getattr(module, name))
+            parametrize.register_parametrization(module, name, update)
+        yield
+        success = True
+    finally:
+        # 成功时合并增量，异常时丢弃，恢复普通模型的参数名。
+        for module, name in targets:
+            if parametrize.is_parametrized(module, name):
+                parametrize.remove_parametrizations(module, name, leave_parametrized=success)
+        for parameter, trainable in original:
+            parameter.requires_grad_(trainable)

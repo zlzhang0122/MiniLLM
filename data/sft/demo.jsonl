@@ -1,0 +1,1 @@
+{"prompt":"请解释 Flink Checkpoint 的工作原理","response":"Flink 通过屏障协调算子保存状态快照，故障后从快照恢复。"}

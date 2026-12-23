@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "minillm"
+version = "0.1.0"
+description = "MiniLLM 模型、训练、推理与评测工具包"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["torch>=2.6", "PyYAML>=6"]
+license = {file = "LICENSE"}
+
+[tool.setuptools.packages.find]
+include = ["minillm", "minillm.*"]
+namespaces = false
