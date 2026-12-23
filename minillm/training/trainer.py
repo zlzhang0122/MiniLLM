@@ -5,6 +5,7 @@ import torch
 import yaml
 from torch.nn.functional import cross_entropy
 
+from ..data.collator import batches
 from ..data.dataset import samples
 from .lora import lora
 
@@ -14,27 +15,28 @@ class Trainer:
         self.model = model
         self.is_chat = False
 
-    def pretrain(self, path, *, epochs=1, lr=0.003):
-        return self._fit(path, epochs, lr, sft=False, use_lora=False)
+    def pretrain(self, path, *, epochs=1, lr=0.003, batch_size=1):
+        return self._fit(path, epochs, lr, batch_size, sft=False, use_lora=False)
 
-    def sft(self, path, *, use_lora=False, epochs=1, lr=0.003):
-        loss = self._fit(path, epochs, lr, sft=True, use_lora=use_lora)
+    def sft(self, path, *, use_lora=False, epochs=1, lr=0.003, batch_size=1, rank=8, alpha=8):
+        loss = self._fit(path, epochs, lr, batch_size, sft=True, use_lora=use_lora, rank=rank, alpha=alpha)
         self.is_chat = True
         return loss
 
-    def _fit(self, path, epochs, lr, *, sft, use_lora):
+    def _fit(self, path, epochs, lr, batch_size, *, sft, use_lora, rank=8, alpha=8):
         if epochs < 1:
             raise ValueError("epochs 必须为正整数")
         model = self.model.train()
         device = next(model.parameters()).device
-        with lora(model) if use_lora else nullcontext():
+        with lora(model, rank, alpha) if use_lora else nullcontext():
             optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=lr)
             for _ in range(epochs):
                 total = steps = 0
-                for inputs, labels in samples(path, model.config.max_length, sft):
+                dataset = samples(path, model.config.max_length, sft)
+                for inputs, labels in batches(dataset, batch_size, device):
                     optimizer.zero_grad(set_to_none=True)
-                    logits = model(torch.tensor([inputs], device=device))
-                    loss = cross_entropy(logits[0], torch.tensor(labels, device=device))
+                    logits = model(inputs)
+                    loss = cross_entropy(logits.transpose(1, 2), labels)
                     loss.backward()
                     optimizer.step()
                     total += loss.item()

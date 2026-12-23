@@ -1,9 +1,12 @@
+import codecs
+from .kv_cache import cached_logits
+from .sampler import sample
 from pathlib import Path
 
 import torch
 
 from ..models.modeling import AutoModel
-from ..tokenizer.tokenizer import ANSWER, BOS, EOS, decode, encode, prompt_ids
+from ..tokenizer.tokenizer import ANSWER, BOS, EOS, encode, prompt_ids
 
 
 class LLM:
@@ -16,21 +19,33 @@ class LLM:
         self.device = device
         self.is_chat = checkpoint["is_chat"]
 
-    @torch.inference_mode()
-    def generate(self, prompt: str, *, max_new_tokens=128) -> str:
-        """贪心解码，仅返回新增内容。每个普通 token 对应一个字节。"""
+    def generate_tokens(self, prompt, *, max_new_tokens=128, temperature=0.0,
+                        top_k=0, top_p=1.0, use_cache=True):
         ids = prompt_ids(prompt) if self.is_chat else [BOS, *encode(prompt)]
         limit = self.model.config.max_length
-        if len(ids) > limit:
-            raise ValueError("提示词超出 max_length")
-        result = []
+        if len(ids) > limit or max_new_tokens < 0:
+            raise ValueError("提示词超出上下文或生成长度为负")
+        cache = []
         for _ in range(min(max_new_tokens, limit - len(ids) + 1)):
-            logits = self.model(torch.tensor([ids], device=self.device))[0, -1]
-            logits[[BOS, ANSWER]] = -torch.inf
-            # EOS 可终止生成，其他控制符不应出现在正文中。
-            token = logits.argmax().item()
+            with torch.inference_mode():
+                inputs = torch.tensor([ids], device=self.device)
+                if use_cache:
+                    logits = cached_logits(self.model, inputs, cache)[0]
+                else:
+                    logits = self.model(inputs)[0, -1]
+                token = sample(logits, temperature, top_k, top_p)
             if token == EOS:
                 break
-            result.append(token)
-            ids.append(token)
-        return decode(result)
+            yield token
+            ids = [token] if use_cache else ids + [token]
+
+    def stream(self, prompt, **options):
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        for token in self.generate_tokens(prompt, **options):
+            if text := decoder.decode(bytes([token])):
+                yield text
+        if tail := decoder.decode(b"", final=True):
+            yield tail
+
+    def generate(self, prompt: str, **options) -> str:
+        return "".join(self.stream(prompt, **options))

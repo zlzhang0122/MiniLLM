@@ -4,4 +4,7 @@ from .models.modeling import AutoModel
 from .training.trainer import Trainer
 from .inference.llm import LLM
 
-__all__ = ["AutoModel", "Trainer", "LLM"]
+from .rag.retriever import RAG
+from .evaluation.benchmark import Evaluator
+
+__all__ = ["AutoModel", "Trainer", "LLM", "RAG", "Evaluator"]
