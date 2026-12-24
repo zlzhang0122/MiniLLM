@@ -47,12 +47,15 @@ def main():
     parser.add_argument("--frames", type=int, default=17)
     parser.add_argument("--fps", type=int, default=8)
     parser.add_argument("--steps", type=int, default=30)
+    parser.add_argument("--adapter", type=Path)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     if min(args.height, args.width, args.frames, args.fps, args.steps) < 1 or (
         args.height % 16 or args.width % 16 or args.frames % 4 != 1
     ):
         parser.error("positive sizes required, spatial multiples of 16 and 4k+1 frames")
+    if args.manifest and args.adapter:
+        parser.error("--adapter is for generation only")
     device = "cuda" if torch.cuda.is_available() else "cpu"
     dtype = torch.bfloat16 if device == "cuda" and torch.cuda.is_bf16_supported() else torch.float32
     model = args.model.resolve(strict=True)
@@ -64,6 +67,10 @@ def main():
         dataset = VideoDataset(args.manifest, args.frames, args.fps, args.height, args.width)
         prepare(pipe, dataset, args.output, model)
     else:
+        if args.adapter:
+            from peft import PeftModel
+            adapter = PeftModel.from_pretrained(pipe.transformer, str(args.adapter.resolve(strict=True)))
+            pipe.transformer = adapter.merge_and_unload().eval()
         frames = pipe(prompt=args.prompt, height=args.height, width=args.width,
                       num_frames=args.frames, num_inference_steps=args.steps,
                       generator=torch.Generator().manual_seed(args.seed), output_type="np").frames[0]

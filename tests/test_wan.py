@@ -44,3 +44,23 @@ class WanTests(unittest.TestCase):
             z, text = CachedPairs(root/"cache", "tiny")[0]
             self.assertEqual(z.shape, (16, 2, 4, 4))
             self.assertEqual(text.shape, (512, 16))
+
+    def test_lora_roundtrip(self):
+        import copy
+        from peft import PeftModel
+        from minivideo.wan_lora import add_lora, train
+
+        base = tiny_pipe().transformer
+        original = copy.deepcopy(base)
+        adapter = add_lora(base, 2)
+        self.assertTrue(all("lora_" in k for k, p in adapter.named_parameters() if p.requires_grad))
+        z = torch.randn(16, 2, 4, 4)
+        text = torch.randn(8, 16)
+        train(adapter, [(z, text)], 2, 0.001)
+        args = (z[None], torch.tensor([500.]), text[None])
+        expected = adapter.eval()(*args).sample
+        self.assertFalse(torch.allclose(expected, original(*args).sample))
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter.save_pretrained(tmp)
+            merged = PeftModel.from_pretrained(original, tmp).merge_and_unload()
+            torch.testing.assert_close(expected, merged.eval()(*args).sample, atol=1e-5, rtol=1e-4)

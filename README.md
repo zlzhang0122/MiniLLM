@@ -313,3 +313,22 @@ python -m minivideo.wan /models/wan outputs/wan-cache --manifest data/train.json
 
 缓存阶段省略 DiT，保存 Wan VAE 按通道标准化的后验均值及 512 位置的文本特征。
 生成和缓存请使用相同尺寸、帧数和帧率。缓存目录必须为新路径。
+
+### Wan LoRA 训练与回放
+
+完成上面的缓存后使用同一基座。以下为单设备实验起点，输出目录须为新路径。
+
+```bash
+python -m minivideo.wan_lora /models/wan outputs/wan-cache outputs/wan-adapter --rank 8 --steps 100 --lr 1e-4
+python -m minivideo.wan /models/wan outputs/tuned.mp4 --prompt '机械臂向右移动' --adapter outputs/wan-adapter
+```
+
+训练只加载 Transformer，对自注意力和交叉注意力的 Q/K/V 与输出投影加入 PEFT LoRA。
+默认 batch size 为 1，均匀采样 1 到 1000 的时间步，预测噪声减去干净潜变量。
+保存适配器，不含基座和优化器状态。推理在内存中合并适配器，使用同一提示词、
+尺寸和种子（默认 42）对照 base.mp4 与 tuned.mp4。请另用未参与训练的描述
+和素材评估运动方向、动作顺序、主体一致性以及画面闪烁。
+
+离线验证命令为 `OMP_NUM_THREADS=1 python -m unittest discover -s tests`。
+Wan 测试使用随机初始化的小模型，检查张量、编码解码和权重回载。
+未安装可选依赖时相关测试跳过。完整基座需要另备权重、算力和有训练授权的素材。
