@@ -14,6 +14,7 @@ import torch.nn.functional as F
 
 from ..data.collator import batches
 from ..data.dataset import records
+from ..data.snapshots import digest
 from ..data.shards import Shards, build_index
 from .dpo import margin
 
@@ -87,6 +88,13 @@ def _train(model, report, out, resume, stop_after, open_writer):
                 for stage, path, shards in zip(stages, paths, metadata[0])]
     signature = dict(config=cfg, base=report["base"], stages=stages,
                      hashes=[data.signature for data in datasets] + metadata[1])
+    files = {f"{stage}/{name}": dict(rows=count, sha256=sha)
+             for stage, shards in zip(stages, metadata[0]) for name, count, sha in shards}
+    for split, sha in zip(("validation", "test"), metadata[1]):
+        files[f"sft/{split}.jsonl"] = dict(sha256=sha)
+    report["dataset"] = dict(version=digest(files), files=files)
+    if "snapshot" in report:
+        signature["snapshot"] = report["snapshot"]
     if "incremental" in report:
         signature["incremental"] = report["incremental"]
     if world > 1:

@@ -203,6 +203,34 @@ python -m minillm.data.review export outputs/flink-paragraphs outputs/flink-revi
 没有批准项或校验失败时不导出。两个命令均需使用新输出路径。
 导出目录可直接作为增量训练的 `--incoming outputs/flink-sft-delta`。
 
+### 数据集快照与模型溯源
+
+训练前可将数据复制到独立目录。输出路径须在源目录之外且尚不存在。
+下面第一组命令保存并校验当前语料。
+
+```bash
+python -m minillm.data.snapshots create data/bigdata outputs/datasets/flink-v1
+python -m minillm.data.snapshots verify outputs/datasets/flink-v1
+```
+
+更新源数据后，指定父快照创建下一版。diff 只显示有变化的文件及其前后摘要、行数和来源统计。
+
+```bash
+python -m minillm.data.snapshots create data/bigdata outputs/datasets/flink-v2 --parent outputs/datasets/flink-v1
+python -m minillm.data.snapshots diff outputs/datasets/flink-v1 outputs/datasets/flink-v2
+```
+
+- 快照复制 CPT、SFT、DPO 的训练文件或分片、验证和测试 JSONL 及根目录已有的 manifest.json。
+  dataset.json 记录源目录绝对路径、父版本和文件清单，清单与路径、父版本共同决定快照版本。
+  每版完整复制，请另存原始文档和增量历史库。校验用于发现意外改动，不能防止有人重写清单。
+- 普通训练将配置的 dataset 指向完整快照。增量训练可单独快照新增数据目录并用作
+  `--incoming`。训练启动时自动检查 dataset.json，增量续训仍沿用本轮 update 目录。
+  请保持快照目录和文件不变。旧版无快照的数据目录仍可使用。
+- 新训练的 metrics.json 中 dataset 记录本轮实际训练分片及 SFT 保留集的摘要，
+  对应注册表 list 的 dataset_version。snapshot 表示普通训练的输入快照或增量轮次的新增快照，
+  parent_dataset 记录上一轮实际数据版本。去重和回放后的文件可在 update 目录查看。
+  旧模型缺失的版本信息不会自动补齐。
+
 ### Qwen3 断点续训
 
 以下命令用默认数据跑一轮 SFT，在第 5 步暂停，然后从同一目录继续到第 13 步。

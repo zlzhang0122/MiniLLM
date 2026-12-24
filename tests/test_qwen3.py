@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 import torch
+import yaml
 
 from minillm import AutoModel, LLM, Trainer
 from minillm.data.builder import build
@@ -142,7 +143,6 @@ class QwenTests(unittest.TestCase):
         import socket
         import subprocess
         import sys
-        import yaml
 
         try:
             with socket.socket() as probe:
@@ -311,12 +311,26 @@ class QwenTests(unittest.TestCase):
             with patch("sys.argv", args):
                 main()
 
-        train("v1", "--model", str(self.base))
+        from minillm.data.snapshots import create
+        snapshot = self.root / "dataset"
+        version = create(DATA, snapshot)["version"]
+        cfg = yaml.safe_load(Path("configs/training/qwen3.yaml").read_text())
+        cfg["dataset"] = str(snapshot)
+        config = self.root / "snapshot.yaml"
+        config.write_text(yaml.safe_dump(cfg))
+        train("v1", "--model", str(self.base), "--config", str(config))
+        self.assertEqual(versions(db)["v1"]["snapshot"]["version"], version)
         switch("v1", db)
         path = self.root / "incoming/sft"
         path.mkdir(parents=True)
         (path / "train.jsonl").write_text('{"prompt":"Q","response":"B"}')
-        train("v2", "--incremental-from", "@active", "--incoming", str(path.parent))
+        delta = self.root / "delta"
+        incoming = create(path.parent, delta)["version"]
+        train("v2", "--incremental-from", "@active", "--incoming", str(delta))
+        entries = versions(db)
+        self.assertEqual(entries["v2"]["snapshot"]["version"], incoming)
+        self.assertEqual(entries["v2"]["parent_dataset"], entries["v1"]["dataset_version"])
+        self.assertNotEqual(entries["v1"]["dataset_version"], entries["v2"]["dataset_version"])
         self.assertEqual(versions(db)["v2"]["parent"], "v1")
         self.assertEqual(resolve("@active", db), str(self.root / "v1"))
         self.assertEqual(len(select([], db)), 2)

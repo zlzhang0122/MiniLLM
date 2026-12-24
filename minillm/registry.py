@@ -47,6 +47,9 @@ def summarize(folder):
         parent = None
     return dict(base=adapter["base_model_name_or_path"],
                 parent_path=str(Path(parent).resolve()) if parent else None,
+                dataset_version=report.get("dataset", {}).get("version"),
+                snapshot=report.get("snapshot") or report.get("incremental", {}).get("incoming_snapshot"),
+                parent_dataset=report.get("incremental", {}).get("parent_dataset"),
                 scores=scores, regression=report.get("retention", {}).get("regression"),
                 protocol=hashlib.sha256(json.dumps(protocol).encode()).hexdigest(), hashes=hashes)
 

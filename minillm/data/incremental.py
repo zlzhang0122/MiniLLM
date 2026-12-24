@@ -10,6 +10,7 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .snapshots import reference
 from .dataset import parse_pair, parse_record, records
 
 
@@ -97,10 +98,13 @@ def prepare(parent, incoming, out, stages, ratio, seed):
     parent, incoming = Path(parent), Path(incoming)
     if not (parent / "adapter_config.json").is_file() or (parent / ".exporting").exists():
         raise ValueError("需要已完成导出的 LoRA 训练目录")
+    incoming_snapshot = reference(incoming)
     previous = json.loads((parent / "metrics.json").read_text())
     if "after_test" not in previous:
         raise ValueError("上一轮尚未完成评测")
     root = Path(previous["config"]["dataset"])
+    if "snapshot" in previous and reference(root) != previous["snapshot"]:
+        raise ValueError("上一轮数据快照已变化")
     expected = {}
     if (parent / "latest.pt").exists():
         import torch
@@ -150,6 +154,10 @@ def prepare(parent, incoming, out, stages, ratio, seed):
             raise ValueError("没有新增训练样本，已跳过增量训练")
         info = dict(parent=str(parent), incoming=str(incoming), replay_ratio=ratio,
                     requested=stages, stages=active, counts=stats, history_sha256=file_digest(ledger))
+        if incoming_snapshot:
+            info["incoming_snapshot"] = incoming_snapshot
+        if "dataset" in previous:
+            info["parent_dataset"] = previous["dataset"]["version"]
         (folder / "manifest.json").write_text(json.dumps(info, indent=2, ensure_ascii=False))
         folder.rename(target)
     return info

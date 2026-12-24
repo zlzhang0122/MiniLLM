@@ -13,6 +13,7 @@ import yaml
 from minillm.registry import DEFAULT_REGISTRY, check_registration, register, resolve
 from minillm import AutoModel
 from minillm.data.incremental import prepare, retention
+from minillm.data.snapshots import reference
 from minillm.training.qwen_run import run
 from minillm.evaluation.qwen3 import evaluate
 
@@ -102,6 +103,12 @@ def train(args, cfg, device, parser):
         report.update(base=str(base), incremental=info)
         if primary:
             print("增量训练样本统计", info["counts"], flush=True)
+    else:
+        snapshots = [reference(root) if primary else None]
+        if dist.is_initialized():
+            dist.broadcast_object_list(snapshots, src=0)
+        if snapshots[0]:
+            report["snapshot"] = snapshots[0]
     model = AutoModel.from_pretrained(base, device=device)
 
     def score(stage):
