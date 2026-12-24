@@ -267,3 +267,25 @@ python -m minivideo.demo --text --rope --sample-only
 文本实验的权重及动画保存在 `outputs/minivideo-text-rope/`。
 去掉 `--text` 可运行类别条件实验，输出到 `outputs/minivideo-rope/`。
 采样时使用与训练相同的选项。旧权重继续使用原命令，省略 `--rope`。
+
+### Video VAE 与潜空间训练
+
+```bash
+python -m minivideo.demo --text --rope --latent
+python -m minivideo.demo --text --rope --latent --sample-only
+```
+
+默认输出目录为 `outputs/minivideo-text-rope-latent/`。请一起保存
+`vae.pt`（编解码器、潜变量均值和标准差）与 `model.pt`（DiT）。
+省略 `--latent` 仍在像素空间运行。
+
+1. 用 `--vae-steps`（默认 500）控制 VAE 训练步数。非因果 3D 卷积将时间、
+   高度、宽度各减半，三个维度均要求正偶数。单条样本从
+   `[1,4,8,8]` 变为 `[2,2,4,4]`，元素数降到四分之一。
+   训练时从对角高斯分布重参数化采样，损失为重建 MSE 加 0.001 倍平均 KL。
+   针对方块仅占 1/16 画面的问题，演示将前景误差乘 15，背景权重为 1。
+   日志中的 vae_mse 使用后验均值重建，按原始像素等权计算。
+2. 固定 VAE，标准化两个样本的后验均值，使用 2×2 空间块训练 DiT
+   （默认 1000 步，可用 `--steps` 调整）。
+3. 从高斯噪声生成潜变量，反标准化并解码，按原像素空间指标评估。
+   两条视频同时用于训练和重建评估，保留句式只检验文字方向控制。
