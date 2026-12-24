@@ -220,6 +220,32 @@ python scripts/generate_flink_qa.py outputs/flink-expanded --model /data/minillm
 另有 2 段未产生候选。首题原文只提到支持独立集群，未说明如何配置，建议改写或拒绝。
 这批题未加入训练集。
 
+### 让另一个模型评审候选问答
+
+以上节生成目录为输入，在人工编辑前运行评审。默认加载本地 Qwen3 基座或 LoRA 目录。
+示例使用已有的 Flink 适配器。模型路径或名称须与出题模型不同，别名或权重副本仍需自行核实。
+
+```bash
+python scripts/judge_flink_qa.py outputs/flink-expanded outputs/ai-review \
+  --judge outputs/qwen3-bigdata --output outputs/ai-scored
+```
+
+脚本检查语料摘要、来源、证据、重复问题和待审状态，新生成的候选表还校验文件摘要。
+评审分别判断证据是否足以回答、答案事实是否有依据、回答是否切题完整。
+每项交换 A/B 标签复核一次。本地模型比较下一词元 A、B 的分数。两次均肯定记 1 分，
+均否定记 0 分，判断矛盾记 uncertain 且不加分。scores.json 记录各项结果及原始行号。
+review.tsv 按总分降序排列，同分维持原顺序。所有记录仍为 pending，人工审核后再按下节导出。
+
+两个命令都可单独加 `--endpoint` 指定完整 HTTPS 对话接口，模型参数改填服务端模型名。
+接口接收 model、messages、temperature 和 max_tokens，返回 choices[0].message.content。
+可通过环境变量 `MINILLM_QA_API_KEY` 提供 Bearer 令牌。仅对可信且允许接收这些数据的服务使用。
+生成阶段每段发送一次原文，评审阶段每题发送六次问题、答案及证据。评审接口必须只返回 A 或 B。
+接口异常或格式错误会中止运行，请排查后换新输出目录重试。
+
+[本地试跑报告](reports/flink-judge-v1.json) 使用同一 Qwen3-0.6B 基座上的不同权重。
+8 条均获 3 分，包括原文缺少配置步骤的首题。该评审模型未能区分本批质量，
+请逐条核查，不应将分数当成人工批准。
+
 ### 从 CPT 训练段落制作和审核 SFT 问答
 
 先按上节构建段落语料，再用 [Flink 候选表](data/bigdata/candidates.tsv) 生成审核表。

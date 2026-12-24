@@ -1,0 +1,96 @@
+{
+  "teacher": "/data/minillm-zhang/Qwen3-0.6B",
+  "teacher_backend": "local",
+  "judge_backend": "local",
+  "judge": "outputs/qwen3-bigdata",
+  "corpus_sha256": "84e192da1dd6b9a22779e20a721b1c412789890293ffcf45d323023dcecb5973",
+  "input_sha256": "9ed3db33d5fdeb04229e83020aa9703321110a9a6c5e0ae48d2ba3766b06591e",
+  "checks": {
+    "answerable": "仅凭证据，能否完整回答这个问题？只提到某功能存在不能证明如何配置它。",
+    "grounded": "候选答案中的事实是否全部有证据支持，没有虚构接口或额外假设？",
+    "relevant": "候选答案是否直接、完整地回答了问题？只重复背景知识算不合格。"
+  },
+  "results": [
+    {
+      "original_number": 1,
+      "prompt": "Flink 中，如何设置为独立集群运行？",
+      "votes": {
+        "answerable": "yes",
+        "grounded": "yes",
+        "relevant": "yes"
+      },
+      "score": 3
+    },
+    {
+      "original_number": 2,
+      "prompt": "Flink 技术填空：Flink 运行时由两种类型的进程组成：一个 ____ 和一个或者多个 _TaskManager_。空缺处应填哪个技术名称？",
+      "votes": {
+        "answerable": "yes",
+        "grounded": "yes",
+        "relevant": "yes"
+      },
+      "score": 3
+    },
+    {
+      "original_number": 3,
+      "prompt": "Flink 技术填空：可以通过多种方式启动 JobManager 和 ____：直接在机器上作为standalone 集群启动、在容器中启动、或者通过YARN等资源框架管理并启动。空缺处应填哪个技术名称？",
+      "votes": {
+        "answerable": "yes",
+        "grounded": "yes",
+        "relevant": "yes"
+      },
+      "score": 3
+    },
+    {
+      "original_number": 4,
+      "prompt": "Flink 技术填空：_Dispatcher_ 提供了一个 ____ 接口，用来提交 Flink 应用程序执行，并为每个提交的作业启动一个新的 JobMaster。空缺处应填哪个技术名称？",
+      "votes": {
+        "answerable": "yes",
+        "grounded": "yes",
+        "relevant": "yes"
+      },
+      "score": 3
+    },
+    {
+      "original_number": 5,
+      "prompt": "Flink 技术填空：____ 负责管理单个JobGraph的执行。空缺处应填哪个技术名称？",
+      "votes": {
+        "answerable": "yes",
+        "grounded": "yes",
+        "relevant": "yes"
+      },
+      "score": 3
+    },
+    {
+      "original_number": 6,
+      "prompt": "Flink 技术填空：____（也称为 worker）执行作业流的 task，并且缓存和交换数据流。空缺处应填哪个技术名称？",
+      "votes": {
+        "answerable": "yes",
+        "grounded": "yes",
+        "relevant": "yes"
+      },
+      "score": 3
+    },
+    {
+      "original_number": 7,
+      "prompt": "Flink 技术填空：每个 worker（____）都是一个 JVM 进程，可以在单独的线程中执行一个或多个 subtask。空缺处应填哪个技术名称？",
+      "votes": {
+        "answerable": "yes",
+        "grounded": "yes",
+        "relevant": "yes"
+      },
+      "score": 3
+    },
+    {
+      "original_number": 8,
+      "prompt": "Flink 技术填空：资源隔离：____ 中的致命错误仅影响在 Flink Job 集群中运行的一个作业。空缺处应填哪个技术名称？",
+      "votes": {
+        "answerable": "yes",
+        "grounded": "yes",
+        "relevant": "yes"
+      },
+      "score": 3
+    }
+  ],
+  "warning": "本批评分完全相同，无法据此区分质量，请逐条人工核查。"
+}
