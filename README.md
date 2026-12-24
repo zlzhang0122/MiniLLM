@@ -186,6 +186,27 @@ torchrun --standalone --nproc-per-node=2 scripts/train_qwen3.py --cpt --dpo --ou
 - 各进程读取相同文件，分摊训练样本。仅主进程负责验证、写日志、保存断点和导出模型。
   断点包含各进程的随机状态，恢复时保持进程数、配置、数据和训练开关一致。
 
+### TensorBoard 训练监控
+
+在训练和恢复命令中添加 `--tensorboard`。单进程与 torchrun 使用相同开关，默认关闭。
+安装可选依赖后，在仓库根目录启动训练。
+
+```bash
+python -m pip install -e '.[qwen3,monitor]'
+python scripts/train_qwen3.py --output outputs/flink-monitored --tensorboard
+```
+
+另开终端执行 `tensorboard --logdir outputs/flink-monitored/tensorboard`，
+浏览器打开 [本地面板](http://localhost:6006/)。将 logdir 改为 `outputs` 可比较多次实验。
+
+- 主进程每 5 秒刷新一次事件文件，保存断点前也会刷新。横轴是全局步数。
+  恢复时面板会隐藏断点之后的旧事件。已有训练可在恢复时首次打开监控，历史步数不会补录。
+- CPT、SFT、DPO 分别记录损失。train 下记录学习率、裁剪前梯度范数和跳过更新标记。
+  validation/answer_loss 使用 SFT 验证集，按配置的验证频率更新。
+- speed 下记录全局每秒样本数，以及 CPT/SFT 有效目标 token 或 DPO 偏好对的每秒处理量。
+  单步计时不含验证和保存。stage_eta_seconds 根据本次启动后当前阶段的平均耗时估算剩余秒数，
+  不含后续阶段。CUDA 额外记录主进程每步 PyTorch 分配的显存峰值，单位为 MiB。
+
 ## 批量推理与 LLMEngine
 
 ```python

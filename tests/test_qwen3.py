@@ -174,8 +174,17 @@ class QwenTests(unittest.TestCase):
                            check=True, timeout=100)
 
         launch("full")
-        launch("split", "--stop-after", "5")
-        launch("split", "--resume")
+        monitor = ["--tensorboard"] if importlib.util.find_spec("tensorboard") else []
+        launch("split", "--stop-after", "5", *monitor)
+        launch("split", "--resume", *monitor)
+        if monitor:
+            from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+
+            events = self.root / "split/tensorboard"
+            self.assertEqual(len(list(events.glob("events.out.tfevents.*"))), 2)
+            data = EventAccumulator(str(events)).Reload()
+            self.assertEqual([x.step for x in data.Scalars("train/lr")], list(range(1, 7)))
+            self.assertEqual([x.step for x in data.Scalars("cpt/loss")], [1, 2])
         full, split = [torch.load(self.root / name / "latest.pt", weights_only=True)
                        for name in ("full", "split")]
         self.assertEqual(len(split["rank_rng"]), 2)
@@ -197,3 +206,30 @@ class QwenTests(unittest.TestCase):
         single = torch.load(self.root / "single/latest.pt", weights_only=True)
         for key, weight in full["weights"].items():
             torch.testing.assert_close(weight, single["weights"][key], atol=1e-6, rtol=1e-5)
+
+    @unittest.skipUnless(importlib.util.find_spec("tensorboard"), "需要 tensorboard")
+    def test_tensorboard_resume(self):
+        from unittest.mock import patch
+        from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+        from torch.utils.tensorboard import SummaryWriter
+        from scripts.train_qwen3 import main
+
+        out = self.root / "monitored"
+        args = ["train_qwen3.py", "--model", str(self.base), "--output", str(out),
+                "--tensorboard", "--dpo"]
+        with patch("sys.argv", args + ["--stop-after", "2"]):
+            main()
+        events = out / "tensorboard"
+        with SummaryWriter(str(events)) as writer:
+            writer.add_scalar("sft/loss", 999, 3)
+        with patch("sys.argv", args + ["--resume"]):
+            main()
+        data = EventAccumulator(str(events)).Reload()
+        self.assertEqual([x.step for x in data.Scalars("sft/loss")], list(range(1, 14)))
+        self.assertLess(data.Scalars("sft/loss")[2].value, 999)
+        self.assertEqual([x.step for x in data.Scalars("dpo/loss")], list(range(14, 20)))
+        self.assertEqual([x.step for x in data.Scalars("validation/answer_loss")], [10, 13, 19])
+        for tag in ("train/lr", "train/grad_norm", "speed/samples_per_sec"):
+            self.assertEqual(len(data.Scalars(tag)), 19)
+        self.assertEqual(data.Scalars("progress/stage_eta_seconds")[-1].value, 0)
+        self.assertNotIn("memory/rank0_peak_mib", data.Tags()["scalars"])

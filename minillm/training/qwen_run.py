@@ -3,9 +3,10 @@
 import hashlib
 import json
 import math
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from itertools import islice
 from pathlib import Path
+from time import perf_counter
 
 import torch
 import torch.distributed as dist
@@ -43,8 +44,25 @@ def validation_loss(model, path):
     return total / count
 
 
-def run(model, report, out, *, resume=False, stop_after=None):
+def run(model, report, out, *, resume=False, stop_after=None, tensorboard=False):
     """Return False on a requested pause. The caller exports the final model."""
+    with ExitStack() as stack:
+        writer = None
+        if tensorboard and (not dist.is_initialized() or dist.get_rank() == 0):
+            try:
+                from torch.utils.tensorboard import SummaryWriter
+            except ImportError as error:
+                raise RuntimeError("请先安装 tensorboard，或去掉 --tensorboard") from error
+
+            def writer(step):
+                return stack.enter_context(SummaryWriter(
+                    log_dir=str(out / "tensorboard"), flush_secs=5,
+                    purge_step=step + 1 if resume else None))
+
+        return _train(model, report, out, resume, stop_after, writer)
+
+
+def _train(model, report, out, resume, stop_after, open_writer):
     cfg = report["config"]
     opts = cfg["training"]
     root = Path(cfg["dataset"])
@@ -110,6 +128,7 @@ def run(model, report, out, *, resume=False, stop_after=None):
     elif rank == 0:
         log_path.touch(exist_ok=False)
 
+    writer = open_writer(step) if open_writer else None
     for index, (stage, path) in enumerate(zip(stages, files)):
         if state and index < state["index"]:
             continue
@@ -143,10 +162,16 @@ def run(model, report, out, *, resume=False, stop_after=None):
         group_size = batch * accum * world
         per_epoch = math.ceil(size / group_size)
         steps = epochs * per_epoch
+        stage_start = perf_counter()
+        initial_offset = offset
         for epoch in range(offset // per_epoch, epochs):
             start = offset % per_epoch
             stream = islice(rows(), start * group_size, None)
             for position in range(start, per_epoch):
+                if writer:
+                    started = perf_counter()
+                    if cuda:
+                        torch.cuda.reset_peak_memory_stats(model.device)
                 forward.train()
                 group = list(islice(stream, group_size))
                 shard = group[rank::world]
@@ -205,9 +230,28 @@ def run(model, report, out, *, resume=False, stop_after=None):
                 log = dict(stage=stage, epoch=epoch + 1, step=step, loss=loss_sum / count,
                            lr=lr, grad_norm=norm.item(), skipped=skipped)
                 if rank == 0:
+                    if writer:
+                        if cuda:
+                            torch.cuda.synchronize(model.device)
+                        now = perf_counter()
+                        seconds = max(now - started, 1e-9)
+                        mean_time = (now - stage_start) / (offset - initial_offset)
+                        writer.add_scalar(f"{stage}/loss", log["loss"], step)
+                        for key in ("lr", "grad_norm", "skipped"):
+                            writer.add_scalar(f"train/{key}", log[key], step)
+                        writer.add_scalar("speed/samples_per_sec", len(group) / seconds, step)
+                        unit = "pairs" if dpo else "tokens"
+                        writer.add_scalar(f"speed/{unit}_per_sec", count / seconds, step)
+                        writer.add_scalar("progress/stage_eta_seconds", mean_time * (steps - offset), step)
+                        writer.add_scalar("progress/epoch", epoch + 1, step)
+                        if cuda:
+                            peak = torch.cuda.max_memory_allocated(model.device)
+                            writer.add_scalar("memory/rank0_peak_mib", peak / 2**20, step)
                     if step % eval_every == 0 or offset == steps:
                         score = validation_loss(model, valid)
                         log["validation_loss"] = score
+                        if writer:
+                            writer.add_scalar("validation/answer_loss", score, step)
                         if best is None or score < best["loss"]:
                             best = dict(loss=score, stage=stage, step=step,
                                         weights={k: p.detach().cpu().clone() for k, p in params.items()})
@@ -229,6 +273,8 @@ def run(model, report, out, *, resume=False, stop_after=None):
                         dist.all_gather_object(states, rng)
                         rng = dict(rank_rng=states)
                     if rank == 0:
+                        if writer:
+                            writer.flush()
                         atomic_save(dict(signature=signature, index=index, offset=offset, step=step,
                                          total=total, units=units, report=report, best=best,
                                          log_bytes=log_path.stat().st_size,

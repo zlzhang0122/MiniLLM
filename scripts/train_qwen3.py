@@ -22,6 +22,7 @@ def main():
     parser.add_argument("--output")
     parser.add_argument("--cpt", action="store_true")
     parser.add_argument("--dpo", action="store_true")
+    parser.add_argument("--tensorboard", action="store_true", help="写入输出目录下的 tensorboard/")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--stop-after", type=int, help="达到全局步数后保存并暂停")
     args = parser.parse_args()
@@ -71,7 +72,8 @@ def train(args, cfg, device, parser):
         score("before")
     if dist.is_initialized():
         dist.barrier()
-    complete = run(model, report, out, resume=args.resume, stop_after=args.stop_after)
+    complete = run(model, report, out, resume=args.resume, stop_after=args.stop_after,
+                   tensorboard=args.tensorboard)
     if not primary:
         return
     if not complete:
