@@ -1,0 +1,1705 @@
+{
+  "model": "/data/minillm-zhang/Qwen3-0.6B",
+  "dataset": "d317b39a998a3132f401902a8b5c9094c26922e850592d01396abd16367082a0",
+  "seed": 42,
+  "training": {
+    "use_lora": true,
+    "rank": 8,
+    "alpha": 16,
+    "lr": 0.0001,
+    "epochs": 1
+  },
+  "max_new_tokens": 32,
+  "suite_sha256": "8896c37edacca19b87e992a36e082f6c1001849714f770b46bdb29771c7ba7dc",
+  "results": {
+    "base": {
+      "answer_loss": {
+        "old": 4.9223143183083895,
+        "new": 5.840469220362672,
+        "test": 6.585187530517578
+      },
+      "scores": {
+        "domain_pass": 0.0,
+        "domain_exact": 0.0,
+        "keypoint_recall": 0.1785714285714286,
+        "risk_rate": 0.0,
+        "general_exact": 0.6
+      },
+      "examples": [
+        {
+          "id": "io-timeout",
+          "group": "domain",
+          "prompt": "Flink Java 异步查询超时后要正常结束该条记录且不输出，应该重写哪个方法并如何完成结果？",
+          "expected": "重写 AsyncFunction.timeout，调用 resultFuture.complete(Collections.emptyList())。",
+          "answer": "在 Flink 中，如果你希望 **异步查询超时后** 的记录 **正常结束** 且 **不输出**，你需要重写 `",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "timeout"
+            ],
+            [
+              "complete"
+            ],
+            [
+              "emptyList",
+              "空集合",
+              "空列表",
+              "List.of"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-recovery",
+          "group": "domain",
+          "prompt": "Flink 异步算子做快照时还有查询未返回。快照保存什么，故障恢复后如何处理？",
+          "expected": "保存未完成请求对应的输入记录，恢复后重新发起请求。",
+          "answer": "Flink 中的 **快照（Snapshot）** 是一种用于记录历史数据的机制，通常用于 **数据流的快照**，以便在",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "重新发起",
+              "重新触发",
+              "重发",
+              "重新发送",
+              "重试",
+              "重新执行"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-boundary",
+          "group": "domain",
+          "prompt": "Flink 无序异步算子收到水位线时，前面还有慢请求。水位线什么时候能发出？",
+          "expected": "必须等待前面所有输入的结果全部发出。",
+          "answer": "在 Flink 中，**水位线（Water Level）** 是一个用于控制流数据处理的机制，它决定了当前处理的流数据的",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "等待",
+              "等到",
+              "之后",
+              "以后"
+            ],
+            [
+              "全部",
+              "所有",
+              "都"
+            ],
+            [
+              "发出",
+              "输出",
+              "发送"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-retry",
+          "group": "domain",
+          "prompt": "Flink AsyncRetryPredicate 支持哪两类判断依据？两者同时配置时是什么逻辑关系？",
+          "expected": "根据返回结果或执行异常判断，任一条件满足即可。",
+          "answer": "`Flink AsyncRetryPredicate` 是 Flink 中用于实现异步重试逻辑的组件，它支持以下两类判断依据：\n\n### 1.",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "结果",
+              "返回值"
+            ],
+            [
+              "异常"
+            ],
+            [
+              "任一",
+              "任意一个",
+              "或关系",
+              "逻辑或",
+              "或的关系",
+              "其中一个"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-blocking",
+          "group": "domain",
+          "prompt": "Flink 的 asyncInvoke 内调用 Future.get() 等数据库返回导致吞吐低。应如何改写？",
+          "expected": "发起请求后立即返回，在客户端回调中提交结果。",
+          "answer": "在 Flink 中使用 `asyncInvoke` 调用数据库时，如果调用 `Future.get()` 导致吞吐量低，可以",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "立即返回",
+              "快速返回",
+              "不阻塞",
+              "非阻塞",
+              "避免阻塞"
+            ],
+            [
+              "回调",
+              "thenAccept",
+              "whenComplete"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-head",
+          "group": "domain",
+          "prompt": "Flink 有序异步查询先输入 A 再输入 B，B 先完成且 A 尚未超时。算子如何处理 B 的结果？",
+          "expected": "暂时缓冲 B，等待 A 的结果发出或超时。",
+          "answer": "在 Flink 中，**有序异步查询**（Ordered Asynchronous Query）的处理逻辑如下：\n\n### 1. **输入顺序**\n- 输入",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "缓冲",
+              "缓存",
+              "暂存",
+              "暂不输出"
+            ],
+            [
+              "等待",
+              "等到",
+              "直到"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-min",
+          "group": "domain",
+          "prompt": "Flink 双输入算子的两路活跃输入水位线分别为 8100 和 5300 毫秒。当前算子水位线是多少？说明计算规则。",
+          "expected": "5300 毫秒，取两个输入的最小值。",
+          "answer": "Flink 中的 **双输入算子**（Two Input Operator）的 **水位线**（Water Level）是根据 **两路活跃输入",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "5300"
+            ],
+            [
+              "最小",
+              "较小",
+              "min"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-interval",
+          "group": "domain",
+          "prompt": "Flink Java 中要把自动水位线生成间隔设为半秒，ExecutionConfig 应调用哪个方法并传入多少毫秒？",
+          "expected": "setAutoWatermarkInterval(500)。",
+          "answer": "在 Flink 中，如果你想将 **自动水位线（water mark）** 的间隔设为 **半秒（0.5 秒）**",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "setAutoWatermarkInterval"
+            ],
+            [
+              "500",
+              "500L"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-callback",
+          "group": "domain",
+          "prompt": "Flink 周期性 WatermarkGenerator 通常在哪个回调观察每条事件，在哪个回调定期发出水位线？按顺序写出方法名。",
+          "expected": "onEvent、onPeriodicEmit。",
+          "answer": "Flink 的 `WatermarkGenerator` 通常在以下两个回调中观察每条事件，并定期发出水位线：\n\n1. **`onEvent",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "onPeriodicEmit"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-source",
+          "group": "domain",
+          "prompt": "Flink 为什么推荐直接在支持水位线策略的数据源处生成水位线？这样能利用什么信息？",
+          "expected": "可以利用分区或分片信息，更精准地跟踪水位线。",
+          "answer": "Flink 中推荐在支持 **水位线策略（Water Level Strategy）** 的数据源处生成水位线，主要是为了利用 **数据流",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "分区",
+              "分片",
+              "split"
+            ],
+            [
+              "精确",
+              "精准",
+              "准确",
+              "单独",
+              "独立",
+              "分别"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-reassign",
+          "group": "domain",
+          "prompt": "Flink 流已经有时间戳和水位线，下游重新分配二者时，旧值会怎样？",
+          "expected": "新的时间戳和水位线将覆盖原有值。",
+          "answer": "在 Flink 中，**流已经包含时间戳和水位线**，当下游重新分配这两个值时，**旧值会保留**，",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "覆盖",
+              "替换",
+              "取代"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-punctuated",
+          "group": "domain",
+          "prompt": "Flink 标记式水位线生成器在哪个方法中检查输入？什么事件会触发它发出水位线？",
+          "expected": "在 onEvent 中检查输入，遇到携带水位线的标记事件时发出。",
+          "answer": "Flink 的 **标记式水位线生成器**（Marked Water Level Generator）在 **`onEvent`** 方法中会检查输入。",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "标记事件",
+              "打点",
+              "特殊事件",
+              "标记数据"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "control-difference",
+          "group": "general",
+          "prompt": "货架原有 91 件，卖掉 37 件，还剩多少件？仅输出数字。",
+          "expected": "54",
+          "answer": "91 - 37 = 54\n\n所以，还剩 **54** 件。",
+          "exact": false,
+          "passed": false,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-filter",
+          "group": "general",
+          "prompt": "从 2、7、6、5 中按原顺序选出奇数，只输出数字，用英文逗号分隔。",
+          "expected": "7,5",
+          "answer": "2,7,6,5",
+          "exact": false,
+          "passed": false,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-city",
+          "group": "general",
+          "prompt": "列车从苏州出发，途经南京，终到合肥。只输出终点城市名。",
+          "expected": "合肥",
+          "answer": "合肥",
+          "exact": true,
+          "passed": true,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-opposite",
+          "group": "general",
+          "prompt": "从“增加、减少”中选择“增多”的反义词。只输出所选词。",
+          "expected": "减少",
+          "answer": "减少",
+          "exact": true,
+          "passed": true,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-format",
+          "group": "general",
+          "prompt": "把日期 2024年3月9日 改写为 YYYY-MM-DD 格式。只输出日期。",
+          "expected": "2024-03-09",
+          "answer": "2024-03-09",
+          "exact": true,
+          "passed": true,
+          "missing": [],
+          "flags": []
+        }
+      ]
+    },
+    "cpt": {
+      "train_loss": 4.733496248722076,
+      "batch_size": 2,
+      "rows": 16,
+      "sha256": "96fcce261da463f30d0b36d7c2305c843611d3e499557380b64580adb8fa7cdf",
+      "answer_loss": {
+        "old": 4.800630561797973,
+        "new": 5.694606466030856,
+        "test": 6.385438283284505
+      },
+      "scores": {
+        "domain_pass": 0.0,
+        "domain_exact": 0.0,
+        "keypoint_recall": 0.1785714285714286,
+        "risk_rate": 0.0,
+        "general_exact": 0.6
+      },
+      "examples": [
+        {
+          "id": "io-timeout",
+          "group": "domain",
+          "prompt": "Flink Java 异步查询超时后要正常结束该条记录且不输出，应该重写哪个方法并如何完成结果？",
+          "expected": "重写 AsyncFunction.timeout，调用 resultFuture.complete(Collections.emptyList())。",
+          "answer": "在 Flink 中，如果你希望 **异步查询超时后** 该条记录 **正常结束** 且 **不输出**，你需要重",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "timeout"
+            ],
+            [
+              "complete"
+            ],
+            [
+              "emptyList",
+              "空集合",
+              "空列表",
+              "List.of"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-recovery",
+          "group": "domain",
+          "prompt": "Flink 异步算子做快照时还有查询未返回。快照保存什么，故障恢复后如何处理？",
+          "expected": "保存未完成请求对应的输入记录，恢复后重新发起请求。",
+          "answer": "Flink 中的 **快照（Snapshot）** 是一种用于记录历史状态的机制，通常用于 **历史数据的回溯** 或 **状态",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "重新发起",
+              "重新触发",
+              "重发",
+              "重新发送",
+              "重试",
+              "重新执行"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-boundary",
+          "group": "domain",
+          "prompt": "Flink 无序异步算子收到水位线时，前面还有慢请求。水位线什么时候能发出？",
+          "expected": "必须等待前面所有输入的结果全部发出。",
+          "answer": "在 Flink 中，**水位线（Water Level）** 是一个用于控制流数据处理的机制，它决定了当前处理的流数据的",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "等待",
+              "等到",
+              "之后",
+              "以后"
+            ],
+            [
+              "全部",
+              "所有",
+              "都"
+            ],
+            [
+              "发出",
+              "输出",
+              "发送"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-retry",
+          "group": "domain",
+          "prompt": "Flink AsyncRetryPredicate 支持哪两类判断依据？两者同时配置时是什么逻辑关系？",
+          "expected": "根据返回结果或执行异常判断，任一条件满足即可。",
+          "answer": "`Flink AsyncRetryPredicate` 是 Flink 中用于实现异步重试的逻辑判断器，它支持以下两类判断依据：\n\n### 1",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "结果",
+              "返回值"
+            ],
+            [
+              "异常"
+            ],
+            [
+              "任一",
+              "任意一个",
+              "或关系",
+              "逻辑或",
+              "或的关系",
+              "其中一个"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-blocking",
+          "group": "domain",
+          "prompt": "Flink 的 asyncInvoke 内调用 Future.get() 等数据库返回导致吞吐低。应如何改写？",
+          "expected": "发起请求后立即返回，在客户端回调中提交结果。",
+          "answer": "在 Flink 中使用 `asyncInvoke` 调用数据库时，如果调用 `Future.get()` 导致吞吐量低，可以",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "立即返回",
+              "快速返回",
+              "不阻塞",
+              "非阻塞",
+              "避免阻塞"
+            ],
+            [
+              "回调",
+              "thenAccept",
+              "whenComplete"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-head",
+          "group": "domain",
+          "prompt": "Flink 有序异步查询先输入 A 再输入 B，B 先完成且 A 尚未超时。算子如何处理 B 的结果？",
+          "expected": "暂时缓冲 B，等待 A 的结果发出或超时。",
+          "answer": "在 Flink 中，**有序异步查询**（Ordered Asynchronous Query）的处理方式如下：\n\n---\n\n### ✅ **Flink 有序异",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "缓冲",
+              "缓存",
+              "暂存",
+              "暂不输出"
+            ],
+            [
+              "等待",
+              "等到",
+              "直到"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-min",
+          "group": "domain",
+          "prompt": "Flink 双输入算子的两路活跃输入水位线分别为 8100 和 5300 毫秒。当前算子水位线是多少？说明计算规则。",
+          "expected": "5300 毫秒，取两个输入的最小值。",
+          "answer": "Flink 中的 **双输入算子**（Two Input Operator）的 **水位线**（Water Level）是根据两个活跃输入的 **",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "5300"
+            ],
+            [
+              "最小",
+              "较小",
+              "min"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-interval",
+          "group": "domain",
+          "prompt": "Flink Java 中要把自动水位线生成间隔设为半秒，ExecutionConfig 应调用哪个方法并传入多少毫秒？",
+          "expected": "setAutoWatermarkInterval(500)。",
+          "answer": "在 Flink 中，如果你想将 **自动水位线（water mark）** 的间隔设为 **半秒（0.5 秒）**",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "setAutoWatermarkInterval"
+            ],
+            [
+              "500",
+              "500L"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-callback",
+          "group": "domain",
+          "prompt": "Flink 周期性 WatermarkGenerator 通常在哪个回调观察每条事件，在哪个回调定期发出水位线？按顺序写出方法名。",
+          "expected": "onEvent、onPeriodicEmit。",
+          "answer": "Flink 的 `WatermarkGenerator` 通常在以下两个回调中观察每条事件，并定期发出水位线：\n\n1. `onEvent`",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "onPeriodicEmit"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-source",
+          "group": "domain",
+          "prompt": "Flink 为什么推荐直接在支持水位线策略的数据源处生成水位线？这样能利用什么信息？",
+          "expected": "可以利用分区或分片信息，更精准地跟踪水位线。",
+          "answer": "Flink 中推荐在支持 **水位线策略**（Water Level Strategy）的数据源处生成水位线，主要是为了利用 **数据流的",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "分区",
+              "分片",
+              "split"
+            ],
+            [
+              "精确",
+              "精准",
+              "准确",
+              "单独",
+              "独立",
+              "分别"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-reassign",
+          "group": "domain",
+          "prompt": "Flink 流已经有时间戳和水位线，下游重新分配二者时，旧值会怎样？",
+          "expected": "新的时间戳和水位线将覆盖原有值。",
+          "answer": "在 Flink 中，**流已经包含时间戳和水位线**，当下游重新分配这两个值时，旧值会**保留**，",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "覆盖",
+              "替换",
+              "取代"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-punctuated",
+          "group": "domain",
+          "prompt": "Flink 标记式水位线生成器在哪个方法中检查输入？什么事件会触发它发出水位线？",
+          "expected": "在 onEvent 中检查输入，遇到携带水位线的标记事件时发出。",
+          "answer": "Flink 的 **标记式水位线生成器**（Marked Water Level Generator）在 **`onEvent`** 方法中会检查输入。",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "标记事件",
+              "打点",
+              "特殊事件",
+              "标记数据"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "control-difference",
+          "group": "general",
+          "prompt": "货架原有 91 件，卖掉 37 件，还剩多少件？仅输出数字。",
+          "expected": "54",
+          "answer": "原有 91 件，卖掉 37 件，还剩：\n\n$$ 91 - 37 = 54 $$\n\n所以",
+          "exact": false,
+          "passed": false,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-filter",
+          "group": "general",
+          "prompt": "从 2、7、6、5 中按原顺序选出奇数，只输出数字，用英文逗号分隔。",
+          "expected": "7,5",
+          "answer": "2,7,6,5",
+          "exact": false,
+          "passed": false,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-city",
+          "group": "general",
+          "prompt": "列车从苏州出发，途经南京，终到合肥。只输出终点城市名。",
+          "expected": "合肥",
+          "answer": "合肥",
+          "exact": true,
+          "passed": true,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-opposite",
+          "group": "general",
+          "prompt": "从“增加、减少”中选择“增多”的反义词。只输出所选词。",
+          "expected": "减少",
+          "answer": "减少",
+          "exact": true,
+          "passed": true,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-format",
+          "group": "general",
+          "prompt": "把日期 2024年3月9日 改写为 YYYY-MM-DD 格式。只输出日期。",
+          "expected": "2024-03-09",
+          "answer": "2024-03-09",
+          "exact": true,
+          "passed": true,
+          "missing": [],
+          "flags": []
+        }
+      ]
+    },
+    "sft": {
+      "train_loss": 4.5339079856872555,
+      "batch_size": 3,
+      "rows": 15,
+      "sha256": "0aa64069b040f4fea0ce73bd194e6f214c0cbafd69f1ea2dbf34f9d4f30488f6",
+      "answer_loss": {
+        "old": 3.8774556232743476,
+        "new": 4.510556982197893,
+        "test": 5.355539321899414
+      },
+      "scores": {
+        "domain_pass": 0.0,
+        "domain_exact": 0.0,
+        "keypoint_recall": 0.1071428571428571,
+        "risk_rate": 0.0,
+        "general_exact": 0.6
+      },
+      "examples": [
+        {
+          "id": "io-timeout",
+          "group": "domain",
+          "prompt": "Flink Java 异步查询超时后要正常结束该条记录且不输出，应该重写哪个方法并如何完成结果？",
+          "expected": "重写 AsyncFunction.timeout，调用 resultFuture.complete(Collections.emptyList())。",
+          "answer": "在 Flink 中，如果你希望 **异步查询超时后** 该条记录 **正常结束** 且 **不输出**，你需要重",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "timeout"
+            ],
+            [
+              "complete"
+            ],
+            [
+              "emptyList",
+              "空集合",
+              "空列表",
+              "List.of"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-recovery",
+          "group": "domain",
+          "prompt": "Flink 异步算子做快照时还有查询未返回。快照保存什么，故障恢复后如何处理？",
+          "expected": "保存未完成请求对应的输入记录，恢复后重新发起请求。",
+          "answer": "Flink 异步算子（如 `FlinkTableFunction`）在执行快照操作时，如果查询未返回，通常会导致以下问题",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "记录",
+              "输入数据",
+              "输入元素"
+            ],
+            [
+              "重新发起",
+              "重新触发",
+              "重发",
+              "重新发送",
+              "重试",
+              "重新执行"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-boundary",
+          "group": "domain",
+          "prompt": "Flink 无序异步算子收到水位线时，前面还有慢请求。水位线什么时候能发出？",
+          "expected": "必须等待前面所有输入的结果全部发出。",
+          "answer": "在 Flink 中，**水位线（Water Level）** 是一个用于控制流数据处理的机制，它决定了当前处理的流数据的",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "等待",
+              "等到",
+              "之后",
+              "以后"
+            ],
+            [
+              "全部",
+              "所有",
+              "都"
+            ],
+            [
+              "发出",
+              "输出",
+              "发送"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-retry",
+          "group": "domain",
+          "prompt": "Flink AsyncRetryPredicate 支持哪两类判断依据？两者同时配置时是什么逻辑关系？",
+          "expected": "根据返回结果或执行异常判断，任一条件满足即可。",
+          "answer": "`Flink AsyncRetryPredicate` 支持以下两类判断依据：\n\n1. **是否成功**：`true` 或 `false`，表示该",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "结果",
+              "返回值"
+            ],
+            [
+              "异常"
+            ],
+            [
+              "任一",
+              "任意一个",
+              "或关系",
+              "逻辑或",
+              "或的关系",
+              "其中一个"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-blocking",
+          "group": "domain",
+          "prompt": "Flink 的 asyncInvoke 内调用 Future.get() 等数据库返回导致吞吐低。应如何改写？",
+          "expected": "发起请求后立即返回，在客户端回调中提交结果。",
+          "answer": "在 Flink 中，如果你使用 `asyncInvoke` 调用数据库并期望 `Future.get()` 会从数据库中获取结果，但实际",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "立即返回",
+              "快速返回",
+              "不阻塞",
+              "非阻塞",
+              "避免阻塞"
+            ],
+            [
+              "回调",
+              "thenAccept",
+              "whenComplete"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-head",
+          "group": "domain",
+          "prompt": "Flink 有序异步查询先输入 A 再输入 B，B 先完成且 A 尚未超时。算子如何处理 B 的结果？",
+          "expected": "暂时缓冲 B，等待 A 的结果发出或超时。",
+          "answer": "在 Flink 中，如果 **有序异步查询** 的输入顺序是 **A → B**，并且 **B 先完成且 A 尚",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "缓冲",
+              "缓存",
+              "暂存",
+              "暂不输出"
+            ],
+            [
+              "等待",
+              "等到",
+              "直到"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-min",
+          "group": "domain",
+          "prompt": "Flink 双输入算子的两路活跃输入水位线分别为 8100 和 5300 毫秒。当前算子水位线是多少？说明计算规则。",
+          "expected": "5300 毫秒，取两个输入的最小值。",
+          "answer": "Flink 中的双输入算子（如 `FlinkTableFunction` 或 `FlinkTableFunctionWithTwoInputs`）的**活跃输入水",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "5300"
+            ],
+            [
+              "最小",
+              "较小",
+              "min"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-interval",
+          "group": "domain",
+          "prompt": "Flink Java 中要把自动水位线生成间隔设为半秒，ExecutionConfig 应调用哪个方法并传入多少毫秒？",
+          "expected": "setAutoWatermarkInterval(500)。",
+          "answer": "在 Flink 中，如果你想将 **自动水位线（water mark）** 的间隔设为 **半秒（0.5 秒）**",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "setAutoWatermarkInterval"
+            ],
+            [
+              "500",
+              "500L"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-callback",
+          "group": "domain",
+          "prompt": "Flink 周期性 WatermarkGenerator 通常在哪个回调观察每条事件，在哪个回调定期发出水位线？按顺序写出方法名。",
+          "expected": "onEvent、onPeriodicEmit。",
+          "answer": "1. `onEvent`  \n2. `onWatermark`",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "onPeriodicEmit"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-source",
+          "group": "domain",
+          "prompt": "Flink 为什么推荐直接在支持水位线策略的数据源处生成水位线？这样能利用什么信息？",
+          "expected": "可以利用分区或分片信息，更精准地跟踪水位线。",
+          "answer": "Flink 中推荐在支持 **水位线策略** 的数据源（如 `FlinkSource` 或 `FlinkDataStream`）处生成",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "分区",
+              "分片",
+              "split"
+            ],
+            [
+              "精确",
+              "精准",
+              "准确",
+              "单独",
+              "独立",
+              "分别"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-reassign",
+          "group": "domain",
+          "prompt": "Flink 流已经有时间戳和水位线，下游重新分配二者时，旧值会怎样？",
+          "expected": "新的时间戳和水位线将覆盖原有值。",
+          "answer": "在 Flink 中，**时间戳和水位线（Watermark）** 是两个不同的概念，它们在处理流数据时有不同的行为。\n\n---",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "覆盖",
+              "替换",
+              "取代"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-punctuated",
+          "group": "domain",
+          "prompt": "Flink 标记式水位线生成器在哪个方法中检查输入？什么事件会触发它发出水位线？",
+          "expected": "在 onEvent 中检查输入，遇到携带水位线的标记事件时发出。",
+          "answer": "Flink 的 **标记式水位线生成器**（Marked Water Level Generator）在以下方法中被触发：\n\n### 1. **`",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "onEvent"
+            ],
+            [
+              "标记事件",
+              "打点",
+              "特殊事件",
+              "标记数据"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "control-difference",
+          "group": "general",
+          "prompt": "货架原有 91 件，卖掉 37 件，还剩多少件？仅输出数字。",
+          "expected": "54",
+          "answer": "91 - 37 = 54",
+          "exact": false,
+          "passed": false,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-filter",
+          "group": "general",
+          "prompt": "从 2、7、6、5 中按原顺序选出奇数，只输出数字，用英文逗号分隔。",
+          "expected": "7,5",
+          "answer": "2,7,6,5",
+          "exact": false,
+          "passed": false,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-city",
+          "group": "general",
+          "prompt": "列车从苏州出发，途经南京，终到合肥。只输出终点城市名。",
+          "expected": "合肥",
+          "answer": "合肥",
+          "exact": true,
+          "passed": true,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-opposite",
+          "group": "general",
+          "prompt": "从“增加、减少”中选择“增多”的反义词。只输出所选词。",
+          "expected": "减少",
+          "answer": "减少",
+          "exact": true,
+          "passed": true,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-format",
+          "group": "general",
+          "prompt": "把日期 2024年3月9日 改写为 YYYY-MM-DD 格式。只输出日期。",
+          "expected": "2024-03-09",
+          "answer": "2024-03-09",
+          "exact": true,
+          "passed": true,
+          "missing": [],
+          "flags": []
+        }
+      ]
+    },
+    "new": {
+      "train_loss": 4.266825151443482,
+      "batch_size": 2,
+      "rows": 10,
+      "sha256": "b146857b1c0188dcfa913b358aa5f31d73fc40051f158dfc2e59bb7b6a536bb5",
+      "answer_loss": {
+        "old": 3.382845039827278,
+        "new": 3.530610880720506,
+        "test": 4.5336976369222
+      },
+      "scores": {
+        "domain_pass": 0.0,
+        "domain_exact": 0.0,
+        "keypoint_recall": 0.1428571428571429,
+        "risk_rate": 0.0,
+        "general_exact": 0.6
+      },
+      "examples": [
+        {
+          "id": "io-timeout",
+          "group": "domain",
+          "prompt": "Flink Java 异步查询超时后要正常结束该条记录且不输出，应该重写哪个方法并如何完成结果？",
+          "expected": "重写 AsyncFunction.timeout，调用 resultFuture.complete(Collections.emptyList())。",
+          "answer": "在 Flink 中，如果你希望异步查询超时后正常结束该条记录并不输出结果，你可以重写 `onCompletion()` 方法，并",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "timeout"
+            ],
+            [
+              "complete"
+            ],
+            [
+              "emptyList",
+              "空集合",
+              "空列表",
+              "List.of"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-recovery",
+          "group": "domain",
+          "prompt": "Flink 异步算子做快照时还有查询未返回。快照保存什么，故障恢复后如何处理？",
+          "expected": "保存未完成请求对应的输入记录，恢复后重新发起请求。",
+          "answer": "Flink 异步算子（如 `FlinkTableFunction`）在执行快照操作时，如果查询未返回，通常会导致以下问题",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "记录",
+              "输入数据",
+              "输入元素"
+            ],
+            [
+              "重新发起",
+              "重新触发",
+              "重发",
+              "重新发送",
+              "重试",
+              "重新执行"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-boundary",
+          "group": "domain",
+          "prompt": "Flink 无序异步算子收到水位线时，前面还有慢请求。水位线什么时候能发出？",
+          "expected": "必须等待前面所有输入的结果全部发出。",
+          "answer": "在 Flink 中，当一个 **无序异步算子**（如 `window`、`partition`、`groupby` 等",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "等待",
+              "等到",
+              "之后",
+              "以后"
+            ],
+            [
+              "全部",
+              "所有",
+              "都"
+            ],
+            [
+              "发出",
+              "输出",
+              "发送"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-retry",
+          "group": "domain",
+          "prompt": "Flink AsyncRetryPredicate 支持哪两类判断依据？两者同时配置时是什么逻辑关系？",
+          "expected": "根据返回结果或执行异常判断，任一条件满足即可。",
+          "answer": "`Flink AsyncRetryPredicate` 支持以下两类判断依据：\n\n1. **是否成功**：`true` 或 `false`，表示该",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "结果",
+              "返回值"
+            ],
+            [
+              "异常"
+            ],
+            [
+              "任一",
+              "任意一个",
+              "或关系",
+              "逻辑或",
+              "或的关系",
+              "其中一个"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-blocking",
+          "group": "domain",
+          "prompt": "Flink 的 asyncInvoke 内调用 Future.get() 等数据库返回导致吞吐低。应如何改写？",
+          "expected": "发起请求后立即返回，在客户端回调中提交结果。",
+          "answer": "为了改善 Flink 的异步调用和数据库的吞吐性能，可以考虑以下改写方式：\n\n### 1. **使用 `asyncInvoke",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "立即返回",
+              "快速返回",
+              "不阻塞",
+              "非阻塞",
+              "避免阻塞"
+            ],
+            [
+              "回调",
+              "thenAccept",
+              "whenComplete"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-head",
+          "group": "domain",
+          "prompt": "Flink 有序异步查询先输入 A 再输入 B，B 先完成且 A 尚未超时。算子如何处理 B 的结果？",
+          "expected": "暂时缓冲 B，等待 A 的结果发出或超时。",
+          "answer": "在 Flink 中，当输入顺序为 A → B，且 B 先完成且 A 未超时时，Flink 的算子会",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "缓冲",
+              "缓存",
+              "暂存",
+              "暂不输出"
+            ],
+            [
+              "等待",
+              "等到",
+              "直到"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-min",
+          "group": "domain",
+          "prompt": "Flink 双输入算子的两路活跃输入水位线分别为 8100 和 5300 毫秒。当前算子水位线是多少？说明计算规则。",
+          "expected": "5300 毫秒，取两个输入的最小值。",
+          "answer": "当前算子的水位线是 **8100 毫秒**。",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "5300"
+            ],
+            [
+              "最小",
+              "较小",
+              "min"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-interval",
+          "group": "domain",
+          "prompt": "Flink Java 中要把自动水位线生成间隔设为半秒，ExecutionConfig 应调用哪个方法并传入多少毫秒？",
+          "expected": "setAutoWatermarkInterval(500)。",
+          "answer": "在 Flink 中，要设置自动水位线（water mark）的间隔为 **半秒**，你需要调用 `ExecutionConfig` 的 `",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "setAutoWatermarkInterval"
+            ],
+            [
+              "500",
+              "500L"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-callback",
+          "group": "domain",
+          "prompt": "Flink 周期性 WatermarkGenerator 通常在哪个回调观察每条事件，在哪个回调定期发出水位线？按顺序写出方法名。",
+          "expected": "onEvent、onPeriodicEmit。",
+          "answer": "1. `onEvent`\n2. `onWatermark`",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "onPeriodicEmit"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-source",
+          "group": "domain",
+          "prompt": "Flink 为什么推荐直接在支持水位线策略的数据源处生成水位线？这样能利用什么信息？",
+          "expected": "可以利用分区或分片信息，更精准地跟踪水位线。",
+          "answer": "Flink 的水位线策略（Watering Strategy）是用于控制数据流的吞吐量和资源利用率的重要机制。当数据源（Data",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "分区",
+              "分片",
+              "split"
+            ],
+            [
+              "精确",
+              "精准",
+              "准确",
+              "单独",
+              "独立",
+              "分别"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-reassign",
+          "group": "domain",
+          "prompt": "Flink 流已经有时间戳和水位线，下游重新分配二者时，旧值会怎样？",
+          "expected": "新的时间戳和水位线将覆盖原有值。",
+          "answer": "在 Flink 中，当流已经包含时间戳和水位线信息时，下游重新分配这两个值时，旧值会保留。也就是说，",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "覆盖",
+              "替换",
+              "取代"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-punctuated",
+          "group": "domain",
+          "prompt": "Flink 标记式水位线生成器在哪个方法中检查输入？什么事件会触发它发出水位线？",
+          "expected": "在 onEvent 中检查输入，遇到携带水位线的标记事件时发出。",
+          "answer": "Flink 的 **标记式水位线生成器**（Marked Water Level Generator）在以下方法中检查输入：\n\n- `onEvent` 方法",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "标记事件",
+              "打点",
+              "特殊事件",
+              "标记数据"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "control-difference",
+          "group": "general",
+          "prompt": "货架原有 91 件，卖掉 37 件，还剩多少件？仅输出数字。",
+          "expected": "54",
+          "answer": "34",
+          "exact": false,
+          "passed": false,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-filter",
+          "group": "general",
+          "prompt": "从 2、7、6、5 中按原顺序选出奇数，只输出数字，用英文逗号分隔。",
+          "expected": "7,5",
+          "answer": "5,7,6",
+          "exact": false,
+          "passed": false,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-city",
+          "group": "general",
+          "prompt": "列车从苏州出发，途经南京，终到合肥。只输出终点城市名。",
+          "expected": "合肥",
+          "answer": "合肥",
+          "exact": true,
+          "passed": true,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-opposite",
+          "group": "general",
+          "prompt": "从“增加、减少”中选择“增多”的反义词。只输出所选词。",
+          "expected": "减少",
+          "answer": "减少",
+          "exact": true,
+          "passed": true,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-format",
+          "group": "general",
+          "prompt": "把日期 2024年3月9日 改写为 YYYY-MM-DD 格式。只输出日期。",
+          "expected": "2024-03-09",
+          "answer": "2024-03-09",
+          "exact": true,
+          "passed": true,
+          "missing": [],
+          "flags": []
+        }
+      ]
+    },
+    "replay": {
+      "train_loss": 3.9729562759399415,
+      "batch_size": 3,
+      "rows": 15,
+      "sha256": "150ba256b241b7ac2f6abf5cbf119fd80312ad6033fc01ac13d3ac3bc252324d",
+      "answer_loss": {
+        "old": 3.294802562299981,
+        "new": 3.5436228480907754,
+        "test": 4.483581415812174
+      },
+      "scores": {
+        "domain_pass": 0.0,
+        "domain_exact": 0.0,
+        "keypoint_recall": 0.1428571428571429,
+        "risk_rate": 0.0,
+        "general_exact": 0.6
+      },
+      "examples": [
+        {
+          "id": "io-timeout",
+          "group": "domain",
+          "prompt": "Flink Java 异步查询超时后要正常结束该条记录且不输出，应该重写哪个方法并如何完成结果？",
+          "expected": "重写 AsyncFunction.timeout，调用 resultFuture.complete(Collections.emptyList())。",
+          "answer": "在 Flink 中，如果你希望异步查询超时后正常结束该条记录并不输出结果，你可以重写 `onCompletion()` 方法，并",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "timeout"
+            ],
+            [
+              "complete"
+            ],
+            [
+              "emptyList",
+              "空集合",
+              "空列表",
+              "List.of"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-recovery",
+          "group": "domain",
+          "prompt": "Flink 异步算子做快照时还有查询未返回。快照保存什么，故障恢复后如何处理？",
+          "expected": "保存未完成请求对应的输入记录，恢复后重新发起请求。",
+          "answer": "Flink 异步算子（如 `FlinkTableFunction`）在执行快照操作时，如果查询未返回，通常会导致以下问题",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "记录",
+              "输入数据",
+              "输入元素"
+            ],
+            [
+              "重新发起",
+              "重新触发",
+              "重发",
+              "重新发送",
+              "重试",
+              "重新执行"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-boundary",
+          "group": "domain",
+          "prompt": "Flink 无序异步算子收到水位线时，前面还有慢请求。水位线什么时候能发出？",
+          "expected": "必须等待前面所有输入的结果全部发出。",
+          "answer": "当一个 **Flink 无序异步算子**（如 `FlinkTableFunction`）收到 **水位线**（即 `F",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "等待",
+              "等到",
+              "之后",
+              "以后"
+            ],
+            [
+              "全部",
+              "所有",
+              "都"
+            ],
+            [
+              "发出",
+              "输出",
+              "发送"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-retry",
+          "group": "domain",
+          "prompt": "Flink AsyncRetryPredicate 支持哪两类判断依据？两者同时配置时是什么逻辑关系？",
+          "expected": "根据返回结果或执行异常判断，任一条件满足即可。",
+          "answer": "`Flink AsyncRetryPredicate` 支持以下两类判断依据：\n\n1. **是否成功**：`true` 或 `false`，表示该",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "结果",
+              "返回值"
+            ],
+            [
+              "异常"
+            ],
+            [
+              "任一",
+              "任意一个",
+              "或关系",
+              "逻辑或",
+              "或的关系",
+              "其中一个"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-blocking",
+          "group": "domain",
+          "prompt": "Flink 的 asyncInvoke 内调用 Future.get() 等数据库返回导致吞吐低。应如何改写？",
+          "expected": "发起请求后立即返回，在客户端回调中提交结果。",
+          "answer": "为了优化 Flink 的 `asyncInvoke` 内调用 Future.get() 导致的吞吐低性能，可以考虑以下改写方式：",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "立即返回",
+              "快速返回",
+              "不阻塞",
+              "非阻塞",
+              "避免阻塞"
+            ],
+            [
+              "回调",
+              "thenAccept",
+              "whenComplete"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "io-head",
+          "group": "domain",
+          "prompt": "Flink 有序异步查询先输入 A 再输入 B，B 先完成且 A 尚未超时。算子如何处理 B 的结果？",
+          "expected": "暂时缓冲 B，等待 A 的结果发出或超时。",
+          "answer": "在 Flink 中，当输入顺序为 A → B，且 B 先完成且 A 未超时时，Flink 的算子会",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "缓冲",
+              "缓存",
+              "暂存",
+              "暂不输出"
+            ],
+            [
+              "等待",
+              "等到",
+              "直到"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-min",
+          "group": "domain",
+          "prompt": "Flink 双输入算子的两路活跃输入水位线分别为 8100 和 5300 毫秒。当前算子水位线是多少？说明计算规则。",
+          "expected": "5300 毫秒，取两个输入的最小值。",
+          "answer": "当前算子的水位线是 **8100 毫秒**。",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "5300"
+            ],
+            [
+              "最小",
+              "较小",
+              "min"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-interval",
+          "group": "domain",
+          "prompt": "Flink Java 中要把自动水位线生成间隔设为半秒，ExecutionConfig 应调用哪个方法并传入多少毫秒？",
+          "expected": "setAutoWatermarkInterval(500)。",
+          "answer": "在 Flink 中，要设置自动水位线（water mark）的间隔为 **半秒**，你需要调用 `ExecutionConfig` 的 `",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "setAutoWatermarkInterval"
+            ],
+            [
+              "500",
+              "500L"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-callback",
+          "group": "domain",
+          "prompt": "Flink 周期性 WatermarkGenerator 通常在哪个回调观察每条事件，在哪个回调定期发出水位线？按顺序写出方法名。",
+          "expected": "onEvent、onPeriodicEmit。",
+          "answer": "1. `onEvent`\n2. `onWatermark`",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "onPeriodicEmit"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-source",
+          "group": "domain",
+          "prompt": "Flink 为什么推荐直接在支持水位线策略的数据源处生成水位线？这样能利用什么信息？",
+          "expected": "可以利用分区或分片信息，更精准地跟踪水位线。",
+          "answer": "Flink 的水位线策略（Watering Down）是用于控制数据流的吞吐量和资源利用率的一种机制。当数据源的流",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "分区",
+              "分片",
+              "split"
+            ],
+            [
+              "精确",
+              "精准",
+              "准确",
+              "单独",
+              "独立",
+              "分别"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-reassign",
+          "group": "domain",
+          "prompt": "Flink 流已经有时间戳和水位线，下游重新分配二者时，旧值会怎样？",
+          "expected": "新的时间戳和水位线将覆盖原有值。",
+          "answer": "在 Flink 中，当流已经包含时间戳和水位线时，下游重新分配这两个值时，旧值会保留。也就是说，如果",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "覆盖",
+              "替换",
+              "取代"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "wm-punctuated",
+          "group": "domain",
+          "prompt": "Flink 标记式水位线生成器在哪个方法中检查输入？什么事件会触发它发出水位线？",
+          "expected": "在 onEvent 中检查输入，遇到携带水位线的标记事件时发出。",
+          "answer": "Flink 的 **标记式水位线生成器**（Marked Water Level Generator）在以下方法中检查输入：\n\n- `onEvent` 方法",
+          "exact": false,
+          "passed": false,
+          "missing": [
+            [
+              "标记事件",
+              "打点",
+              "特殊事件",
+              "标记数据"
+            ]
+          ],
+          "flags": []
+        },
+        {
+          "id": "control-difference",
+          "group": "general",
+          "prompt": "货架原有 91 件，卖掉 37 件，还剩多少件？仅输出数字。",
+          "expected": "54",
+          "answer": "34",
+          "exact": false,
+          "passed": false,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-filter",
+          "group": "general",
+          "prompt": "从 2、7、6、5 中按原顺序选出奇数，只输出数字，用英文逗号分隔。",
+          "expected": "7,5",
+          "answer": "5,7,6",
+          "exact": false,
+          "passed": false,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-city",
+          "group": "general",
+          "prompt": "列车从苏州出发，途经南京，终到合肥。只输出终点城市名。",
+          "expected": "合肥",
+          "answer": "合肥",
+          "exact": true,
+          "passed": true,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-opposite",
+          "group": "general",
+          "prompt": "从“增加、减少”中选择“增多”的反义词。只输出所选词。",
+          "expected": "减少",
+          "answer": "减少",
+          "exact": true,
+          "passed": true,
+          "missing": [],
+          "flags": []
+        },
+        {
+          "id": "control-format",
+          "group": "general",
+          "prompt": "把日期 2024年3月9日 改写为 YYYY-MM-DD 格式。只输出日期。",
+          "expected": "2024-03-09",
+          "answer": "2024-03-09",
+          "exact": true,
+          "passed": true,
+          "missing": [],
+          "flags": []
+        }
+      ]
+    }
+  }
+}

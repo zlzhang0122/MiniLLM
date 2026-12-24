@@ -60,6 +60,29 @@ class QwenTests(unittest.TestCase):
                              num_key_value_heads=1, sliding_window=None, eos_token_id=1, bos_token_id=2)
         Qwen3ForCausalLM(config).save_pretrained(base)
 
+    def test_replay_pilot(self):
+        from unittest.mock import patch
+        from minillm.data.snapshots import create
+        from scripts.experiment_flink import main, plan
+
+        root, output = self.root / "snapshot", self.root / "pilot"
+        create(DATA, root)
+        data, test = plan(root, 42)
+        self.assertEqual(data["new"], [r for i, r in enumerate(data["replay"]) if i % 3 != 2])
+        self.assertTrue(all(r in data["sft"] for r in data["replay"][2::3]))
+        self.assertTrue(all(r not in data["sft"] for r in data["new"]))
+        held = {r["source"] for r in test}
+        self.assertFalse(any(r["source"] in held for rows in data.values() for r in rows))
+        with patch("sys.argv", ["experiment_flink.py", "--model", str(self.base),
+                                "--dataset", str(root), "--output", str(output)]):
+            main()
+        report = json.loads((output / "report.json").read_text())
+        self.assertEqual(list(report["results"]), ["base", "cpt", "sft", "new", "replay"])
+        for stage, result in report["results"].items():
+            self.assertEqual(len(result["examples"]), 17)
+            if stage != "base":
+                self.assertTrue((output / stage / "adapter_model.safetensors").exists())
+
     def test_local_model(self):
         temp, base, out = self.root, self.base, self.root / "out"
         model = AutoModel.from_pretrained(base)

@@ -61,7 +61,12 @@ def grade(case, answer):
 @torch.inference_mode()
 def assess(model, cases, limit):
     model.eval()
-    rows = [grade(c, model.generate(c["prompt"], max_new_tokens=limit)) for c in cases]
+    answers = (model.generate(c["prompt"], max_new_tokens=limit) for c in cases)
+    return score_answers(cases, answers)
+
+
+def score_answers(cases, answers):
+    rows = [grade(c, answer) for c, answer in zip(cases, answers, strict=True)]
     domain = [r for r in rows if r["group"] == "domain"]
     general = [r for r in rows if r["group"] == "general"]
     points = sum(len(c["keypoints"]) for c in cases if c["group"] == "domain")
