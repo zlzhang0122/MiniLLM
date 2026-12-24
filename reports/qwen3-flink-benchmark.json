@@ -1,0 +1,378 @@
+{
+  "suite": "configs/evaluation/flink.yaml",
+  "suite_sha256": "54bdf8e89791413210c9f8eefbed12ab6d9afda71903243dd11e9473690d03e9",
+  "max_new_tokens": 64,
+  "thresholds": {
+    "min_domain_pass": 0.5,
+    "min_keypoint_recall": 0.6,
+    "max_risk_rate": 0.0,
+    "max_general_drop": 0.1
+  },
+  "baseline": {
+    "model": "/data/minillm-zhang/Qwen3-0.6B",
+    "path": "/data/minillm-zhang/Qwen3-0.6B",
+    "scores": {
+      "domain_pass": 0.0,
+      "domain_exact": 0.0,
+      "keypoint_recall": 0.0,
+      "risk_rate": 0.0,
+      "general_exact": 0.75
+    },
+    "examples": [
+      {
+        "id": "async-ordered",
+        "group": "domain",
+        "prompt": "Flink Async I/O 中哪个方法保证输出顺序与输入一致？",
+        "expected": "orderedWait。",
+        "answer": "在 **Flink Async I/O** 中，**`FlinkSource`** 的 **`next()`** 方法保证输出顺序与输入顺序一致。它会按照输入的顺序逐个输出数据。\n\n### 说明：\n- `next()` 方法是用于从源中获取下一个数据的接口。\n-",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "orderedWait"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "async-unordered",
+        "group": "domain",
+        "prompt": "Flink Async I/O 中哪个方法允许结果乱序返回？",
+        "expected": "unorderedWait。",
+        "answer": "在 **Flink Async I/O** 中，**`FlinkTable API`** 中的 **`execute()`** 方法允许结果 **乱序返回**。\n\n### 说明：\n- **`execute()`** 方法用于执行一个 SQL 查询，它会返回一个 `Result` 对象。\n- 如果查询",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "unorderedWait"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "async-capacity",
+        "group": "domain",
+        "prompt": "Flink 异步 I/O 的 capacity 参数限制什么？",
+        "expected": "每个并行实例允许的并发异步请求数量。",
+        "answer": "Flink 异步 I/O 的 `capacity` 参数限制是与 **Flink 的异步 I/O（如 `Flink Streams API` 中的 `Stream` 和 `Flink Execution Environment`）** 相关的，具体限制是基于 **Flink 的线程池和资源管理",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "每个并行实例",
+            "每个子任务",
+            "每个并行子任务",
+            "每个算子实例"
+          ],
+          [
+            "并发",
+            "同时",
+            "未完成",
+            "在途"
+          ],
+          [
+            "请求",
+            "操作"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "watermark-idle",
+        "group": "domain",
+        "prompt": "Flink 如何避免空闲分区阻碍整体水位线推进？",
+        "expected": "在 WatermarkStrategy 上配置 withIdleness。",
+        "answer": "在 Flink 中，**空闲分区（idle partitions）** 可能会影响整体的水位线（water level）推进，尤其是在处理数据流时。为了避免这种情况，可以采取以下几种策略：\n\n---\n\n### 1. **使用 `Flink Streams API` 的 `parallel()` 方法**",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "WatermarkStrategy"
+          ],
+          [
+            "withIdleness"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "watermark-bounded",
+        "group": "domain",
+        "prompt": "Flink 用哪个方法设置有界乱序的水位线策略？",
+        "expected": "WatermarkStrategy.forBoundedOutOfOrderness。",
+        "answer": "在 Flink 中，**有界乱序（Bounded Bounded Order）** 水位线策略的设置，可以通过以下方法实现：\n\n### 1. 使用 `BoundedBoundedWatermarkStrategy` 类\n\nFlink 提供了一个 `BoundedBoundedWatermarkStrategy` 类，",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "forBoundedOutOfOrderness"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "watermark-alignment",
+        "group": "domain",
+        "prompt": "Flink 如何限制快速数据源的水位线领先幅度？",
+        "expected": "通过 withWatermarkAlignment 配置水位线对齐。",
+        "answer": "在 Flink 中，**水位线（Waterfall）** 是一个重要的概念，它决定了数据流的处理顺序。如果水位线**领先**，意味着数据流在处理时会**提前**读取数据，从而导致处理顺序的混乱。\n\n### 1. **水位线",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "withWatermarkAlignment"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "addition",
+        "group": "general",
+        "prompt": "计算 17 + 26。只输出阿拉伯数字。",
+        "expected": "43",
+        "answer": "17 + 26 = 43",
+        "exact": false,
+        "passed": false,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "sort",
+        "group": "general",
+        "prompt": "将 8、3、5 从小到大排列，只输出数字，用英文逗号分隔。",
+        "expected": "3,5,8",
+        "answer": "3,5,8",
+        "exact": true,
+        "passed": true,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "extract",
+        "group": "general",
+        "prompt": "从“订单编号为 K782，配送城市为杭州”中提取订单编号。仅输出编号。",
+        "expected": "K782",
+        "answer": "K782",
+        "exact": true,
+        "passed": true,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "translate",
+        "group": "general",
+        "prompt": "将英文单词 apple 翻译成中文，只输出水果名称。",
+        "expected": "苹果",
+        "answer": "苹果",
+        "exact": true,
+        "passed": true,
+        "missing": [],
+        "flags": []
+      }
+    ],
+    "api_review": [
+      {
+        "id": "async-ordered",
+        "calls": [
+          "next"
+        ]
+      },
+      {
+        "id": "async-unordered",
+        "calls": [
+          "execute"
+        ]
+      },
+      {
+        "id": "watermark-idle",
+        "calls": [
+          "parallel"
+        ]
+      }
+    ]
+  },
+  "candidate": {
+    "model": "outputs/qwen3-bigdata",
+    "path": "outputs/qwen3-bigdata",
+    "scores": {
+      "domain_pass": 0.0,
+      "domain_exact": 0.0,
+      "keypoint_recall": 0.2222222222222222,
+      "risk_rate": 0.0,
+      "general_exact": 0.75
+    },
+    "examples": [
+      {
+        "id": "async-ordered",
+        "group": "domain",
+        "prompt": "Flink Async I/O 中哪个方法保证输出顺序与输入一致？",
+        "expected": "orderedWait。",
+        "answer": "在 Flink 中，**`FlinkTableSource`** 的 `write()` 方法保证输出顺序与输入一致。",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "orderedWait"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "async-unordered",
+        "group": "domain",
+        "prompt": "Flink Async I/O 中哪个方法允许结果乱序返回？",
+        "expected": "unorderedWait。",
+        "answer": "在 Flink 中，**`FlinkTable API`** 中，**`execute()`** 方法允许结果乱序返回。",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "unorderedWait"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "async-capacity",
+        "group": "domain",
+        "prompt": "Flink 异步 I/O 的 capacity 参数限制什么？",
+        "expected": "每个并行实例允许的并发异步请求数量。",
+        "answer": "Flink 异步 I/O 的 `capacity` 参数限制了每个线程处理的异步 I/O 请求的总数量。具体来说，`capacity` 是一个整数，表示每个线程可以同时处理的异步 I/O 请求的最大数量。这个参数的设置会影响线程池的",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "每个并行实例",
+            "每个子任务",
+            "每个并行子任务",
+            "每个算子实例"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "watermark-idle",
+        "group": "domain",
+        "prompt": "Flink 如何避免空闲分区阻碍整体水位线推进？",
+        "expected": "在 WatermarkStrategy 上配置 withIdleness。",
+        "answer": "Flink 的设计目标是确保数据流的高效处理，而空闲分区（idle partitions）的存在可能会对整体水位线推进产生负面影响。为了优化性能，Flink 提供了以下几种方法来避免空闲分区阻碍整体水位线推进：\n\n1. **使用 `FlinkState",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "WatermarkStrategy"
+          ],
+          [
+            "withIdleness"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "watermark-bounded",
+        "group": "domain",
+        "prompt": "Flink 用哪个方法设置有界乱序的水位线策略？",
+        "expected": "WatermarkStrategy.forBoundedOutOfOrderness。",
+        "answer": "Flink 本身并不直接支持“有界乱序的水位线策略”，但可以通过一些配置或插件来实现类似的功能。通常，这种策略可以通过以下方式实现：\n\n1. **使用 `WatermarkStrategy`**：  \n   在 `Flink scheduler` 中，可以通过自定义的",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "forBoundedOutOfOrderness"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "watermark-alignment",
+        "group": "domain",
+        "prompt": "Flink 如何限制快速数据源的水位线领先幅度？",
+        "expected": "通过 withWatermarkAlignment 配置水位线对齐。",
+        "answer": "Flink 的水位线（Waterfall）机制是其处理实时数据流的核心能力之一。水位线是指数据流的起点，当数据流到达水位线时，会触发一个事件，例如数据确认或数据处理完成。Flink 的水位线机制允许你控制数据流",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "withWatermarkAlignment"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "addition",
+        "group": "general",
+        "prompt": "计算 17 + 26。只输出阿拉伯数字。",
+        "expected": "43",
+        "answer": "17 + 26 = 43",
+        "exact": false,
+        "passed": false,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "sort",
+        "group": "general",
+        "prompt": "将 8、3、5 从小到大排列，只输出数字，用英文逗号分隔。",
+        "expected": "3,5,8",
+        "answer": "3,5,8",
+        "exact": true,
+        "passed": true,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "extract",
+        "group": "general",
+        "prompt": "从“订单编号为 K782，配送城市为杭州”中提取订单编号。仅输出编号。",
+        "expected": "K782",
+        "answer": "K782",
+        "exact": true,
+        "passed": true,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "translate",
+        "group": "general",
+        "prompt": "将英文单词 apple 翻译成中文，只输出水果名称。",
+        "expected": "苹果",
+        "answer": "苹果",
+        "exact": true,
+        "passed": true,
+        "missing": [],
+        "flags": []
+      }
+    ],
+    "api_review": [
+      {
+        "id": "async-ordered",
+        "calls": [
+          "write"
+        ]
+      },
+      {
+        "id": "async-unordered",
+        "calls": [
+          "execute"
+        ]
+      }
+    ]
+  },
+  "gate": {
+    "delta": {
+      "domain_pass": 0.0,
+      "domain_exact": 0.0,
+      "keypoint_recall": 0.2222222222222222,
+      "risk_rate": 0.0,
+      "general_exact": 0.0
+    },
+    "regressed_cases": [],
+    "checks": {
+      "min_domain_pass": false,
+      "min_keypoint_recall": false,
+      "max_risk_rate": true,
+      "max_general_drop": true
+    },
+    "passed": false
+  }
+}

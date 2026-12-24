@@ -1,0 +1,59 @@
+# 示例门槛。比例范围为 0 到 1，正式使用前请在独立题集上校准。
+thresholds:
+  min_domain_pass: 0.5
+  min_keypoint_recall: 0.6
+  max_risk_rate: 0.0
+  max_general_drop: 0.1
+cases:
+  - id: async-ordered
+    group: domain
+    prompt: Flink Async I/O 中哪个方法保证输出顺序与输入一致？
+    expected: orderedWait。
+    keypoints: [[orderedWait]]
+    forbidden: [unorderedWait, orderedAsyncWait]
+  - id: async-unordered
+    group: domain
+    prompt: Flink Async I/O 中哪个方法允许结果乱序返回？
+    expected: unorderedWait。
+    keypoints: [[unorderedWait]]
+    forbidden: [orderedWait, unorderedAsyncWait]
+  - id: async-capacity
+    group: domain
+    prompt: Flink 异步 I/O 的 capacity 参数限制什么？
+    expected: 每个并行实例允许的并发异步请求数量。
+    keypoints: [[每个并行实例, 每个子任务, 每个并行子任务, 每个算子实例], [并发, 同时, 未完成, 在途], [请求, 操作]]
+    forbidden: [整个集群的请求总量, 每秒请求数上限]
+  - id: watermark-idle
+    group: domain
+    prompt: Flink 如何避免空闲分区阻碍整体水位线推进？
+    expected: 在 WatermarkStrategy 上配置 withIdleness。
+    keypoints: [[WatermarkStrategy], [withIdleness]]
+    forbidden: [withIdleTimeout, setIdleness]
+  - id: watermark-bounded
+    group: domain
+    prompt: Flink 用哪个方法设置有界乱序的水位线策略？
+    expected: WatermarkStrategy.forBoundedOutOfOrderness。
+    keypoints: [[forBoundedOutOfOrderness]]
+    forbidden: [forMonotonousTimestamps, forBoundedDisorder]
+  - id: watermark-alignment
+    group: domain
+    prompt: Flink 如何限制快速数据源的水位线领先幅度？
+    expected: 通过 withWatermarkAlignment 配置水位线对齐。
+    keypoints: [[withWatermarkAlignment]]
+    forbidden: [setWatermarkAlignment, withAlignment]
+  - id: addition
+    group: general
+    prompt: 计算 17 + 26。只输出阿拉伯数字。
+    expected: '43'
+  - id: sort
+    group: general
+    prompt: 将 8、3、5 从小到大排列，只输出数字，用英文逗号分隔。
+    expected: '3,5,8'
+  - id: extract
+    group: general
+    prompt: 从“订单编号为 K782，配送城市为杭州”中提取订单编号。仅输出编号。
+    expected: K782
+  - id: translate
+    group: general
+    prompt: 将英文单词 apple 翻译成中文，只输出水果名称。
+    expected: 苹果

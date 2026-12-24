@@ -1,0 +1,51 @@
+"""Compare two Qwen models on the same domain and general skill suite."""
+
+import argparse
+import json
+from pathlib import Path
+
+import torch
+
+from minillm import AutoModel
+from minillm.data.incremental import file_digest
+from minillm.evaluation.suite import api_review, assess, compare, load_suite
+from minillm.registry import DEFAULT_REGISTRY, resolve
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("model", help="候选模型路径或 @版本名")
+    parser.add_argument("--baseline", required=True, help="对照模型路径或 @版本名")
+    parser.add_argument("--suite", type=Path, default=Path("configs/evaluation/flink.yaml"))
+    parser.add_argument("--registry", default=DEFAULT_REGISTRY)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--max-new-tokens", type=int, default=64)
+    parser.add_argument("--gate", action="store_true", help="未达标时写出报告并返回退出码 1")
+    args = parser.parse_args()
+    if args.max_new_tokens < 1 or args.output.exists():
+        parser.error("生成长度须为正，报告请使用新文件名")
+    suite = load_suite(args.suite)
+    torch.set_num_threads(6)
+    report = dict(suite=str(args.suite), suite_sha256=file_digest(args.suite),
+                  max_new_tokens=args.max_new_tokens, thresholds=suite["thresholds"])
+    for role, name in (("baseline", args.baseline), ("candidate", args.model)):
+        path = resolve(name, args.registry)
+        model = AutoModel.from_pretrained(path, device=args.device)
+        result = assess(model, suite["cases"], args.max_new_tokens)
+        report[role] = dict(model=name, path=path, api_review=api_review(result["examples"]), **result)
+        print(role, result["scores"], flush=True)
+        del model
+    gate = compare(report["candidate"], report["baseline"], suite["thresholds"])
+    report["gate"] = gate
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with args.output.open("x", encoding="utf-8") as stream:
+        json.dump(report, stream, indent=2, ensure_ascii=False)
+        stream.write("\n")
+    print("质量门槛", gate, flush=True)
+    if args.gate and not gate["passed"]:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()
