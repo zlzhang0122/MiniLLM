@@ -1,0 +1,123 @@
+# Flink 1.20，独立题目。沿用示例阈值，尚未校准。
+thresholds:
+  min_domain_pass: 0.5
+  min_keypoint_recall: 0.6
+  max_risk_rate: 0.0
+  max_general_drop: 0.1
+cases:
+  - id: io-timeout
+    group: domain
+    source: asyncio
+    evidence: 如果超时发生时你不想发出任何记录，你可以调用 `ResultFuture.complete(Collections.emptyList())`
+    prompt: Flink Java 异步查询超时后要正常结束该条记录且不输出，应该重写哪个方法并如何完成结果？
+    expected: 重写 AsyncFunction.timeout，调用 resultFuture.complete(Collections.emptyList())。
+    keypoints: [[timeout], [complete], [emptyList, 空集合, 空列表, List.of]]
+    forbidden: [onTimeout, completeTimeout]
+  - id: io-recovery
+    group: domain
+    source: asyncio
+    evidence: 它将在途的异步请求的记录保存在 checkpoint 中，在故障恢复时重新触发请求。
+    prompt: Flink 异步算子做快照时还有查询未返回。快照保存什么，故障恢复后如何处理？
+    expected: 保存未完成请求对应的输入记录，恢复后重新发起请求。
+    keypoints: [[记录, 输入数据, 输入元素], [重新发起, 重新触发, 重发, 重新发送, 重试, 重新执行]]
+    forbidden: [直接丢弃, 不会重新发起]
+  - id: io-boundary
+    group: domain
+    source: asyncio
+    evidence: 在一个 watermark 之前的所有输入的结果记录全部发出以后，才会发出这个 watermark。
+    prompt: Flink 无序异步算子收到水位线时，前面还有慢请求。水位线什么时候能发出？
+    expected: 必须等待前面所有输入的结果全部发出。
+    keypoints: [[等待, 等到, 之后, 以后], [全部, 所有, 都], [发出, 输出, 发送]]
+    forbidden: [立即越过, 无需等待]
+  - id: io-retry
+    group: domain
+    source: asyncio
+    evidence: 触发重试条件可以选择基于返回结果、 执行异常来定义条件，两种条件是或的关系
+    prompt: Flink AsyncRetryPredicate 支持哪两类判断依据？两者同时配置时是什么逻辑关系？
+    expected: 根据返回结果或执行异常判断，任一条件满足即可。
+    keypoints: [[结果, 返回值], [异常], [任一, 任意一个, 或关系, 逻辑或, 或的关系, 其中一个]]
+    forbidden: [必须同时满足, 逻辑与]
+  - id: io-blocking
+    group: domain
+    source: asyncio
+    evidence: 除非 `asyncInvoke(...)` 方法快速返回并且依赖于（客户端的）回调, 否则无法实现正确的异步 I/O。
+    prompt: Flink 的 asyncInvoke 内调用 Future.get() 等数据库返回导致吞吐低。应如何改写？
+    expected: 发起请求后立即返回，在客户端回调中提交结果。
+    keypoints: [[立即返回, 快速返回, 不阻塞, 非阻塞, 避免阻塞], [回调, thenAccept, whenComplete]]
+    forbidden: [改用同步客户端]
+  - id: io-head
+    group: domain
+    source: asyncio
+    evidence: 算子将缓冲一个结果记录直到这条记录前面的所有记录都发出（或超时）
+    prompt: Flink 有序异步查询先输入 A 再输入 B，B 先完成且 A 尚未超时。算子如何处理 B 的结果？
+    expected: 暂时缓冲 B，等待 A 的结果发出或超时。
+    keypoints: [[缓冲, 缓存, 暂存, 暂不输出], [等待, 等到, 直到]]
+    forbidden: [直接输出 B, 先输出 B]
+  - id: wm-min
+    group: domain
+    source: generating_watermarks
+    evidence: 算子当前的 watermark 会取其两个输入的最小值。
+    prompt: Flink 双输入算子的两路活跃输入水位线分别为 8100 和 5300 毫秒。当前算子水位线是多少？说明计算规则。
+    expected: 5300 毫秒，取两个输入的最小值。
+    keypoints: [['5300'], [最小, 较小, min]]
+    forbidden: [取最大值, 取平均值]
+  - id: wm-interval
+    group: domain
+    source: generating_watermarks
+    evidence: 可以通过 `ExecutionConfig.setAutoWatermarkInterval(...)` 指定
+    prompt: Flink Java 中要把自动水位线生成间隔设为半秒，ExecutionConfig 应调用哪个方法并传入多少毫秒？
+    expected: setAutoWatermarkInterval(500)。
+    keypoints: [[setAutoWatermarkInterval], ['500', 500L]]
+    forbidden: [setWatermarkInterval, setAutoWatermarkPeriod]
+  - id: wm-callback
+    group: domain
+    source: generating_watermarks
+    evidence: 周期性生成器通常通过 `onEvent()` 观察传入的事件数据，然后在框架调用 `onPeriodicEmit()` 时发出 watermark。
+    prompt: Flink 周期性 WatermarkGenerator 通常在哪个回调观察每条事件，在哪个回调定期发出水位线？按顺序写出方法名。
+    expected: onEvent、onPeriodicEmit。
+    keypoints: [[onEvent], [onPeriodicEmit]]
+    forbidden: [onTimer, onPeriodicEmit、onEvent]
+  - id: wm-source
+    group: domain
+    source: generating_watermarks
+    evidence: 数据源可以利用 watermark 生成逻辑中有关分片/分区（shards/partitions/splits）的信息。
+    prompt: Flink 为什么推荐直接在支持水位线策略的数据源处生成水位线？这样能利用什么信息？
+    expected: 可以利用分区或分片信息，更精准地跟踪水位线。
+    keypoints: [[分区, 分片, split], [精确, 精准, 准确, 单独, 独立, 分别]]
+    forbidden: [只能在下游生成]
+  - id: wm-reassign
+    group: domain
+    source: generating_watermarks
+    evidence: 新指定的时间戳分配器将覆盖原有的时间戳和 watermark。
+    prompt: Flink 流已经有时间戳和水位线，下游重新分配二者时，旧值会怎样？
+    expected: 新的时间戳和水位线将覆盖原有值。
+    keypoints: [[覆盖, 替换, 取代], [时间戳], [水位线, watermark, Watermark]]
+    forbidden: [保留旧值, 取两者最大值]
+  - id: wm-punctuated
+    group: domain
+    source: generating_watermarks
+    evidence: 标记生成器将查看 `onEvent()` 中的事件数据，并等待检查在流中携带 watermark 的特殊标记事件或打点数据。
+    prompt: Flink 标记式水位线生成器在哪个方法中检查输入？什么事件会触发它发出水位线？
+    expected: 在 onEvent 中检查输入，遇到携带水位线的标记事件时发出。
+    keypoints: [[onEvent], [标记事件, 打点, 特殊事件, 标记数据]]
+    forbidden: [只能定期发出]
+  - id: control-difference
+    group: general
+    prompt: 货架原有 91 件，卖掉 37 件，还剩多少件？仅输出数字。
+    expected: '54'
+  - id: control-filter
+    group: general
+    prompt: 从 2、7、6、5 中按原顺序选出奇数，只输出数字，用英文逗号分隔。
+    expected: '7,5'
+  - id: control-city
+    group: general
+    prompt: 列车从苏州出发，途经南京，终到合肥。只输出终点城市名。
+    expected: 合肥
+  - id: control-opposite
+    group: general
+    prompt: 从“增加、减少”中选择“增多”的反义词。只输出所选词。
+    expected: 减少
+  - id: control-format
+    group: general
+    prompt: 把日期 2024年3月9日 改写为 YYYY-MM-DD 格式。只输出日期。
+    expected: '2024-03-09'

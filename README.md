@@ -328,6 +328,29 @@ forbidden 仅用于标记已知错误说法，否定句或对比说明也可能�
 关键点召回率至少 60%，风险词命中率为零，通用题匹配率最多下降 10 个百分点。
 这些阈值仅用于演示，题量不足以判断整体能力。用于发布决策前请另建未参与调参的独立题集并校准阈值。
 
+### Flink 1.20 独立评测题集 v1
+
+[独立题集](configs/evaluation/flink_holdout_v1.yaml) 包含异步 I/O 和水位线各 6 题，
+另有 5 道通用题。每道专业题的 source 指向 `data/bigdata/raw/<source>.md`，
+evidence 是文档原文。评测时只向模型提供 prompt。与旧示例共用两份测试文档，
+问题独立，主题有重叠。请勿将题目、答案或来源文档加入训练。
+
+```bash
+python -m unittest discover -s tests -p test_flink_holdout.py
+python scripts/benchmark_qwen3.py @flink-v2 --baseline @active --suite configs/evaluation/flink_holdout_v1.yaml --max-new-tokens 32 --output reports/v2-holdout.json
+```
+
+测试核对来源摘要、引文、文档分组和训练数据来源，并对照仓库中的 SFT、DPO、
+候选表及旧评测题检查归一化重复。外部增量数据、语义改写及基座预训练数据不在检查范围内。
+跨轮比较应固定题集摘要、生成上限和对照版本。题集或评分规则变动时另建版本。
+样本量小，单道通用题就占 20 个百分点，沿用的示例门槛未经校准。
+关键词评分不能可靠判断否定、方法顺序和因果关系，请复核逐题输出。
+
+[首轮对照报告](reports/flink-holdout-v1.json) 使用 32 个新 token 上限。基座与现有 Flink LoRA
+按规则均通过 0/12 道专业题，通用题均答对 3/5。关键点分别命中 5/28 和 4/28。
+唯一差异在 io-recovery，基座的“记录历史数据”误中“记录”，两者均未答出恢复后重发请求。
+部分回答截断，无法据此认定发生遗忘。后续可用新版本收紧评分规则并增加生成长度。
+
 ### Qwen3 分片与流式读取
 
 每个训练阶段可以单独选择原有的 `train.jsonl` 或 `train/` 目录。两者并存会报错。
