@@ -298,3 +298,18 @@ python -m minivideo.demo --text --rope --latent --sample-only
 居中裁剪后缩放，返回 [-1,1] 的 RGB 张量 [C,T,H,W] 和描述。过短片段报错。
 `cache_pairs` 接受两个批量编码函数，将视频和文字特征逐条存到新目录。
 `CachedPairs` 按模型标识检查并按需读取。更换数据、尺寸或权重后请重建缓存。
+
+### Wan 2.1 文生视频
+
+安装 `python -m pip install -e '.[wan]'`，准备本地 Diffusers 格式
+Wan2.1-T2V-1.3B 模型目录（下例为 /models/wan）。程序只读取本地权重。
+默认 256×256、17 帧、8 fps。宽高须为 16 的倍数，帧数为 4k+1。
+自动选择 CUDA 或 CPU，支持 BF16 的 CUDA 使用 BF16，VAE 始终使用 FP32。
+
+```bash
+python -m minivideo.wan /models/wan outputs/base.mp4 --prompt '机械臂向右移动'
+python -m minivideo.wan /models/wan outputs/wan-cache --manifest data/train.jsonl
+```
+
+缓存阶段省略 DiT，保存 Wan VAE 按通道标准化的后验均值及 512 位置的文本特征。
+生成和缓存请使用相同尺寸、帧数和帧率。缓存目录必须为新路径。
