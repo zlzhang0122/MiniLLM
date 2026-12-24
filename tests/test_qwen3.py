@@ -153,7 +153,7 @@ class QwenTests(unittest.TestCase):
         cfg = yaml.safe_load(Path("configs/training/qwen3.yaml").read_text())
         cfg.update(model=str(self.base), dataset=str(self.root), threads=1, max_new_tokens=2)
         cfg["training"].update(batch_size=1, gradient_accumulation_steps=2,
-                               gradient_checkpointing=True, eval_steps=1)
+                               gradient_checkpointing=True, eval_steps=1, shuffle_buffer=3)
         config = self.root / "config.yaml"
         config.write_text(yaml.safe_dump(cfg))
         for stage, row in (("cpt", {"text": "A B"}),
@@ -164,8 +164,10 @@ class QwenTests(unittest.TestCase):
             rows = [dict(row) for _ in range(5)]
             if stage == "sft":
                 rows[1]["response"] = "B A B"
-            for split in ("train", "validation", "test"):
-                (folder / f"{split}.jsonl").write_text("\n".join(map(json.dumps, rows)))
+            (folder / "train").mkdir()
+            for name, subset in (("train/a", rows[:2]), ("train/b", rows[2:]),
+                                 ("validation", rows), ("test", rows)):
+                (folder / f"{name}.jsonl").write_text("\n".join(map(json.dumps, subset)))
 
         def launch(name, *args):
             subprocess.run([sys.executable, "-m", "torch.distributed.run", "--standalone",

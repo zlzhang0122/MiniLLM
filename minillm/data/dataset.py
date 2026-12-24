@@ -19,19 +19,23 @@ def records(path, sft):
             if text:
                 yield (text,)
         elif file.suffix == ".jsonl":
-            keys = ("prompt", "response") if sft else ("text",)
             with file.open(encoding="utf-8") as stream:
                 for number, line in enumerate(stream, 1):
                     if not line.strip():
                         continue
-                    try:
-                        record = json.loads(line)
-                        values = tuple(record[key] for key in keys)
-                        if not all(isinstance(v, str) and v.strip() for v in values):
-                            raise ValueError
-                    except (KeyError, TypeError, ValueError) as error:
-                        raise ValueError(f"{file}:{number} 需要非空字符串字段 {keys}") from error
-                    yield values
+                    yield parse_record(line, sft, file, number)
+
+
+def parse_record(line, sft, file, number):
+    keys = ("prompt", "response") if sft else ("text",)
+    try:
+        record = json.loads(line)
+        values = tuple(record[key] for key in keys)
+        if not all(isinstance(v, str) and v.strip() for v in values):
+            raise ValueError
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"{file}:{number} 需要非空字符串字段 {keys}") from error
+    return values
 
 
 def samples(path, limit, sft):
@@ -48,3 +52,11 @@ def samples(path, limit, sft):
             for i in range(0, len(ids) - 1, limit):
                 chunk = ids[i:i + limit + 1]
                 yield chunk[:-1], chunk[1:]
+
+
+def parse_pair(line):
+    row = json.loads(line)
+    prompt, chosen, rejected = (row[k].strip() for k in ("prompt", "chosen", "rejected"))
+    if not all((prompt, chosen, rejected)) or chosen == rejected:
+        raise ValueError("偏好对不能为空或完全相同")
+    return (prompt, chosen), (prompt, rejected)

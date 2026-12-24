@@ -14,7 +14,8 @@ import torch.nn.functional as F
 
 from ..data.collator import batches
 from ..data.dataset import records
-from .dpo import margin, pairs
+from ..data.shards import Shards, build_index
+from .dpo import margin
 
 
 def fingerprint(path):
@@ -67,12 +68,23 @@ def _train(model, report, out, resume, stop_after, open_writer):
     opts = cfg["training"]
     root = Path(cfg["dataset"])
     stages = (["cpt"] if report["cpt"] else []) + ["sft"] + (["dpo"] if report["dpo"] else [])
-    files = [root / stage / "train.jsonl" for stage in stages]
     valid = root / "sft/validation.jsonl"
-    signature = dict(config=cfg, base=report["base"], stages=stages,
-                     hashes=[fingerprint(p) for p in [*files, valid, root / "sft/test.jsonl"]])
+    shuffle = opts.get("shuffle_buffer", 0)
+    if type(shuffle) is not int or shuffle < 0:
+        raise ValueError("shuffle_buffer 必须为非负整数")
     world = dist.get_world_size() if dist.is_initialized() else 1
     rank = dist.get_rank() if world > 1 else 0
+    paths = [out / f"{stage}.idx" for stage in stages]
+    metadata = [None, None]
+    if rank == 0:
+        metadata[0] = [build_index(root / stage, path) for stage, path in zip(stages, paths)]
+        metadata[1] = [fingerprint(valid), fingerprint(root / "sft/test.jsonl")]
+    if world > 1:
+        dist.broadcast_object_list(metadata, src=0)
+    datasets = [Shards(root / stage, path, shards)
+                for stage, path, shards in zip(stages, paths, metadata[0])]
+    signature = dict(config=cfg, base=report["base"], stages=stages,
+                     hashes=[data.signature for data in datasets] + metadata[1])
     if world > 1:
         signature["world_size"] = world
         report["world_size"] = world
@@ -129,7 +141,7 @@ def _train(model, report, out, resume, stop_after, open_writer):
         log_path.touch(exist_ok=False)
 
     writer = open_writer(step) if open_writer else None
-    for index, (stage, path) in enumerate(zip(stages, files)):
+    for index, (stage, dataset) in enumerate(zip(stages, datasets)):
         if state and index < state["index"]:
             continue
         dpo = stage == "dpo"
@@ -149,16 +161,9 @@ def _train(model, report, out, resume, stop_after, open_writer):
         elif dpo:
             model.eval()
             with torch.no_grad():
-                reference = [margin(model, pair).item() for pair in pairs(path)]
+                reference = [margin(model, pair).item() for pair in dataset.rows(stage)]
 
-        def rows():
-            if dpo:
-                return zip(pairs(path), reference, strict=True)
-            return records(path, stage == "sft")
-
-        size = len(reference) if dpo else sum(1 for _ in rows())
-        if not size:
-            raise ValueError(f"{path} 中没有可用样本")
+        size = dataset.size
         group_size = batch * accum * world
         per_epoch = math.ceil(size / group_size)
         steps = epochs * per_epoch
@@ -166,17 +171,19 @@ def _train(model, report, out, resume, stop_after, open_writer):
         initial_offset = offset
         for epoch in range(offset // per_epoch, epochs):
             start = offset % per_epoch
-            stream = islice(rows(), start * group_size, None)
+            sampling = dict(epoch=epoch, seed=cfg.get("seed", 0), shuffle_buffer=shuffle,
+                            world=world, reference=reference)
+            stream = dataset.rows(stage, start=start * group_size, rank=rank, **sampling)
             for position in range(start, per_epoch):
                 if writer:
                     started = perf_counter()
                     if cuda:
                         torch.cuda.reset_peak_memory_stats(model.device)
                 forward.train()
-                group = list(islice(stream, group_size))
-                shard = group[rank::world]
+                group_count = min(group_size, size - position * group_size)
+                shard = list(islice(stream, batch * accum))
                 # Empty ranks run a zero-weight backward to join the last reduction.
-                local_rows = shard or group[:1]
+                local_rows = shard or [next(dataset.rows(stage, start=position * group_size, **sampling))]
                 if dpo:
                     count = len(shard)
                     micro = iter(local_rows)
@@ -239,7 +246,7 @@ def _train(model, report, out, resume, stop_after, open_writer):
                         writer.add_scalar(f"{stage}/loss", log["loss"], step)
                         for key in ("lr", "grad_norm", "skipped"):
                             writer.add_scalar(f"train/{key}", log[key], step)
-                        writer.add_scalar("speed/samples_per_sec", len(group) / seconds, step)
+                        writer.add_scalar("speed/samples_per_sec", group_count / seconds, step)
                         unit = "pairs" if dpo else "tokens"
                         writer.add_scalar(f"speed/{unit}_per_sec", count / seconds, step)
                         writer.add_scalar("progress/stage_eta_seconds", mean_time * (steps - offset), step)

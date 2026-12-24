@@ -171,6 +171,34 @@ python scripts/evaluate_qwen3.py outputs/flink-long/best
   验证损失最低的模型。`metrics.json` 的 after 指最终模型，best 字段给出最佳步数及损失。
   这些选项适用于训练脚本，简易 Trainer 接口保持原有行为。
 
+### Qwen3 分片与流式读取
+
+每个训练阶段可以单独选择原有的 `train.jsonl` 或 `train/` 目录。两者并存会报错。
+例如将配置的 dataset 指向以下目录，训练命令保持不变。
+
+```text
+data/domain/
+├── cpt/train/part-000.jsonl
+├── cpt/train/part-001.jsonl
+├── sft/train/part-000.jsonl
+├── sft/train/part-001.jsonl
+├── sft/validation.jsonl
+├── sft/test.jsonl
+└── dpo/train.jsonl
+```
+
+- 递归读取 train 下的 UTF-8 JSONL，忽略空行。CPT 使用 text，SFT 使用 prompt 和 response，
+  DPO 使用 prompt、chosen 和 rejected。未启用的阶段无需准备文件。
+- 默认按相对路径排序并保持行序。在 training 下设置 `shuffle_buffer: 8192` 后，
+  每轮按 seed 和轮次打乱文件顺序，再在每个文件内分块打乱，每块最多 8192 条。
+  缓冲区只保存偏移量和序号，设为 0 关闭打乱。恢复时保持相同设置。
+- 每次启动或恢复时，主进程顺序扫描训练文件，计算 SHA-256 并在输出目录重建
+  `cpt.idx`、`sft.idx` 或 `dpo.idx`。每条非空记录占 8 字节磁盘空间。
+  建好索引后直接定位到恢复位置，按进程读取并解析样本。请使用可随机访问的普通文件，
+  所有进程需共享数据和输出目录。训练运行期间不要修改分片。
+- DPO 的固定参考分数仍在每个进程中按偏好对数量缓存，并写入断点。大规模 DPO
+  需要额外预留内存和断点空间。验证集、测试集仍使用单文件。
+
 ### Qwen3 单机多卡 DDP
 
 将训练配置的顶层 `device` 改为 `cuda`，使用支持 NCCL 的 PyTorch，每张 GPU 运行一个进程。

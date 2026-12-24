@@ -1,12 +1,12 @@
 """小数据集 DPO，更新前缓存参考模型的回答对数概率差。"""
 
-import json
 from pathlib import Path
 
 import torch
 from torch.nn import functional as F
 
 from ..data.collator import batches
+from ..data.dataset import parse_pair
 
 
 def pairs(path):
@@ -17,11 +17,7 @@ def pairs(path):
             for line in stream:
                 if not line.strip():
                     continue
-                row = json.loads(line)
-                prompt, chosen, rejected = (row[k].strip() for k in ("prompt", "chosen", "rejected"))
-                if not all((prompt, chosen, rejected)) or chosen == rejected:
-                    raise ValueError("偏好对不能为空或完全相同")
-                yield (prompt, chosen), (prompt, rejected)
+                yield parse_pair(line)
 
 
 def margin(model, pair, *, forward=None):

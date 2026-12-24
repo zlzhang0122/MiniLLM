@@ -20,3 +20,4 @@ training:
   gradient_checkpointing: false
   save_steps: 10
   eval_steps: 10
+  # shuffle_buffer: 8192  # 默认 0，按文件名和原始行序读取
