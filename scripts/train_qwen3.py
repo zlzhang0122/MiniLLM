@@ -2,9 +2,12 @@
 
 import argparse
 import json
+import os
+from datetime import timedelta
 from pathlib import Path
 
 import torch
+import torch.distributed as dist
 import yaml
 
 from minillm import AutoModel
@@ -25,6 +28,24 @@ def main():
     if args.stop_after is not None and args.stop_after < 1:
         parser.error("--stop-after 必须为正")
     cfg = yaml.safe_load(Path(args.config).read_text())
+    device = cfg["device"]
+    distributed = int(os.environ.get("WORLD_SIZE", 1)) > 1
+    if distributed:
+        cuda = torch.device(device).type == "cuda"
+        if cuda:
+            local_rank = int(os.environ["LOCAL_RANK"])
+            torch.cuda.set_device(local_rank)
+            device = f"cuda:{local_rank}"
+        dist.init_process_group("nccl" if cuda else "gloo", timeout=timedelta(hours=1))
+    try:
+        train(args, cfg, device, parser)
+    finally:
+        if distributed:
+            dist.destroy_process_group()
+
+
+def train(args, cfg, device, parser):
+    primary = not dist.is_initialized() or dist.get_rank() == 0
     torch.manual_seed(cfg["seed"])
     torch.set_num_threads(cfg["threads"])
     root = Path(cfg["dataset"])
@@ -36,7 +57,7 @@ def main():
         parser.error("恢复需要 latest.pt，已有断点时请指定 --resume 或新目录")
     out.mkdir(parents=True, exist_ok=True)
     base = args.model or cfg["model"]
-    model = AutoModel.from_pretrained(base, device=cfg["device"])
+    model = AutoModel.from_pretrained(base, device=device)
     report = {"config": cfg, "cpt": args.cpt, "dpo": args.dpo, "base": str(base)}
 
     def score(stage):
@@ -46,9 +67,14 @@ def main():
             print(key, report[key]["answer_loss"], flush=True)
             (out / "metrics.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
 
-    if not args.resume:
+    if primary and not args.resume:
         score("before")
-    if not run(model, report, out, resume=args.resume, stop_after=args.stop_after):
+    if dist.is_initialized():
+        dist.barrier()
+    complete = run(model, report, out, resume=args.resume, stop_after=args.stop_after)
+    if not primary:
+        return
+    if not complete:
         print("已暂停，使用相同参数加 --resume 恢复", flush=True)
         return
     (out / ".exporting").touch()
@@ -57,7 +83,7 @@ def main():
     model.load_state_dict(best["weights"], strict=False)
     model.save(out / "best")
     del best, model
-    model = AutoModel.from_pretrained(out, device=cfg["device"])
+    model = AutoModel.from_pretrained(out, device=device)
     score("after")
     (out / ".exporting").unlink()
 

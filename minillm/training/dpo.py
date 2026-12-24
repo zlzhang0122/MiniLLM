@@ -24,10 +24,11 @@ def pairs(path):
                 yield (prompt, chosen), (prompt, rejected)
 
 
-def margin(model, pair):
+def margin(model, pair, *, forward=None):
     data = (model.example(record, True) for record in pair)
     x, y = next(batches(data, 2, model.device))
-    nll = F.cross_entropy(model(x).transpose(1, 2), y, reduction="none").sum(1)
+    logits = model(x) if forward is None else forward(x)
+    nll = F.cross_entropy(logits.transpose(1, 2), y, reduction="none").sum(1)
     return nll[1] - nll[0]
 
 

@@ -144,7 +144,7 @@ exact_match 比较去除首尾空白的字符串。逐题报告来自 CPU 上的
 未加入 CPT 或 DPO。验证集与测试集各仅 6 题，部分输出被长度上限截断。
 测试集损失从 6.585 降到 4.444，完全匹配均为 0/6，模型仍会编造方法名。
 
-### Qwen3 单机断点续训
+### Qwen3 断点续训
 
 以下命令用默认数据跑一轮 SFT，在第 5 步暂停，然后从同一目录继续到第 13 步。
 启动时请选择全新的输出目录。需要 CPT 或 DPO 时，两条命令都加上对应的开关。
@@ -170,6 +170,21 @@ python scripts/evaluate_qwen3.py outputs/flink-long/best
   在 SFT 验证集计算回答损失。训练完成后根目录导出最终模型，`best/` 导出所有阶段中
   验证损失最低的模型。`metrics.json` 的 after 指最终模型，best 字段给出最佳步数及损失。
   这些选项适用于训练脚本，简易 Trainer 接口保持原有行为。
+
+### Qwen3 单机多卡 DDP
+
+将训练配置的顶层 `device` 改为 `cuda`，使用支持 NCCL 的 PyTorch，每张 GPU 运行一个进程。
+以下示例使用两张卡，先暂停再恢复。保留 `device: cpu` 可用 Gloo 做多进程检查。
+
+```bash
+torchrun --standalone --nproc-per-node=2 scripts/train_qwen3.py --cpt --dpo --output outputs/flink-ddp --stop-after 5
+torchrun --standalone --nproc-per-node=2 scripts/train_qwen3.py --cpt --dpo --output outputs/flink-ddp --resume
+```
+
+- 每张卡保存完整模型副本。CPT 和 SFT 的全局批大小为进程数 × batch_size × gradient_accumulation_steps。
+  DPO 每个进程每个微批处理一个偏好对。尾批保留所有样本，空闲进程以零权重参与同步。
+- 各进程读取相同文件，分摊训练样本。仅主进程负责验证、写日志、保存断点和导出模型。
+  断点包含各进程的随机状态，恢复时保持进程数、配置、数据和训练开关一致。
 
 ## 批量推理与 LLMEngine
 

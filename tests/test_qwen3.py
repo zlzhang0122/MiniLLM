@@ -136,3 +136,64 @@ class QwenTests(unittest.TestCase):
         self.assertEqual(report["step"], 13)
         self.assertIn("after_test", report)
         self.assertTrue((out / "best/adapter_model.safetensors").exists())
+
+    @unittest.skipUnless(torch.distributed.is_gloo_available(), "需要 Gloo")
+    def test_distributed_cli(self):
+        import socket
+        import subprocess
+        import sys
+        import yaml
+
+        try:
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+        except PermissionError:
+            self.skipTest("Gloo 需要本地 socket 通信权限")
+
+        cfg = yaml.safe_load(Path("configs/training/qwen3.yaml").read_text())
+        cfg.update(model=str(self.base), dataset=str(self.root), threads=1, max_new_tokens=2)
+        cfg["training"].update(batch_size=1, gradient_accumulation_steps=2,
+                               gradient_checkpointing=True, eval_steps=1)
+        config = self.root / "config.yaml"
+        config.write_text(yaml.safe_dump(cfg))
+        for stage, row in (("cpt", {"text": "A B"}),
+                           ("sft", {"prompt": "Q", "response": "A"}),
+                           ("dpo", {"prompt": "Q", "chosen": "A", "rejected": "B"})):
+            folder = self.root / stage
+            folder.mkdir()
+            rows = [dict(row) for _ in range(5)]
+            if stage == "sft":
+                rows[1]["response"] = "B A B"
+            for split in ("train", "validation", "test"):
+                (folder / f"{split}.jsonl").write_text("\n".join(map(json.dumps, rows)))
+
+        def launch(name, *args):
+            subprocess.run([sys.executable, "-m", "torch.distributed.run", "--standalone",
+                            "--nproc-per-node=2", "scripts/train_qwen3.py", "--config", str(config),
+                            "--cpt", "--dpo", "--output", str(self.root / name), *args],
+                           check=True, timeout=100)
+
+        launch("full")
+        launch("split", "--stop-after", "5")
+        launch("split", "--resume")
+        full, split = [torch.load(self.root / name / "latest.pt", weights_only=True)
+                       for name in ("full", "split")]
+        self.assertEqual(len(split["rank_rng"]), 2)
+        self.assertEqual(split["step"], 6)
+        self.assertEqual(split["report"], full["report"])
+        for key, weight in full["weights"].items():
+            torch.testing.assert_close(weight, split["weights"][key], rtol=0, atol=0)
+        self.assertEqual(len((self.root / "split/train.jsonl").read_text().splitlines()), 6)
+
+        # Compare against a single worker with the same effective batch size.
+        from unittest.mock import patch
+        from scripts.train_qwen3 import main
+
+        cfg["training"]["gradient_accumulation_steps"] = 4
+        config.write_text(yaml.safe_dump(cfg))
+        with patch("sys.argv", ["train_qwen3.py", "--config", str(config), "--cpt", "--dpo",
+                                "--output", str(self.root / "single")]):
+            main()
+        single = torch.load(self.root / "single/latest.pt", weights_only=True)
+        for key, weight in full["weights"].items():
+            torch.testing.assert_close(weight, single["weights"][key], atol=1e-6, rtol=1e-5)

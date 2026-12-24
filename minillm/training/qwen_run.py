@@ -1,12 +1,14 @@
-"""Single-device Qwen training with checkpoints at optimizer boundaries."""
+"""Single-device and distributed Qwen training with checkpoints at optimizer boundaries."""
 
 import hashlib
 import json
 import math
+from contextlib import nullcontext
 from itertools import islice
 from pathlib import Path
 
 import torch
+import torch.distributed as dist
 import torch.nn.functional as F
 
 from ..data.collator import batches
@@ -51,6 +53,11 @@ def run(model, report, out, *, resume=False, stop_after=None):
     valid = root / "sft/validation.jsonl"
     signature = dict(config=cfg, base=report["base"], stages=stages,
                      hashes=[fingerprint(p) for p in [*files, valid, root / "sft/test.jsonl"]])
+    world = dist.get_world_size() if dist.is_initialized() else 1
+    rank = dist.get_rank() if world > 1 else 0
+    if world > 1:
+        signature["world_size"] = world
+        report["world_size"] = world
     accum = opts.get("gradient_accumulation_steps", 1)
     save_every = opts.get("save_steps", 100)
     eval_every = opts.get("eval_steps", 100)
@@ -74,6 +81,11 @@ def run(model, report, out, *, resume=False, stop_after=None):
     if opts.get("gradient_checkpointing"):
         model.net.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     params = {k: p for k, p in model.named_parameters() if p.requires_grad}
+    forward = model
+    if world > 1:
+        forward = torch.nn.parallel.DistributedDataParallel(
+            model, device_ids=[torch.cuda.current_device()] if cuda else None,
+            broadcast_buffers=False)
     latest = out / "latest.pt"
     state = torch.load(latest, map_location="cpu", mmap=True, weights_only=True) if resume else None
     log_path = out / "train.jsonl"
@@ -86,15 +98,16 @@ def run(model, report, out, *, resume=False, stop_after=None):
         step, best = state["step"], state["best"]
         if stop_after is not None and stop_after <= step:
             raise ValueError("--stop-after 必须大于已完成步数")
-        if log_path.exists() and log_path.stat().st_size > state["log_bytes"]:
+        if rank == 0 and log_path.exists() and log_path.stat().st_size > state["log_bytes"]:
             with log_path.open("rb+") as stream:
                 stream.truncate(state["log_bytes"])
         report.update(state["report"])
-        torch.set_rng_state(state["rng"])
+        local = state["rank_rng"][rank] if world > 1 else state
+        torch.set_rng_state(local["rng"])
         if cuda:
-            torch.cuda.set_rng_state(state["cuda_rng"], model.device)
+            torch.cuda.set_rng_state(local["cuda_rng"], model.device)
 
-    else:
+    elif rank == 0:
         log_path.touch(exist_ok=False)
 
     for index, (stage, path) in enumerate(zip(stages, files)):
@@ -127,21 +140,29 @@ def run(model, report, out, *, resume=False, stop_after=None):
         size = len(reference) if dpo else sum(1 for _ in rows())
         if not size:
             raise ValueError(f"{path} 中没有可用样本")
-        per_epoch = math.ceil(size / (batch * accum))
+        group_size = batch * accum * world
+        per_epoch = math.ceil(size / group_size)
         steps = epochs * per_epoch
         for epoch in range(offset // per_epoch, epochs):
             start = offset % per_epoch
-            stream = islice(rows(), start * batch * accum, None)
+            stream = islice(rows(), start * group_size, None)
             for position in range(start, per_epoch):
-                model.train()
-                group = list(islice(stream, batch * accum))
+                forward.train()
+                group = list(islice(stream, group_size))
+                shard = group[rank::world]
+                # Empty ranks run a zero-weight backward to join the last reduction.
+                local_rows = shard or group[:1]
                 if dpo:
-                    count = len(group)
-                    micro = group
+                    count = len(shard)
+                    micro = iter(local_rows)
                 else:
-                    examples = [model.example(row, stage == "sft") for row in group]
-                    count = sum(v != -100 for _, labels in examples for v in labels)
+                    examples = [model.example(row, stage == "sft") for row in local_rows]
+                    count = sum(v != -100 for _, labels in examples for v in labels) if shard else 0
                     micro = batches(iter(examples), batch, model.device)
+                if world > 1:
+                    global_count = torch.tensor(count, device=model.device)
+                    dist.all_reduce(global_count)
+                    count = global_count.item()
                 if not count:
                     raise ValueError("没有可训练的 token")
                 factor = 1.0
@@ -152,15 +173,25 @@ def run(model, report, out, *, resume=False, stop_after=None):
                 optimizer.param_groups[0]["lr"] = lr = rate * factor
                 optimizer.zero_grad(set_to_none=True)
                 loss_sum = 0
-                for a, b in micro:
-                    with torch.autocast("cuda", enabled=precision != "fp32",
-                                        dtype=torch.bfloat16 if precision == "bf16" else torch.float16):
-                        if dpo:
-                            loss = -F.logsigmoid(0.1 * (margin(model, a) - b))
-                        else:
-                            loss = F.cross_entropy(model(a).transpose(1, 2), b, reduction="sum")
-                    scaler.scale(loss / count).backward()
-                    loss_sum += loss.item()
+                num_batches = math.ceil(len(local_rows) / batch)
+                for number, (a, b) in enumerate(micro, 1):
+                    defer = world > 1 and number < num_batches
+                    sync = forward.no_sync() if defer else nullcontext()
+                    with sync:
+                        with torch.autocast("cuda", enabled=precision != "fp32",
+                                            dtype=torch.bfloat16 if precision == "bf16" else torch.float16):
+                            if dpo:
+                                loss = -F.logsigmoid(0.1 * (margin(model, a, forward=forward) - b))
+                            else:
+                                loss = F.cross_entropy(forward(a).transpose(1, 2), b, reduction="sum")
+                        # DDP averages gradients across ranks.
+                        scaler.scale(loss * (world if shard else 0) / count).backward()
+                    if shard:
+                        loss_sum += loss.item()
+                if world > 1:
+                    reduced = torch.tensor(loss_sum, dtype=torch.float64, device=model.device)
+                    dist.all_reduce(reduced)
+                    loss_sum = reduced.item()
                 scaler.unscale_(optimizer)
                 norm = torch.nn.utils.clip_grad_norm_(params.values(), clip, error_if_nonfinite=not scaler.is_enabled())
                 old_scale = scaler.get_scale()
@@ -173,16 +204,17 @@ def run(model, report, out, *, resume=False, stop_after=None):
                 units += count
                 log = dict(stage=stage, epoch=epoch + 1, step=step, loss=loss_sum / count,
                            lr=lr, grad_norm=norm.item(), skipped=skipped)
-                if step % eval_every == 0 or offset == steps:
-                    score = validation_loss(model, valid)
-                    log["validation_loss"] = score
-                    if best is None or score < best["loss"]:
-                        best = dict(loss=score, stage=stage, step=step,
-                                    weights={k: p.detach().cpu().clone() for k, p in params.items()})
-                        report["best"] = dict(loss=score, stage=stage, step=step)
-                print(json.dumps(log), flush=True)
-                with log_path.open("a") as stream_log:
-                    stream_log.write(json.dumps(log) + "\n")
+                if rank == 0:
+                    if step % eval_every == 0 or offset == steps:
+                        score = validation_loss(model, valid)
+                        log["validation_loss"] = score
+                        if best is None or score < best["loss"]:
+                            best = dict(loss=score, stage=stage, step=step,
+                                        weights={k: p.detach().cpu().clone() for k, p in params.items()})
+                            report["best"] = dict(loss=score, stage=stage, step=step)
+                    print(json.dumps(log), flush=True)
+                    with log_path.open("a") as stream_log:
+                        stream_log.write(json.dumps(log) + "\n")
                 key = "train_loss" if stage == "sft" else stage + "_loss"
                 report[key] = total / units
                 report["step"] = step
@@ -190,13 +222,21 @@ def run(model, report, out, *, resume=False, stop_after=None):
                     total = units = 0
                 pause = step == stop_after
                 if pause or step % save_every == 0 or offset == steps:
-                    atomic_save(dict(signature=signature, index=index, offset=offset, step=step,
-                                     total=total, units=units, report=report, best=best,
-                                     log_bytes=log_path.stat().st_size,
-                                     weights=params, optimizer=optimizer.state_dict(),
-                                     scaler=scaler.state_dict(), reference=reference,
-                                     rng=torch.get_rng_state(),
-                                     cuda_rng=torch.cuda.get_rng_state(model.device) if cuda else None), latest)
+                    rng = dict(rng=torch.get_rng_state(),
+                               cuda_rng=torch.cuda.get_rng_state(model.device) if cuda else None)
+                    if world > 1:
+                        states = [None] * world
+                        dist.all_gather_object(states, rng)
+                        rng = dict(rank_rng=states)
+                    if rank == 0:
+                        atomic_save(dict(signature=signature, index=index, offset=offset, step=step,
+                                         total=total, units=units, report=report, best=best,
+                                         log_bytes=log_path.stat().st_size,
+                                         weights=params, optimizer=optimizer.state_dict(),
+                                         scaler=scaler.state_dict(), reference=reference,
+                                         **rng), latest)
+                    if world > 1:
+                        dist.barrier()
                 if pause:
                     return False
     return True
