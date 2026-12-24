@@ -289,3 +289,12 @@ python -m minivideo.demo --text --rope --latent --sample-only
    （默认 1000 步，可用 `--steps` 调整）。
 3. 从高斯噪声生成潜变量，反标准化并解码，按原像素空间指标评估。
    两条视频同时用于训练和重建评估，保留句式只检验文字方向控制。
+
+### MP4 数据与特征缓存
+
+安装 `python -m pip install -e '.[video]'`。UTF-8 JSONL 每行例如
+`{"video":"clips/001.mp4","caption":"机械臂向右移动"}`，相对路径以清单所在目录为准。
+`minivideo.data.VideoDataset` 从首帧按时间戳取样，每个采样点取首个达到该时间的帧，
+居中裁剪后缩放，返回 [-1,1] 的 RGB 张量 [C,T,H,W] 和描述。过短片段报错。
+`cache_pairs` 接受两个批量编码函数，将视频和文字特征逐条存到新目录。
+`CachedPairs` 按模型标识检查并按需读取。更换数据、尺寸或权重后请重建缓存。

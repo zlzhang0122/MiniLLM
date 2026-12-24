@@ -16,5 +16,6 @@ include = ["minillm", "minillm.*", "minivideo", "minivideo.*"]
 namespaces = false
 
 [project.optional-dependencies]
+video = ["av>=14", "numpy"]
 alignment = ["transformers==4.51.3"]
 qwen3 = ["transformers==4.51.3", "peft==0.15.2", "accelerate==1.6.0"]
