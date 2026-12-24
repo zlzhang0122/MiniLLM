@@ -144,6 +144,41 @@ exact_match 比较去除首尾空白的字符串。逐题报告来自 CPU 上的
 未加入 CPT 或 DPO。验证集与测试集各仅 6 题，部分输出被长度上限截断。
 测试集损失从 6.585 降到 4.444，完全匹配均为 0/6，模型仍会编造方法名。
 
+### 从领域文档构建 CPT 分片
+
+使用 [Flink 清单](configs/data/flink.yaml) 构建独立的段落版语料，原有逐行数据集保持不变。
+在仓库根目录执行，输出目录需为新路径。
+
+```bash
+python scripts/download_flink.py
+python -m minillm.data.corpus configs/data/flink.yaml --output outputs/flink-paragraphs
+```
+
+导入自己的本地 UTF-8 文档时可另建 YAML 清单。path 相对于清单目录，source 默认为 path，
+可选 sha256 用于校验原文件。每个来源只列一次，按文档指定 train、validation 或 test。
+仅需训练集时可省略其余两组。
+
+```yaml
+shard_size: 256
+documents:
+  - path: raw/operations.md
+    source: operations-v1
+    split: train
+  - path: raw/incidents.txt
+    split: test
+```
+
+- Markdown 清洗常见页头、注释、围栏代码块和链接标记，纯文本保留标记。
+  按空行分段，长段优先在标点或空格处切分，筛选 25 至 400 字符的中英文片段。
+- 按 NFKC、大小写和标点归一化去重。相同片段按 test、validation、train 顺序保留，
+  同组优先保留清单靠前的来源。不同切分、改写和语义重复仍需复核。
+- 训练数据位于 `cpt/train/part-*.jsonl`，每片最多 shard_size 条，默认 10000 条。
+  保留集写入 `cpt/validation.jsonl` 和 `cpt/test.jsonl`。manifest.json 记录配置和源文件摘要、
+  各组数量及逐文档保留、过滤和重复片段数。源文档逐个读入，去重摘要常驻内存。
+- 已有完整 LoRA 训练目录时，可在下文增量训练命令中使用
+  `--incoming outputs/flink-paragraphs --cpt`。这里只生成 CPT 数据，沿用上一轮 SFT 保留集。
+  同一批文档换切分方式后可能再次计为新增，请核对历史训练来源。
+
 ### Qwen3 断点续训
 
 以下命令用默认数据跑一轮 SFT，在第 5 步暂停，然后从同一目录继续到第 13 步。
