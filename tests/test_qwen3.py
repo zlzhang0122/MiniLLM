@@ -235,3 +235,66 @@ class QwenTests(unittest.TestCase):
             self.assertEqual(len(data.Scalars(tag)), 19)
         self.assertEqual(data.Scalars("progress/stage_eta_seconds")[-1].value, 0)
         self.assertNotIn("memory/rank0_peak_mib", data.Tags()["scalars"])
+
+    def test_incremental_cli(self):
+        from unittest.mock import patch
+        from scripts.train_qwen3 import main
+        from minillm.data.incremental import retention
+
+        def launch(*args):
+            with patch("sys.argv", ["train_qwen3.py", *map(str, args)]):
+                main()
+
+        previous = self.root / "previous"
+        launch("--model", self.base, "--output", previous)
+        old = (previous / "adapter_model.safetensors").read_bytes()
+        incoming = self.root / "incoming"
+        folder = incoming / "sft/train"
+        folder.mkdir(parents=True)
+        duplicate = (DATA / "sft/train.jsonl").read_text().splitlines()[0]
+        new = json.dumps(dict(prompt="Q", response="A"))
+        (folder / "a.jsonl").write_text(duplicate + "\n" + new)
+        (folder / "b.jsonl").write_text(new)
+        output = self.root / "v2"
+        args = ["--incremental-from", previous, "--incoming", incoming, "--output", output,
+                "--replay-ratio", "2"]
+        launch(*args, "--stop-after", "1")
+        (folder / "b.jsonl").write_text(json.dumps(dict(prompt="B", response="Q")))
+        launch(*args, "--resume")
+        report = json.loads((output / "metrics.json").read_text())
+        self.assertEqual(report["incremental"]["counts"]["sft"],
+                         dict(added=1, duplicates=2, replay=2))
+        self.assertEqual(report["retention"], retention(report))
+        self.assertEqual(report["before_test"], json.loads((previous / "metrics.json").read_text())["after_test"])
+        self.assertEqual(old, (previous / "adapter_model.safetensors").read_bytes())
+        next_args = ["--incremental-from", output, "--incoming", incoming]
+        launch(*next_args, "--output", self.root / "v3", "--replay-ratio", "0")
+        info = json.loads((self.root / "v3/update/manifest.json").read_text())
+        self.assertEqual(info["counts"]["sft"], dict(added=1, duplicates=2, replay=0))
+        with self.assertRaisesRegex(ValueError, "没有新增"):
+            launch("--incremental-from", self.root / "v3", "--incoming", incoming,
+                   "--output", self.root / "empty")
+        (folder / "b.jsonl").write_text((DATA / "sft/test.jsonl").read_text())
+        with self.assertRaisesRegex(ValueError, "保留集"):
+            launch(*next_args, "--output", self.root / "leaked")
+
+    def test_incremental_cpt_and_dpo(self):
+        from minillm.data.incremental import prepare, retention
+
+        parent = self.root / "parent"
+        parent.mkdir()
+        (parent / "adapter_config.json").touch()
+        (parent / "metrics.json").write_text(json.dumps(dict(
+            config=dict(dataset=str(DATA)), cpt=True, dpo=True, after_test={})))
+        incoming = self.root / "delta"
+        for stage, row in (("cpt", dict(text="new text")),
+                           ("dpo", dict(prompt="new prompt", chosen="A", rejected="B"))):
+            folder = incoming / stage
+            folder.mkdir(parents=True)
+            (folder / "train.jsonl").write_text(json.dumps(row))
+        info = prepare(parent, incoming, self.root, ["cpt", "sft", "dpo"], 1, 42)
+        self.assertEqual(info["stages"], ["cpt", "dpo"])
+        for stage in info["stages"]:
+            self.assertEqual(info["counts"][stage], dict(added=1, duplicates=0, replay=1))
+        self.assertTrue(retention(dict(before_test=dict(answer_loss=1, exact_match=1),
+                                       after_test=dict(answer_loss=1, exact_match=0)))["regression"])

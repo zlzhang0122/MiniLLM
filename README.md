@@ -171,6 +171,31 @@ python scripts/evaluate_qwen3.py outputs/flink-long/best
   验证损失最低的模型。`metrics.json` 的 after 指最终模型，best 字段给出最佳步数及损失。
   这些选项适用于训练脚本，简易 Trainer 接口保持原有行为。
 
+### Qwen3 持续增量训练
+
+从上一轮脚本导出的最终 LoRA 目录开始，每轮使用新的输出目录和新的优化器。
+例如已有 `outputs/flink-v1`，把新增问答放入 `data/delta/sft/train.jsonl`
+或 `data/delta/sft/train/*.jsonl`，使用与上一轮相同的 LoRA rank 和 alpha。
+
+```bash
+python scripts/train_qwen3.py --incremental-from outputs/flink-v1 --incoming data/delta --output outputs/flink-v2 --replay-ratio 0.25
+```
+
+- 可加 `--cpt`、`--dpo` 读取对应阶段的 train 文件或分片。只更新 CPT 或 DPO 时可以省略
+  incoming 下的 sft 目录。没有新增样本的阶段会跳过，全部重复时命令报错退出。
+- 使用最终适配器所在目录，需有 metrics.json。第一次更新读取上一轮训练语料和 SFT 保留集，
+  请保留原文件。有 latest.pt 时会核对历史数据摘要。更早的实验没有断点时无法核实原文件是否变动。
+  后续更新把 `--incremental-from` 改为上一轮输出目录。保留其 update 目录及基座模型。
+- 每阶段按训练字段去除首尾空白后精确去重，忽略来源等元数据。相同问题的新答案会算作新样本，
+  如需更正过时知识，请先检查历史回放中可能冲突的答案。SFT 和 DPO 的问题与保留集完全相同会被拒绝。
+- 各阶段从历史唯一记录中按种子无放回抽样，回放数为新增数乘以 replay-ratio 后向上取整，
+  最多取全部历史记录。默认 0.25，传 0 关闭回放。每轮在 update/history.sqlite 保存完整历史副本，
+  需预留历史库、排序临时文件和混合训练集的磁盘空间。
+- update/manifest.json 记录新增、重复和回放数量。中途暂停后用同一命令加 `--resume`，
+  直接读取本轮快照。此后加入 incoming 的记录留待下一轮。可同时使用 torchrun 和 `--tensorboard`。
+- metrics.json 的 retention 比较同一旧测试集更新前后的回答损失和完全匹配率，差值为更新后减更新前。
+  损失上升或匹配率下降会设置 regression=true，仅供复核，不自动回滚。新知识掌握程度需另用独立题集评估。
+
 ### Qwen3 分片与流式读取
 
 每个训练阶段可以单独选择原有的 `train.jsonl` 或 `train/` 目录。两者并存会报错。

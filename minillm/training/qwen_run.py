@@ -68,6 +68,8 @@ def _train(model, report, out, resume, stop_after, open_writer):
     opts = cfg["training"]
     root = Path(cfg["dataset"])
     stages = (["cpt"] if report["cpt"] else []) + ["sft"] + (["dpo"] if report["dpo"] else [])
+    if "incremental" in report:
+        stages = report["incremental"]["stages"]
     valid = root / "sft/validation.jsonl"
     shuffle = opts.get("shuffle_buffer", 0)
     if type(shuffle) is not int or shuffle < 0:
@@ -85,6 +87,8 @@ def _train(model, report, out, resume, stop_after, open_writer):
                 for stage, path, shards in zip(stages, paths, metadata[0])]
     signature = dict(config=cfg, base=report["base"], stages=stages,
                      hashes=[data.signature for data in datasets] + metadata[1])
+    if "incremental" in report:
+        signature["incremental"] = report["incremental"]
     if world > 1:
         signature["world_size"] = world
         report["world_size"] = world

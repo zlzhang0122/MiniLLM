@@ -11,6 +11,7 @@ import torch.distributed as dist
 import yaml
 
 from minillm import AutoModel
+from minillm.data.incremental import prepare, retention
 from minillm.training.qwen_run import run
 from minillm.evaluation.qwen3 import evaluate
 
@@ -20,6 +21,9 @@ def main():
     parser.add_argument("--config", default="configs/training/qwen3.yaml")
     parser.add_argument("--model")
     parser.add_argument("--output")
+    parser.add_argument("--incremental-from", type=Path, help="上一轮最终 LoRA 输出目录")
+    parser.add_argument("--incoming", type=Path, help="本轮新增语料目录")
+    parser.add_argument("--replay-ratio", type=float, help="每条新增样本对应的历史样本数，默认 0.25")
     parser.add_argument("--cpt", action="store_true")
     parser.add_argument("--dpo", action="store_true")
     parser.add_argument("--tensorboard", action="store_true", help="写入输出目录下的 tensorboard/")
@@ -28,6 +32,15 @@ def main():
     args = parser.parse_args()
     if args.stop_after is not None and args.stop_after < 1:
         parser.error("--stop-after 必须为正")
+    if args.incremental_from:
+        if args.model or not args.incoming or not args.output:
+            parser.error("增量训练需要 --incoming 和 --output，不能同时指定 --model")
+        if args.replay_ratio is None:
+            args.replay_ratio = 0.25
+        if not 0 <= args.replay_ratio < float("inf"):
+            parser.error("--replay-ratio 必须为非负有限数")
+    elif args.incoming or args.replay_ratio is not None:
+        parser.error("请指定 --incremental-from")
     cfg = yaml.safe_load(Path(args.config).read_text())
     device = cfg["device"]
     distributed = int(os.environ.get("WORLD_SIZE", 1)) > 1
@@ -58,14 +71,36 @@ def train(args, cfg, device, parser):
         parser.error("恢复需要 latest.pt，已有断点时请指定 --resume 或新目录")
     out.mkdir(parents=True, exist_ok=True)
     base = args.model or cfg["model"]
-    model = AutoModel.from_pretrained(base, device=device)
     report = {"config": cfg, "cpt": args.cpt, "dpo": args.dpo, "base": str(base)}
+
+    if args.incremental_from:
+        if not cfg["training"]["use_lora"]:
+            parser.error("增量训练需要 use_lora: true")
+        stages = (["cpt"] if args.cpt else []) + ["sft"] + (["dpo"] if args.dpo else [])
+        base = args.incremental_from
+        root = out / "update"
+        if primary and not args.resume:
+            prepare(base, args.incoming, out, stages, args.replay_ratio, cfg["seed"])
+        if dist.is_initialized():
+            dist.barrier()
+        info = json.loads((root / "manifest.json").read_text())
+        if (info["parent"], info["incoming"], info["requested"], info["replay_ratio"]) != (
+                str(base), str(args.incoming), stages, args.replay_ratio):
+            parser.error("增量参数与快照不一致")
+        cfg.update(dataset=str(root), output=str(out))
+        report.update(base=str(base), incremental=info)
+        if primary:
+            print("增量训练样本统计", info["counts"], flush=True)
+    model = AutoModel.from_pretrained(base, device=device)
 
     def score(stage):
         for split in ("validation", "test"):
             key = stage + "_" + split
             report[key] = evaluate(model, root / "sft" / (split + ".jsonl"), cfg["max_new_tokens"])
             print(key, report[key]["answer_loss"], flush=True)
+            if key == "after_test" and "incremental" in report:
+                report["retention"] = retention(report)
+                print("旧测试集变化", report["retention"], flush=True)
             (out / "metrics.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
 
     if primary and not args.resume:
