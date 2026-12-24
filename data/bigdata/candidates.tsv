@@ -1,0 +1,10 @@
+quote	prompt	response
+默认情况下 checkpoint 是禁用的	Flink 默认会周期性生成 checkpoint 吗？	不会。默认情况下 checkpoint 处于禁用状态。
+压缩时调用 TTL 过滤器会降低速度	Flink 的 RocksDB TTL 过滤器为什么会拖慢压缩？	过滤器需要解析上次访问时间戳，逐项判断状态是否过期。对列表或映射状态，还需要检查集合中的每个元素。
+增量快照中只包含自上一次快照完成之后被修改的记录	Flink 使用 RocksDB 增量快照为什么可能缩短快照耗时？	只需备份上一次快照完成后发生变化的记录，减少了本次需要备份的数据量。
+state.backend.rocksdb.timer-service.factory 配置项设置为 heap	Flink 使用 RocksDB 状态后端时，怎样把定时器放到堆上？	将 state.backend.rocksdb.timer-service.factory 从默认的 rocksdb 改为 heap。
+例如配置内存使用、线程、Compaction 设置等。目前每个算子的每个状态都在 RocksDB 中有专门的一个列族存储	Flink 如何把同一算子的不同状态组织到 RocksDB 列族中？	每个状态都有各自的列族。
+Changelog 增加了少量的日常 CPU	Flink 启用 Changelog 对 CPU 和网络带宽使用有什么影响？	日常 CPU 和网络带宽用量会略微增加，但峰值用量会降低。
+所有的窗口计算会被同一个 task 完成	Flink 对未按键分区的流执行全窗口计算时，并行度为什么是 1？	流没有按键拆成多个逻辑流，所有窗口计算都由同一个任务完成。
+使用 GlobalWindows 时，没有数据会被视作迟到	Flink 使用 GlobalWindows 时，为什么不会把数据判为迟到？	全局窗口的结束时间戳是 Long.MAX_VALUE，因此数据不会被判为迟到。
+具有相同 key 的记录都分配到同一个分区	Flink 的 keyBy 如何分区？相同键的记录会去哪里？	keyBy 使用哈希分区，相同键的记录会分配到同一个分区。

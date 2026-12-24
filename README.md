@@ -179,6 +179,30 @@ documents:
   `--incoming outputs/flink-paragraphs --cpt`。这里只生成 CPT 数据，沿用上一轮 SFT 保留集。
   同一批文档换切分方式后可能再次计为新增，请核对历史训练来源。
 
+### 从 CPT 训练段落制作和审核 SFT 问答
+
+先按上节构建段落语料，再用 [Flink 候选表](data/bigdata/candidates.tsv) 生成审核表。
+候选表为 UTF-8 TSV，三列依次为训练段落中的连续引文 quote、问题 prompt 和回答 response。
+每条引文必须唯一匹配一个清洗后的训练段落。工具会补全段落、来源和源文件摘要。
+
+```bash
+python -m minillm.data.review draft outputs/flink-paragraphs data/bigdata/candidates.tsv --output outputs/flink-review.tsv
+```
+
+逐条对照 evidence 和来源文档审核事实、适用版本和回答完整性，可编辑问题与回答。
+保留待审项为 pending，拒绝项改为 rejected，通过项填写 reviewer 并将 status 改为 approved。
+保存为同样的 TSV 格式。编辑已通过的问答后需重新人工审核。程序只核对证据与语料是否一致，
+无法判断答案是否正确或验证审核人身份。
+
+```bash
+python -m minillm.data.review export outputs/flink-paragraphs outputs/flink-review.tsv --existing data/bigdata --output outputs/flink-sft-delta
+```
+
+导出仅包含 approved 项，保留来源和审核字段。按上节归一化规则检查本批问题及
+`--existing` 指定数据集的 SFT 训练、验证、测试问题。请提供完整历史数据集，另行复核近义问题。
+没有批准项或校验失败时不导出。两个命令均需使用新输出路径。
+导出目录可直接作为增量训练的 `--incoming outputs/flink-sft-delta`。
+
 ### Qwen3 断点续训
 
 以下命令用默认数据跑一轮 SFT，在第 5 步暂停，然后从同一目录继续到第 13 步。
