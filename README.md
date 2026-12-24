@@ -144,6 +144,33 @@ exact_match 比较去除首尾空白的字符串。逐题报告来自 CPU 上的
 未加入 CPT 或 DPO。验证集与测试集各仅 6 题，部分输出被长度上限截断。
 测试集损失从 6.585 降到 4.444，完全匹配均为 0/6，模型仍会编造方法名。
 
+### Qwen3 单机断点续训
+
+以下命令用默认数据跑一轮 SFT，在第 5 步暂停，然后从同一目录继续到第 13 步。
+启动时请选择全新的输出目录。需要 CPT 或 DPO 时，两条命令都加上对应的开关。
+
+```bash
+python scripts/train_qwen3.py --output outputs/flink-long --stop-after 5
+python scripts/train_qwen3.py --output outputs/flink-long --resume
+python scripts/evaluate_qwen3.py outputs/flink-long/best
+```
+
+- `--stop-after` 指跨阶段的全局步数。每组累积批次计一步，尾组单独更新。
+  CPT 和 SFT 按有效 token 加权，DPO 按偏好对加权，沿用一轮、学习率 1e-5、beta 0.1。
+- 在 `configs/training/qwen3.yaml` 设置 `gradient_accumulation_steps`、`max_grad_norm`、
+  `warmup_steps` 和 `scheduler`（constant 或 cosine）。每阶段重建优化器并重新预热。
+  使用单卡时设置顶层 `device: cuda`，可在 training 下选择 `precision: bf16` 或
+  `fp16`，启用 `gradient_checkpointing: true` 节省显存。FP16 溢出跳过更新时日志标记 skipped。
+- 每隔 `save_steps` 步、阶段结束或主动暂停时，原子替换 `latest.pt`。它包含可训练权重、
+  AdamW 状态、混合精度缩放、PyTorch 随机状态、数据位置及 DPO 参考分数。
+  意外中断后用 `--resume` 从最近断点重跑未保存的步，日志会回退到对应位置。
+  首次保存前中断需换新目录重启。恢复会核对配置、阶段、基座名称或路径和数据摘要，
+  请保持基座文件内容及运行环境一致。完成后可用新的输出目录和 `--model` 指向已有适配器开始新一轮。
+- `train.jsonl` 记录损失、学习率、梯度范数等。每隔 `eval_steps` 步及各阶段末，
+  在 SFT 验证集计算回答损失。训练完成后根目录导出最终模型，`best/` 导出所有阶段中
+  验证损失最低的模型。`metrics.json` 的 after 指最终模型，best 字段给出最佳步数及损失。
+  这些选项适用于训练脚本，简易 Trainer 接口保持原有行为。
+
 ## 批量推理与 LLMEngine
 
 ```python

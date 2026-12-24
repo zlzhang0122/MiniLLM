@@ -12,3 +12,11 @@ training:
   use_lora: true
   rank: 8
   alpha: 16
+  gradient_accumulation_steps: 1
+  max_grad_norm: 1.0
+  scheduler: constant
+  warmup_steps: 0
+  precision: fp32
+  gradient_checkpointing: false
+  save_steps: 10
+  eval_steps: 10
