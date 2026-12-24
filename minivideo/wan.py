@@ -42,6 +42,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--manifest", type=Path)
     mode.add_argument("--prompt")
+    parser.add_argument("--bucket", action="append", default=[], help="repeat HEIGHTxWIDTH for caching")
     parser.add_argument("--height", type=int, default=256)
     parser.add_argument("--width", type=int, default=256)
     parser.add_argument("--frames", type=int, default=17)
@@ -56,6 +57,14 @@ def main():
         parser.error("positive sizes required, spatial multiples of 16 and 4k+1 frames")
     if args.manifest and args.adapter:
         parser.error("--adapter is for generation only")
+    buckets = []
+    for value in args.bucket:
+        dims = value.split("x")
+        if len(dims) != 2 or not all(x.isdecimal() and int(x) > 0 and int(x) % 16 == 0 for x in dims):
+            parser.error("bucket requires HEIGHTxWIDTH in multiples of 16")
+        buckets.append(tuple(map(int, dims)))
+    if buckets and not args.manifest:
+        parser.error("--bucket requires --manifest")
     device = "cuda" if torch.cuda.is_available() else "cpu"
     dtype = torch.bfloat16 if device == "cuda" and torch.cuda.is_bf16_supported() else torch.float32
     model = args.model.resolve(strict=True)
@@ -64,7 +73,7 @@ def main():
     pipe.vae.to(dtype=torch.float32)
     pipe.to(device)
     if args.manifest:
-        dataset = VideoDataset(args.manifest, args.frames, args.fps, args.height, args.width)
+        dataset = VideoDataset(args.manifest, args.frames, args.fps, args.height, args.width, buckets)
         prepare(pipe, dataset, args.output, model)
     else:
         if args.adapter:

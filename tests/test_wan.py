@@ -64,3 +64,55 @@ class WanTests(unittest.TestCase):
             adapter.save_pretrained(tmp)
             merged = PeftModel.from_pretrained(original, tmp).merge_and_unload()
             torch.testing.assert_close(expected, merged.eval()(*args).sample, atol=1e-5, rtol=1e-4)
+
+    def test_resume(self):
+        import copy
+        from minivideo.wan_lora import add_lora, train
+        base = tiny_pipe().transformer
+        base.enable_gradient_checkpointing()
+        adapter = add_lora(base, 2)
+        full = copy.deepcopy(adapter)
+        pairs = [(torch.randn(16, 2, 4, 4), torch.randn(8, 16)) for _ in range(3)]
+        opts = dict(lr=.001, accumulation=2, sampling="logit-normal", warmup=1)
+        train(full, pairs, 4, **opts)
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "run"
+            resumed = copy.deepcopy(adapter)
+            train(adapter, pairs, 2, output=output, **opts)
+            with self.assertRaisesRegex(ValueError, "configuration"):
+                train(resumed, pairs, 4, output=output, resume=True, seed=123, **opts)
+            train(resumed, pairs, 4, output=output, resume=True, **opts)
+            for a, b in zip(full.parameters(), resumed.parameters()):
+                torch.testing.assert_close(a, b, rtol=0, atol=0)
+
+    def test_bucket_preference_and_dropout(self):
+        import random
+        import numpy as np
+        from minivideo.wan import prepare, write_mp4
+        from minivideo.data import VideoDataset, CachedPairs
+        from minivideo.wan_training import Batches, learning_rate
+        from minivideo.wan_lora import add_lora, train
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pipe = tiny_pipe()
+            write_mp4(root/"a.mp4", np.zeros((5, 32, 32, 3)), 8)
+            write_mp4(root/"b.mp4", np.ones((5, 32, 64, 3)), 8)
+            manifest = root/"train.jsonl"
+            manifest.write_text(
+                '{"video":"a.mp4","caption":"向左","rejected_video":"b.mp4","quality_score":0.2}\n'
+                '{"video":"b.mp4","caption":"向左","rejected_video":"a.mp4"}', encoding="utf8")
+            dataset = VideoDataset(manifest, 5, 8, buckets=[(32, 32), (32, 64)])
+            prepare(pipe, dataset, root/"cache", "tiny")
+            pairs = CachedPairs(root/"cache", "tiny")
+            self.assertEqual(pairs.info["shapes"], [[16, 2, 4, 4], [16, 2, 4, 8]])
+            batches = Batches(pairs, 1., True, True)
+            clips, texts = batches.sample(2, random.Random(42))
+            self.assertEqual(clips.shape, (4, 16, 2, 4, 8))
+            torch.testing.assert_close(texts, batches.empty.expand_as(texts))
+            self.assertFalse(torch.equal(clips[0], clips[2]))
+            adapter = add_lora(pipe.transformer, 2)
+            train(adapter, pairs, 2, .001, batch_size=2, beta=10, weighted=True)
+            self.assertTrue(any(p.abs().sum() > 0 for k, p in adapter.named_parameters()
+                                if "lora_B" in k))
+            self.assertAlmostEqual(learning_rate(1., 3, 1, "cosine", 3), .5)

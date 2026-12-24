@@ -325,10 +325,61 @@ python -m minivideo.wan /models/wan outputs/tuned.mp4 --prompt '机械臂向右�
 
 训练只加载 Transformer，对自注意力和交叉注意力的 Q/K/V 与输出投影加入 PEFT LoRA。
 默认 batch size 为 1，均匀采样 1 到 1000 的时间步，预测噪声减去干净潜变量。
-保存适配器，不含基座和优化器状态。推理在内存中合并适配器，使用同一提示词、
+推理适配器与续训状态分开保存。推理在内存中合并适配器，使用同一提示词、
 尺寸和种子（默认 42）对照 base.mp4 与 tuned.mp4。请另用未参与训练的描述
 和素材评估运动方向、动作顺序、主体一致性以及画面闪烁。
 
 离线验证命令为 `OMP_NUM_THREADS=1 python -m unittest discover -s tests`。
 Wan 测试使用随机初始化的小模型，检查张量、编码解码和权重回载。
 未安装可选依赖时相关测试跳过。完整基座需要另备权重、算力和有训练授权的素材。
+
+### Wan 长期训练
+
+安装 `python -m pip install -e '.[wan]'`。先确认目标机器的
+`python -c "import torch; print(torch.cuda.is_available())"` 输出 True。
+建议先用少量已授权素材跑 10 步，检查显存、验证视频、指标和恢复，再扩大数据量。
+以下示例沿用上方缓存，训练 300 次优化器更新。
+
+```bash
+python -m minivideo.wan_lora /models/wan outputs/wan-cache outputs/run01 \
+  --steps 300 --rank 8 --lr 1e-4 --batch-size 1 --accumulation 4 \
+  --gradient-checkpointing --save-every 25 --tensorboard \
+  --validation-every 100 --validation-prompt '固定机位，机械臂向右移动' \
+  --height 256 --width 256 --validation-steps 20
+
+tensorboard --logdir outputs/run01/events
+```
+
+- 有效批量为单进程 batch size × 累积次数 × 进程数。每次从同一形状桶内有放回抽样，小数据集可能重复。每个进程按种子、步数和进程号重建抽样与噪声。
+- 新实验使用新目录。每次保存都会更新可直接传给 `--adapter` 的 PEFT 文件，并原子替换最新续训文件 `latest.pt`（可训练权重、AdamW 状态、步数和配置）。仅保留最近一个断点。首次保存前中断需另开新目录。
+- 中断后重复原命令并追加 `--resume`。步数表示目标总步数。常数学习率允许增加总步数，余弦调度需保持原总步数。保留相同基座、缓存、训练参数、验证提示词和进程数。请勿原地改写权重或缓存。恢复时清除断点之后的旧指标。
+- `config.json` 记录训练参数，`metrics.jsonl` 逐步记录损失、学习率、梯度范数、训练耗时和 CUDA 峰值分配显存（如可用）。TensorBoard 可选。
+- 主进程在验证前保存断点，固定种子生成 `sample-*.mp4`。验证复用训练中的 Transformer，并额外加载文本编码器和 VAE，可能显著增加显存和耗时。显存有限时省略验证参数，使用独立推理命令回放。旧缓存缺少帧数和帧率时默认 17 帧、8 fps。
+
+#### 数据与调度选项
+
+新缓存可以按原视频宽高比选择最接近的尺寸，中心裁剪后缩放。每个桶按高×宽指定，边长为 16 的倍数。
+
+```bash
+python -m minivideo.wan /models/wan outputs/cache02 --manifest data/train.jsonl \
+  --bucket 256x256 --bucket 256x448 --bucket 448x256 --frames 17 --fps 8
+```
+
+- `--warmup 20 --schedule cosine` 线性预热后余弦衰减。默认无预热，学习率恒定。
+- `--sampling logit-normal` 以标准正态变量的 sigmoid 采样噪声比例，默认均匀采样。
+- `--caption-dropout 0.1` 以 10% 概率换用空提示词编码。`--quality-weighted` 按清单中的正数 `quality_score` 比例采样，缺省权重为 1。两项均需新版缓存。
+- 验证分辨率通过训练命令的 `--height` 和 `--width` 单独设置。
+
+#### 分布式和实验性偏好训练
+
+单机双卡可将训练命令开头替换为
+`python -m torch.distributed.run --standalone --nproc-per-node=2 -m minivideo.wan_lora`。
+使用 Accelerate 管理进程设备，PyTorch DDP 同步梯度，每张卡持有完整模型。未实现 FSDP 分片。
+
+偏好训练需为每条描述提供优选和劣选视频，再重新缓存。例如
+
+```json
+{"video":"good.mp4","rejected_video":"bad.mp4","caption":"机械臂向右移动","quality_score":0.9}
+```
+
+在训练命令中加 `--preference-beta 10` 可试运行配对损失。优劣样本共享时间步、噪声和描述，以关闭 LoRA 的基座为参照，优化优选样本相对劣选样本的流匹配误差改善幅度。该选项替换普通流匹配损失，默认 0 关闭。每批会同时处理两组视频并额外执行参考前向，需单独测量显存。该实现从基座初始化新 LoRA，尚未支持从另一份 SFT 适配器开始偏好训练。

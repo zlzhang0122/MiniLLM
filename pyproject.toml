@@ -17,6 +17,6 @@ namespaces = false
 
 [project.optional-dependencies]
 video = ["av>=14", "numpy"]
-wan = ["av>=14", "numpy", "diffusers==0.33.1", "transformers==4.51.3", "peft==0.15.2", "accelerate==1.6.0", "sentencepiece", "ftfy", "pillow"]
+wan = ["av>=14", "numpy", "diffusers==0.33.1", "transformers==4.51.3", "peft==0.15.2", "accelerate==1.6.0", "sentencepiece", "ftfy", "pillow", "tensorboard>=2.15"]
 alignment = ["transformers==4.51.3"]
 qwen3 = ["transformers==4.51.3", "peft==0.15.2", "accelerate==1.6.0"]
