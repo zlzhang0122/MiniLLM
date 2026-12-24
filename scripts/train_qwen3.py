@@ -10,6 +10,7 @@ import torch
 import torch.distributed as dist
 import yaml
 
+from minillm.registry import DEFAULT_REGISTRY, check_registration, register, resolve
 from minillm import AutoModel
 from minillm.data.incremental import prepare, retention
 from minillm.training.qwen_run import run
@@ -29,6 +30,8 @@ def main():
     parser.add_argument("--tensorboard", action="store_true", help="写入输出目录下的 tensorboard/")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--stop-after", type=int, help="达到全局步数后保存并暂停")
+    parser.add_argument("--register", help="完成后注册最终 LoRA 版本")
+    parser.add_argument("--registry", default=DEFAULT_REGISTRY)
     args = parser.parse_args()
     if args.stop_after is not None and args.stop_after < 1:
         parser.error("--stop-after 必须为正")
@@ -69,15 +72,23 @@ def train(args, cfg, device, parser):
         parser.error("输出目录已有模型，请指定新的 --output 目录")
     if args.resume != (out / "latest.pt").exists():
         parser.error("恢复需要 latest.pt，已有断点时请指定 --resume 或新目录")
+    if args.register and not cfg["training"]["use_lora"]:
+        parser.error("--register 需要 use_lora: true")
+    if primary and args.register:
+        check_registration(args.register, out, args.registry)
     out.mkdir(parents=True, exist_ok=True)
-    base = args.model or cfg["model"]
+    # Resolve a mutable alias once for all ranks.
+    source = args.incremental_from or args.model or cfg["model"]
+    paths = [resolve(source, args.registry) if primary else None]
+    if dist.is_initialized():
+        dist.broadcast_object_list(paths, src=0)
+    base = paths[0]
     report = {"config": cfg, "cpt": args.cpt, "dpo": args.dpo, "base": str(base)}
 
     if args.incremental_from:
         if not cfg["training"]["use_lora"]:
             parser.error("增量训练需要 use_lora: true")
         stages = (["cpt"] if args.cpt else []) + ["sft"] + (["dpo"] if args.dpo else [])
-        base = args.incremental_from
         root = out / "update"
         if primary and not args.resume:
             prepare(base, args.incoming, out, stages, args.replay_ratio, cfg["seed"])
@@ -123,6 +134,9 @@ def train(args, cfg, device, parser):
     model = AutoModel.from_pretrained(out, device=device)
     score("after")
     (out / ".exporting").unlink()
+    if args.register:
+        register(args.register, out, args.registry)
+        print("已注册版本", args.register, flush=True)
 
 
 if __name__ == "__main__":

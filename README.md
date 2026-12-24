@@ -196,6 +196,34 @@ python scripts/train_qwen3.py --incremental-from outputs/flink-v1 --incoming dat
 - metrics.json 的 retention 比较同一旧测试集更新前后的回答损失和完全匹配率，差值为更新后减更新前。
   损失上升或匹配率下降会设置 regression=true，仅供复核，不自动回滚。新知识掌握程度需另用独立题集评估。
 
+### Qwen3 本地模型版本管理
+
+注册完整训练目录中的最终 LoRA 适配器。已有训练结果用 register 登记，
+新训练也可加 `--register 版本名` 在完成导出和评测后登记。登记不会自动切换当前版本。
+
+```bash
+python scripts/versions_qwen3.py register flink-v1 outputs/flink-v1
+python scripts/versions_qwen3.py activate flink-v1
+python scripts/train_qwen3.py --incremental-from @active --incoming data/delta --output outputs/flink-v2 --register flink-v2
+python scripts/versions_qwen3.py list
+python scripts/versions_qwen3.py compare flink-v1 flink-v2
+python scripts/versions_qwen3.py best flink-v1 flink-v2
+python scripts/versions_qwen3.py activate flink-v2
+python scripts/infer_qwen3.py '如何配置检查点？' --model @active
+python scripts/versions_qwen3.py rollback
+python scripts/evaluate_qwen3.py @flink-v1
+```
+
+- 默认注册表为 `outputs/registry.sqlite`。管理命令可在子命令前传 `--registry 路径`，
+  训练、推理和评测命令用同一选项。版本名和目录均不可重复，active 为保留名。
+- list 展示当前版本、父适配器、基座、时间和指标。compare 按验证集回答损失从低到高排列，
+  best 只推荐第一名，不改变当前版本。只比较基座标识、验证与测试题目及参考答案、生成长度一致的版本。
+  指标取自各轮最终模型的 metrics.json。单轮训练中的 best/ 目录没有独立报告。
+- 使用 `@版本名` 固定加载指定版本，`@active` 在命令启动时解析。长训练恢复时若当前版本已切换，
+  请显式指定原版本。rollback 可连续退回之前激活的版本，已运行的进程不会热切换。
+- 注册表记录绝对路径及适配器、分词器和评测文件摘要，不备份文件，也不校验外部基座权重。
+  请保留原目录及基座。激活、回滚和通过别名加载时校验文件，校验失败不会切换当前版本。
+
 ### Qwen3 分片与流式读取
 
 每个训练阶段可以单独选择原有的 `train.jsonl` 或 `train/` 目录。两者并存会报错。

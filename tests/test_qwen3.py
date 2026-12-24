@@ -298,3 +298,32 @@ class QwenTests(unittest.TestCase):
             self.assertEqual(info["counts"][stage], dict(added=1, duplicates=0, replay=1))
         self.assertTrue(retention(dict(before_test=dict(answer_loss=1, exact_match=1),
                                        after_test=dict(answer_loss=1, exact_match=0)))["regression"])
+
+    def test_versioned_training_and_rollback(self):
+        from unittest.mock import patch
+        from minillm.registry import resolve, select, switch, versions
+        from scripts.train_qwen3 import main
+
+        db = self.root / "models.sqlite"
+        def train(name, *options):
+            args = ["train_qwen3.py", "--registry", str(db), "--register", name,
+                    "--output", str(self.root / name), *options]
+            with patch("sys.argv", args):
+                main()
+
+        train("v1", "--model", str(self.base))
+        switch("v1", db)
+        path = self.root / "incoming/sft"
+        path.mkdir(parents=True)
+        (path / "train.jsonl").write_text('{"prompt":"Q","response":"B"}')
+        train("v2", "--incremental-from", "@active", "--incoming", str(path.parent))
+        self.assertEqual(versions(db)["v2"]["parent"], "v1")
+        self.assertEqual(resolve("@active", db), str(self.root / "v1"))
+        self.assertEqual(len(select([], db)), 2)
+        switch("v2", db)
+        self.assertEqual(resolve("@active", db), str(self.root / "v2"))
+        self.assertEqual(switch(registry=db), "v1")
+        model = AutoModel.from_pretrained(resolve("@active", db))
+        original = AutoModel.from_pretrained(self.root / "v1")
+        tokens = torch.tensor([[2, 2]])
+        torch.testing.assert_close(model(tokens), original(tokens))
