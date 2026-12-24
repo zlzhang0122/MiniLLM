@@ -200,3 +200,27 @@ while engine.has_unfinished_requests():
 python examples/benchmark_engine.py outputs/qwen3-bigdata --tokens 8 --threads 6
 python examples/benchmark_engine.py outputs/my-model
 ```
+
+## MiniVideo 运动生成实验
+
+在仓库根目录运行。只依赖 PyTorch，无需下载数据或权重。
+
+```bash
+python -m minivideo.demo
+python -m minivideo.demo --sample-only
+```
+
+第一条命令在 CPU 上训练 1000 步，覆盖 `outputs/minivideo/model.pt`，
+然后重新加载权重并生成 [动画预览](outputs/minivideo/preview.html)（本地浏览器打开）。
+第二条命令只加载已有权重并重新采样。用 `--output` 指定独立实验目录，
+用 `--steps` 修改训练步数。
+
+训练集只有两条 4 帧、8×8 灰度视频，类别 0 表示向右，1 表示向左。
+模型按帧切分空间块，对所有时空位置做联合注意力，用时间步和类别调制各层。
+Flow Matching 在噪声和视频之间线性插值，回归视频减噪声的速度。
+采样从高斯噪声出发，执行 32 步欧拉积分。
+
+评估用 32 组新噪声，每组分别生成两个方向。clipped_mse 是输出截断到
+[-1, 1] 后的像素均方误差。exact_clips 统计以 0 为阈值二值化后，
+所有帧的每个像素都与目标一致的片段数。该实验验证训练和采样流程，
+只测试对两条模板的记忆，尚未接入自然语言、真实视频或 Wan 权重。

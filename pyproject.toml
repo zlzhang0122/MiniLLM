@@ -12,7 +12,7 @@ dependencies = ["torch>=2.6", "PyYAML>=6"]
 license = {file = "LICENSE"}
 
 [tool.setuptools.packages.find]
-include = ["minillm", "minillm.*"]
+include = ["minillm", "minillm.*", "minivideo", "minivideo.*"]
 namespaces = false
 
 [project.optional-dependencies]
