@@ -311,6 +311,32 @@ python scripts/evaluate_qwen3.py @flink-v1
 - 注册表记录绝对路径及适配器、分词器和评测文件摘要，不备份文件，也不校验外部基座权重。
   请保留原目录及基座。激活、回滚和通过别名加载时校验文件，校验失败不会切换当前版本。
 
+### 一条命令运行 Qwen3 增量训练与评测
+
+先用上节命令注册并激活一个完整 LoRA 版本，保留其训练数据。将审核导出的增量目录
+作为输入，指定未注册的新版本名和不存在的输出目录。在仓库根目录用单进程运行。
+
+```bash
+python scripts/pipeline_qwen3.py flink-v2 --incoming outputs/flink-sft-delta --output outputs/cycles/flink-v2
+```
+
+默认只注册和评测。需要自动发布时在启动命令中加 `--activate-on-pass`。
+同一次运行会固定启动时的 active 版本，复制配置和题集，创建数据快照，执行增量训练并注册候选，
+随后与启动时的版本对照评测。激活前再次确认当前版本仍与基线一致，校验双方注册文件。
+候选未达标或评测出错时，已注册的版本保留供复核。每轮使用新名称和输出路径。
+
+- 默认使用 `configs/training/qwen3.yaml` 和 `configs/evaluation/flink_holdout_v1.yaml`，
+  每题最多生成 64 个 token。可传 `--config`、`--suite`、`--max-new-tokens`、
+  `--registry` 和 `--replay-ratio`。CPT 和 DPO 分别需加 `--cpt` 和 `--dpo`。
+- 启用阶段的问答与本轮题集按归一化问题查重。带 status 字段的训练行须为 approved。
+  未标状态的原有格式仍允许使用，因此请在导入前完成审核并检查来源文档和语义重合。
+- 自动发布只看题集门槛。旧测试集的 retention 仅供复核。默认题集样本少，建议先校准门槛。
+- 退出码 0 表示达标，1 表示未达标或未处理的运行错误，2 表示参数或校验错误。
+  以输出目录的 pipeline.json 区分 passed、activated、rejected 和 failed，失败时查看 failed_stage。
+  启动前校验失败可能不会创建目录。流水线不自动重试或续跑。
+- incoming/ 是本轮输入快照，model/ 保存最终模型及 update/、metrics.json，
+  benchmark.json 保存对照评测。请保留整个运行目录以便下一轮更新。
+
 ### Qwen3 专业能力评测与质量门槛
 
 用相同题集和生成上限依次评测对照模型与候选模型。位置参数是候选模型，

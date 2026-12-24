@@ -12,7 +12,7 @@ from minillm.evaluation.suite import api_review, assess, compare, load_suite
 from minillm.registry import DEFAULT_REGISTRY, resolve, switch
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("model", help="候选模型路径或 @版本名")
     parser.add_argument("--baseline", required=True, help="对照模型路径或 @版本名")
@@ -24,7 +24,7 @@ def main():
     parser.add_argument("--gate", action="store_true", help="未达标时写出报告并返回退出码 1")
     parser.add_argument("--activate-on-pass", action="store_true",
                         help="对比 @active，达标后激活指定注册版本，未达标返回退出码 1")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.activate_on_pass and (args.baseline != "@active" or not args.model.startswith("@")
                                   or args.model == "@active"):
         parser.error("--activate-on-pass 需要指定 @候选版本 和 --baseline @active")

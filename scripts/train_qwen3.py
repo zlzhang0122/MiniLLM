@@ -18,7 +18,7 @@ from minillm.training.qwen_run import run
 from minillm.evaluation.qwen3 import evaluate
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="configs/training/qwen3.yaml")
     parser.add_argument("--model")
@@ -33,7 +33,7 @@ def main():
     parser.add_argument("--stop-after", type=int, help="达到全局步数后保存并暂停")
     parser.add_argument("--register", help="完成后注册最终 LoRA 版本")
     parser.add_argument("--registry", default=DEFAULT_REGISTRY)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.stop_after is not None and args.stop_after < 1:
         parser.error("--stop-after 必须为正")
     if args.incremental_from:

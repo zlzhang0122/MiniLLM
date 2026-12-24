@@ -60,6 +60,67 @@ class QwenTests(unittest.TestCase):
                              num_key_value_heads=1, sliding_window=None, eos_token_id=1, bos_token_id=2)
         Qwen3ForCausalLM(config).save_pretrained(base)
 
+    def test_update_pipeline(self):
+        from unittest.mock import patch
+        from minillm.registry import resolve, switch, versions
+        from scripts import pipeline_qwen3, train_qwen3
+
+        db = self.root / "pipeline.sqlite"
+        parent = self.root / "parent"
+        train_qwen3.main(["--model", str(self.base), "--output", str(parent),
+                          "--register", "initial", "--registry", str(db)])
+        switch("initial", db)
+        incoming = self.root / "incoming"
+        (incoming / "sft").mkdir(parents=True)
+        path = incoming / "sft/train.jsonl"
+        suite = self.root / "suite.yaml"
+        settings = yaml.safe_load(Path("configs/evaluation/flink_holdout_v1.yaml").read_text())
+        suite.write_text(yaml.safe_dump(settings))
+        path.write_text(json.dumps(dict(prompt=settings["cases"][0]["prompt"], response="A")))
+
+        def run(name, *options):
+            return pipeline_qwen3.main([name, "--incoming", str(incoming), "--output", str(self.root / name),
+                                        "--registry", str(db), "--suite", str(suite),
+                                        "--max-new-tokens", "2", *options])
+
+        def status(name):
+            return json.loads((self.root / name / "pipeline.json").read_text())["status"]
+
+        with self.assertRaises(SystemExit):
+            run("overlap")
+        self.assertEqual(status("overlap"), "failed")
+        self.assertNotIn("overlap", versions(db))
+        path.write_text(json.dumps(dict(prompt="Q", response="A")))
+        self.assertEqual(run("weak", "--activate-on-pass"), 1)
+        self.assertEqual(status("weak"), "rejected")
+        self.assertEqual(resolve("@active", db), str(parent))
+        self.assertTrue((self.root / "weak/benchmark.json").is_file())
+        settings["thresholds"].update(min_domain_pass=0, min_keypoint_recall=0,
+                                      max_risk_rate=1, max_general_drop=1)
+        suite.write_text(yaml.safe_dump(settings))
+        self.assertEqual(run("staged"), 0)
+        self.assertEqual(status("staged"), "passed")
+        self.assertEqual(resolve("@active", db), str(parent))
+        self.assertEqual(run("ready", "--activate-on-pass"), 0)
+        self.assertEqual(status("ready"), "activated")
+        self.assertEqual(resolve("@active", db), str(self.root / "ready/model"))
+        self.assertEqual(versions(db)["ready"]["parent"], "initial")
+        self.assertEqual(switch(registry=db), "initial")
+
+        benchmark = pipeline_qwen3.benchmark_qwen3.main
+
+        def concurrent_switch(argv):
+            switch("staged", db)
+            benchmark(argv)
+
+        with patch.object(pipeline_qwen3.benchmark_qwen3, "main", concurrent_switch):
+            with self.assertRaises(SystemExit):
+                run("stale", "--activate-on-pass")
+        self.assertEqual(status("stale"), "failed")
+        report = json.loads((self.root / "stale/benchmark.json").read_text())
+        self.assertEqual(report["baseline"]["path"], str(parent))
+        self.assertEqual(resolve("@active", db), str(self.root / "staged/model"))
+
     def test_replay_pilot(self):
         from unittest.mock import patch
         from minillm.data.snapshots import create
