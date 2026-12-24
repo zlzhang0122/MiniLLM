@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+from itertools import chain
 from pathlib import Path
 
 from .builder import key
@@ -34,10 +35,16 @@ def read_table(path, columns):
             yield row
 
 
-def draft(corpus, candidates, output):
+def draft(corpus, candidates, output, also=()):
     index = evidence_index(corpus)
     rows = []
-    for row in read_table(candidates, ("quote", "prompt", "response")):
+    seen = set()
+    tables = (read_table(path, ("quote", "prompt", "response")) for path in (candidates, *also))
+    for row in chain.from_iterable(tables):
+        norm = key(row["prompt"])
+        if not norm or norm in seen or not row["response"].strip():
+            raise ValueError(f"无效或重复的候选问答 {row['prompt']}")
+        seen.add(norm)
         quote = row.pop("quote").strip()
         matches = [(text, src, digest) for text, refs in index.items() if quote in text
                    for src, digest in refs]
@@ -97,6 +104,8 @@ if __name__ == "__main__":
         cmd.add_argument("candidates" if func is draft else "review", type=Path)
         if func is export:
             cmd.add_argument("--existing", type=Path, required=True)
+        else:
+            cmd.add_argument("--also", type=Path, action="append", default=[], help="合并其他候选表，可重复")
         cmd.add_argument("--output", type=Path, required=True)
     args = vars(parser.parse_args())
     action = args.pop("func")

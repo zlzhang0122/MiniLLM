@@ -72,3 +72,39 @@ hidden
                 self.assertNotIn(key(text), seen)
                 seen.add(key(text))
         self.assertEqual(len(seen), sum(report["counts"].values()))
+
+    def test_sql_markup(self):
+        text = "使用 `SELECT *` 读取所有列。\n<table>\n<tr><td>无关</td></tr>\n</table>\n下一段"
+        self.assertEqual(list(paragraphs(text, True)), ["使用 SELECT * 读取所有列。", "下一段"])
+
+    def test_expanded_inventory_and_review(self):
+        from minillm.data.review import FIELDS, draft, read_table
+
+        base = Path("data/bigdata")
+        original = self.root / "original"
+        old = build_corpus("configs/data/flink.yaml", original)
+        expanded = build_corpus("configs/data/flink-expanded.yaml", self.output)
+        self.assertEqual(len(expanded["documents"]), 46)
+        self.assertEqual(expanded["documents"][:11], old["documents"])
+        self.assertTrue(all(d["split"] == "train" and d["accepted"] for d in expanded["documents"][11:]))
+        seen = set()
+        for name in ("validation.jsonl", "test.jsonl"):
+            self.assertEqual((self.output / "cpt" / name).read_bytes(), (original / "cpt" / name).read_bytes())
+            for line in (base / "cpt" / name).read_text().splitlines():
+                seen.add(key(json.loads(line)["text"]))
+        for path in (self.output / "cpt").rglob("*.jsonl"):
+            if path.parent.name == "train":
+                for line in path.read_text().splitlines():
+                    text = key(json.loads(line)["text"])
+                    self.assertNotIn(text, seen)
+                    seen.add(text)
+        table = self.root / "review.tsv"
+        first = base / "candidates.tsv"
+        self.assertEqual(draft(self.output, first, table, also=[base / "expanded.tsv"]), 33)
+        known = {key(json.loads(line)["prompt"]) for p in (base / "sft").glob("*.jsonl")
+                 for line in p.read_text().splitlines()}
+        for row in read_table(table, FIELDS):
+            self.assertEqual(row["status"], "pending")
+            self.assertNotIn(key(row["prompt"]), known)
+        with self.assertRaisesRegex(ValueError, "重复"):
+            draft(self.output, first, self.root / "bad.tsv", also=[first])

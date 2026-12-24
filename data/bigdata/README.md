@@ -1,6 +1,6 @@
 # Flink 1.20 试验语料
 
-raw 保存 Apache Flink release-1.20.0 的 11 份原始文档。来源链接和 SHA-256 见
+raw 保存 Apache Flink release-1.20.0 的原始文档。基础版 11 份文档的来源链接和 SHA-256 见
 [manifest.json](manifest.json)。原文版权归 Apache Software Foundation 及其贡献者所有，
 沿用 [Apache License 2.0](../../LICENSE)，附上游 [NOTICE](NOTICE)。
 
@@ -20,3 +20,14 @@ questions.tsv 是围绕这些文档编写的中文问答，未经领域专家复
 按源文档分组，两个任务沿用同一划分。问答检查空值和重复问题。
 跨文档可能提及相同概念，尚未执行语义去重，也无法排除基座预训练时已接触上游文档。
 训练时指定 train.jsonl，避免递归读取同级保留集。
+
+## 扩展版
+
+[扩展清单](../../configs/data/flink-expanded.yaml) 另收录 35 份同一上游版本的原文和 SHA-256，
+位于 raw 下的 concepts、dev、learn-flink、ops 子目录，保留上游相对路径和文件内容。
+涵盖集群架构、DataStream、Table API、SQL 查询、故障恢复和性能调优。沿用上述许可证和 NOTICE。
+构建段落时移除 HTML 表格和围栏代码，保留行内代码中的星号，按归一化段落去重。
+此版本与基础版共用保留文档，跨文档可能包含相近知识。
+
+[新增候选问答](expanded.tsv) 共 24 条，依据清洗后训练段落编写，未经过专家审核。
+请使用[合并审核流程](../../README.md#flink-扩展语料与合并审核)，不要直接拼入训练集。

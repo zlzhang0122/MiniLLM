@@ -17,6 +17,7 @@ SPLITS = ("test", "validation", "train")
 
 def paragraphs(text, markdown):
     if markdown:
+        text = re.sub(r"<table\b[^>]*>.*?</table>", "\n\n", text, flags=re.I | re.S)
         text = re.sub(r"\{\{[<%].*?[>%]\}\}", "", text, flags=re.S)
         text = re.sub(r"\A---[ \t]*\n.*?\n---[ \t]*(?:\n|$)|<!--.*?-->", "", text, flags=re.S)
     block = []
@@ -36,7 +37,8 @@ def paragraphs(text, markdown):
                 line = ""
             else:
                 line = re.sub(r"\[([^]]+)\]\([^)]*\)", r"\1", line)
-                line = re.sub(r"</?(?:br|div|span|a|p|sup|sub|strong|em|code)\b[^>]*>|[`*]", "", line).strip()
+                line = re.sub(r"</?(?:br|div|span|a|p|sup|sub|strong|em|code)\b[^>]*>", "", line)
+                line = re.sub(r"`([^`]+)`|[`*]", r"\1", line).strip()
         if not line or re.match(r"^(?:[-+] |\d+\. )", line):
             if block:
                 yield " ".join(block)

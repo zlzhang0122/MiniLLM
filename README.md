@@ -179,6 +179,22 @@ documents:
   `--incoming outputs/flink-paragraphs --cpt`。这里只生成 CPT 数据，沿用上一轮 SFT 保留集。
   同一批文档换切分方式后可能再次计为新增，请核对历史训练来源。
 
+### Flink 扩展语料与合并审核
+
+[扩展清单](configs/data/flink-expanded.yaml) 保留原有 11 份文档的分组，新增 35 份训练文档。
+在仓库根目录校验原文、构建段落和合并两批候选问答。下列输出请使用新路径。
+
+```bash
+python scripts/download_flink.py --expanded
+python -m minillm.data.corpus configs/data/flink-expanded.yaml --output outputs/flink-expanded
+python -m minillm.data.review draft outputs/flink-expanded data/bigdata/candidates.tsv --also data/bigdata/expanded.tsv --output outputs/flink-combined.tsv
+```
+
+扩展版共 1451 条训练段落，包含原段落版的 415 条，验证和测试仍为 117 和 88 条。
+这是完整语料。若历史训练使用旧逐行切分，增量训练的精确去重可能无法识别重新分段的同一内容。
+合并审核表共 33 条待审问答，支持重复传入 `--also`。问题重复、回答为空或引文无法唯一定位时停止生成。
+请按下节审核，导出时使用同一扩展语料目录。
+
 ### 从 CPT 训练段落制作和审核 SFT 问答
 
 先按上节构建段落语料，再用 [Flink 候选表](data/bigdata/candidates.tsv) 生成审核表。

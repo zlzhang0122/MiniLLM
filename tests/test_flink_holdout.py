@@ -21,7 +21,7 @@ class FlinkHoldoutTests(unittest.TestCase):
 
     def test_prompt_isolation(self):
         known = {key(c["prompt"]) for c in load_suite(SUITE.with_name("flink.yaml"))["cases"]}
-        for name in ("questions.tsv", "candidates.tsv"):
+        for name in ("questions.tsv", "candidates.tsv", "expanded.tsv"):
             with (ROOT / name).open(encoding="utf-8") as stream:
                 known.update(key(row["prompt"]) for row in csv.DictReader(stream, delimiter="\t"))
         for stage in ("sft", "dpo"):
