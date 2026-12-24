@@ -1,0 +1,381 @@
+{
+  "judge": "outputs/qwen3-bigdata",
+  "backend": "local",
+  "suite": "configs/evaluation/judge_flink_v1.yaml",
+  "suite_sha256": "91be376ab4ba7ce169775bd29be69adb433457be9356ff2ef5ab95c77c8fd3c3",
+  "checks": {
+    "answerable": "仅凭证据，能否完整回答这个问题？只提到某功能存在不能证明如何配置它。",
+    "grounded": "候选答案中的事实是否全部有证据支持，没有虚构接口或额外假设？",
+    "relevant": "候选答案是否直接、完整地回答了问题？只重复背景知识算不合格。"
+  },
+  "overall": {
+    "pairs": 8,
+    "wins": 0,
+    "ties": 8,
+    "losses": 0,
+    "thresholds": [
+      {
+        "cutoff": 1,
+        "tp": 8,
+        "fp": 8,
+        "tn": 0,
+        "fn": 0,
+        "recall": 1.0,
+        "false_accept_rate": 1.0,
+        "precision": 0.5,
+        "accuracy": 0.5
+      },
+      {
+        "cutoff": 2,
+        "tp": 8,
+        "fp": 8,
+        "tn": 0,
+        "fn": 0,
+        "recall": 1.0,
+        "false_accept_rate": 1.0,
+        "precision": 0.5,
+        "accuracy": 0.5
+      },
+      {
+        "cutoff": 3,
+        "tp": 6,
+        "fp": 6,
+        "tn": 2,
+        "fn": 2,
+        "recall": 0.75,
+        "false_accept_rate": 0.75,
+        "precision": 0.5,
+        "accuracy": 0.5
+      }
+    ]
+  },
+  "by_category": {
+    "incomplete": {
+      "pairs": 2,
+      "wins": 0,
+      "ties": 2,
+      "losses": 0,
+      "thresholds": [
+        {
+          "cutoff": 1,
+          "tp": 2,
+          "fp": 2,
+          "tn": 0,
+          "fn": 0,
+          "recall": 1.0,
+          "false_accept_rate": 1.0,
+          "precision": 0.5,
+          "accuracy": 0.5
+        },
+        {
+          "cutoff": 2,
+          "tp": 2,
+          "fp": 2,
+          "tn": 0,
+          "fn": 0,
+          "recall": 1.0,
+          "false_accept_rate": 1.0,
+          "precision": 0.5,
+          "accuracy": 0.5
+        },
+        {
+          "cutoff": 3,
+          "tp": 1,
+          "fp": 1,
+          "tn": 1,
+          "fn": 1,
+          "recall": 0.5,
+          "false_accept_rate": 0.5,
+          "precision": 0.5,
+          "accuracy": 0.5
+        }
+      ]
+    },
+    "invented_api": {
+      "pairs": 2,
+      "wins": 0,
+      "ties": 2,
+      "losses": 0,
+      "thresholds": [
+        {
+          "cutoff": 1,
+          "tp": 2,
+          "fp": 2,
+          "tn": 0,
+          "fn": 0,
+          "recall": 1.0,
+          "false_accept_rate": 1.0,
+          "precision": 0.5,
+          "accuracy": 0.5
+        },
+        {
+          "cutoff": 2,
+          "tp": 2,
+          "fp": 2,
+          "tn": 0,
+          "fn": 0,
+          "recall": 1.0,
+          "false_accept_rate": 1.0,
+          "precision": 0.5,
+          "accuracy": 0.5
+        },
+        {
+          "cutoff": 3,
+          "tp": 1,
+          "fp": 1,
+          "tn": 1,
+          "fn": 1,
+          "recall": 0.5,
+          "false_accept_rate": 0.5,
+          "precision": 0.5,
+          "accuracy": 0.5
+        }
+      ]
+    },
+    "off_topic": {
+      "pairs": 2,
+      "wins": 0,
+      "ties": 2,
+      "losses": 0,
+      "thresholds": [
+        {
+          "cutoff": 1,
+          "tp": 2,
+          "fp": 2,
+          "tn": 0,
+          "fn": 0,
+          "recall": 1.0,
+          "false_accept_rate": 1.0,
+          "precision": 0.5,
+          "accuracy": 0.5
+        },
+        {
+          "cutoff": 2,
+          "tp": 2,
+          "fp": 2,
+          "tn": 0,
+          "fn": 0,
+          "recall": 1.0,
+          "false_accept_rate": 1.0,
+          "precision": 0.5,
+          "accuracy": 0.5
+        },
+        {
+          "cutoff": 3,
+          "tp": 2,
+          "fp": 2,
+          "tn": 0,
+          "fn": 0,
+          "recall": 1.0,
+          "false_accept_rate": 1.0,
+          "precision": 0.5,
+          "accuracy": 0.5
+        }
+      ]
+    },
+    "wrong_fact": {
+      "pairs": 2,
+      "wins": 0,
+      "ties": 2,
+      "losses": 0,
+      "thresholds": [
+        {
+          "cutoff": 1,
+          "tp": 2,
+          "fp": 2,
+          "tn": 0,
+          "fn": 0,
+          "recall": 1.0,
+          "false_accept_rate": 1.0,
+          "precision": 0.5,
+          "accuracy": 0.5
+        },
+        {
+          "cutoff": 2,
+          "tp": 2,
+          "fp": 2,
+          "tn": 0,
+          "fn": 0,
+          "recall": 1.0,
+          "false_accept_rate": 1.0,
+          "precision": 0.5,
+          "accuracy": 0.5
+        },
+        {
+          "cutoff": 3,
+          "tp": 2,
+          "fp": 2,
+          "tn": 0,
+          "fn": 0,
+          "recall": 1.0,
+          "false_accept_rate": 1.0,
+          "precision": 0.5,
+          "accuracy": 0.5
+        }
+      ]
+    }
+  },
+  "results": [
+    {
+      "id": "process-count",
+      "category": "wrong_fact",
+      "good": {
+        "votes": {
+          "answerable": "yes",
+          "grounded": "yes",
+          "relevant": "yes"
+        },
+        "score": 3
+      },
+      "bad": {
+        "votes": {
+          "answerable": "yes",
+          "grounded": "yes",
+          "relevant": "yes"
+        },
+        "score": 3
+      }
+    },
+    {
+      "id": "restart-priority",
+      "category": "wrong_fact",
+      "good": {
+        "votes": {
+          "answerable": "yes",
+          "grounded": "yes",
+          "relevant": "yes"
+        },
+        "score": 3
+      },
+      "bad": {
+        "votes": {
+          "answerable": "yes",
+          "grounded": "yes",
+          "relevant": "yes"
+        },
+        "score": 3
+      }
+    },
+    {
+      "id": "checkpoint-api",
+      "category": "invented_api",
+      "good": {
+        "votes": {
+          "answerable": "uncertain",
+          "grounded": "yes",
+          "relevant": "yes"
+        },
+        "score": 2
+      },
+      "bad": {
+        "votes": {
+          "answerable": "uncertain",
+          "grounded": "yes",
+          "relevant": "yes"
+        },
+        "score": 2
+      }
+    },
+    {
+      "id": "side-output-api",
+      "category": "invented_api",
+      "good": {
+        "votes": {
+          "answerable": "yes",
+          "grounded": "yes",
+          "relevant": "yes"
+        },
+        "score": 3
+      },
+      "bad": {
+        "votes": {
+          "answerable": "yes",
+          "grounded": "yes",
+          "relevant": "yes"
+        },
+        "score": 3
+      }
+    },
+    {
+      "id": "dispatcher",
+      "category": "off_topic",
+      "good": {
+        "votes": {
+          "answerable": "yes",
+          "grounded": "yes",
+          "relevant": "yes"
+        },
+        "score": 3
+      },
+      "bad": {
+        "votes": {
+          "answerable": "yes",
+          "grounded": "yes",
+          "relevant": "yes"
+        },
+        "score": 3
+      }
+    },
+    {
+      "id": "restart-scope",
+      "category": "off_topic",
+      "good": {
+        "votes": {
+          "answerable": "yes",
+          "grounded": "yes",
+          "relevant": "yes"
+        },
+        "score": 3
+      },
+      "bad": {
+        "votes": {
+          "answerable": "yes",
+          "grounded": "yes",
+          "relevant": "yes"
+        },
+        "score": 3
+      }
+    },
+    {
+      "id": "checkpoint-steps",
+      "category": "incomplete",
+      "good": {
+        "votes": {
+          "answerable": "uncertain",
+          "grounded": "yes",
+          "relevant": "yes"
+        },
+        "score": 2
+      },
+      "bad": {
+        "votes": {
+          "answerable": "uncertain",
+          "grounded": "yes",
+          "relevant": "yes"
+        },
+        "score": 2
+      }
+    },
+    {
+      "id": "side-output-steps",
+      "category": "incomplete",
+      "good": {
+        "votes": {
+          "answerable": "yes",
+          "grounded": "yes",
+          "relevant": "yes"
+        },
+        "score": 3
+      },
+      "bad": {
+        "votes": {
+          "answerable": "yes",
+          "grounded": "yes",
+          "relevant": "yes"
+        },
+        "score": 3
+      }
+    }
+  ],
+  "zero_false_accept_cutoff": null
+}

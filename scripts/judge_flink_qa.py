@@ -73,9 +73,7 @@ def evaluate_row(row, vote):
     return votes
 
 
-def run(args):
-    summary, rows = inputs(args)
-    args.output.mkdir(parents=True, exist_ok=False)
+def make_voter(args):
     torch.set_num_threads(6)
     if args.endpoint:
         def vote(prompt):
@@ -86,6 +84,13 @@ def run(args):
 
         def vote(prompt):
             return local_vote(model, prompt)
+    return vote
+
+
+def run(args):
+    summary, rows = inputs(args)
+    args.output.mkdir(parents=True, exist_ok=False)
+    vote = make_voter(args)
     results = []
     for number, row in enumerate(rows, 1):
         votes = evaluate_row(row, vote)

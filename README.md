@@ -246,6 +246,34 @@ review.tsv 按总分降序排列，同分维持原顺序。所有记录仍为 pe
 8 条均获 3 分，包括原文缺少配置步骤的首题。该评审模型未能区分本批质量，
 请逐条核查，不应将分数当成人工批准。
 
+### 校准 Flink 问答评审模型
+
+[评审基准 v1](configs/evaluation/judge_flink_v1.yaml) 包含 8 对人工编写的对照答案。
+每对共用问题和原文证据，分别提供一条正确答案和一条缺陷答案。事实错误、虚构 API、
+答非所问和遗漏必要信息各 2 对。运行前自动核对本地文档引文。评审时每次只提供一个答案，
+隐藏标签、错误类别和另一条答案。不要将对照答案加入训练集。
+
+```bash
+python scripts/calibrate_flink_judge.py --judge /data/minillm-zhang/Qwen3-0.6B --output outputs/judge-base.json
+python scripts/calibrate_flink_judge.py --judge outputs/qwen3-bigdata --output outputs/judge-lora.json
+```
+
+支持用 `--suite` 指向同结构的 YAML，`--device` 选择本地设备。显式使用 `--endpoint`
+将按上节协议发送评审数据，每对 12 次请求。请比较题集摘要和评审规则一致的报告。
+
+- wins、ties、losses 按正确答案得分高于、等于、低于缺陷答案的题对数统计。
+- thresholds 分别模拟得分至少为 1、2、3 时接收答案。recall 是正确答案中被接收的比例，
+  false_accept_rate 是缺陷答案中被误收的比例，precision 是接收结果中正确答案的比例，
+  没有接收结果时为 null。by_category 按缺陷类型拆分。
+- zero_false_accept_cutoff 是本批未误收且至少接收一条正确答案的最低门槛。
+  若为 null，说明没有符合条件的门槛。校准不会改变审核或训练设置。
+- 本版问题均能由引文回答，不能测出模型识别证据不足问题的能力。题目少且正负样本各半，
+  结果仅用于比较评审模型，不能据此推断实际生成候选的合格率。
+
+[基座报告](reports/flink-judge-calibration-base.json) 和 [LoRA 报告](reports/flink-judge-calibration-lora.json)
+中，各自 8 对答案均同分。只接收满分时，基座误收 8/8 条缺陷答案，LoRA 误收 6/8 条，
+同时也漏掉 2/8 条正确答案。两者都没有找到零误收且能保留正确答案的门槛，仍需逐条人工审核。
+
 ### 从 CPT 训练段落制作和审核 SFT 问答
 
 先按上节构建段落语料，再用 [Flink 候选表](data/bigdata/candidates.tsv) 生成审核表。
