@@ -237,7 +237,17 @@ python scripts/benchmark_qwen3.py @flink-v2 --baseline @flink-v1 --output report
 通过 `--suite` 替换 YAML 题集，`--max-new-tokens` 调整生成长度。
 报告记录题集摘要、两组逐题输出、缺失关键点、命中风险词、指标变化和由通过转为失败的题号。
 报告路径须为新文件。加 `--gate` 时未达标会在保存报告后返回退出码 1，
-不加时只报告结果。命令不会自动激活、回滚或阻止手动切换版本。
+不加时只报告结果。默认不会切换版本，手动激活和回滚仍可独立使用。
+
+如需通过评测后立即激活，请指定已注册的候选版本并以 `@active` 为对照。
+
+```bash
+python scripts/benchmark_qwen3.py @flink-v2 --baseline @active --output reports/v2-vs-active.json --activate-on-pass
+```
+
+`--activate-on-pass` 包含 `--gate` 的退出码行为。报告写入成功且达标后，
+注册表会在同一事务内确认当前版本仍与评测基线一致，重新校验双方文件并切换版本。
+校验失败时保留报告并退出，不执行切换。报告中的 `passed` 只表示评测结果。
 
 | 指标 | 计算方式 |
 |---|---|

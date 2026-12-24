@@ -2,6 +2,10 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
+
+from minillm.evaluation.suite import load_suite
+from scripts.benchmark_qwen3 import main
 
 from minillm.registry import register, resolve, select, switch, versions
 
@@ -55,3 +59,38 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(switch(registry=self.db), "v1")
         with self.assertRaises(ValueError):
             switch(registry=self.db)
+
+    def test_activation_requires_unchanged_baseline(self):
+        first = self.add("v1", 3)
+        self.add("v2", 2)
+        third = self.add("v3", 1)
+        switch("v1", self.db)
+        switch("v3", self.db)
+        with self.assertRaisesRegex(ValueError, "基线"):
+            switch("v2", self.db, expected_active_path=str(first))
+        self.assertEqual(resolve("@active", self.db), str(third))
+        self.assertEqual(switch(registry=self.db), "v1")
+
+    def test_benchmark_activation(self):
+        first = self.add("v1", 3)
+        second = self.add("v2", 2)
+        switch("v1", self.db)
+        cases = load_suite(Path("configs/evaluation/flink.yaml"))["cases"]
+        answers = [case["expected"] for case in cases]
+        for passed in (False, True):
+            output = self.root / f"{passed}.json"
+            args = ["benchmark_qwen3.py", "@v2", "--baseline", "@active", "--registry",
+                    str(self.db), "--output", str(output), "--activate-on-pass"]
+            model = Mock()
+            model.generate.side_effect = answers + (answers if passed else [""] * len(cases))
+            with patch("sys.argv", args), patch("scripts.benchmark_qwen3.AutoModel.from_pretrained",
+                                                 return_value=model):
+                if passed:
+                    main()
+                else:
+                    with self.assertRaises(SystemExit) as error:
+                        main()
+                    self.assertEqual(error.exception.code, 1)
+            self.assertEqual(json.loads(output.read_text())["gate"]["passed"], passed)
+            self.assertEqual(resolve("@active", self.db), str(second if passed else first))
+        self.assertEqual(switch(registry=self.db), "v1")

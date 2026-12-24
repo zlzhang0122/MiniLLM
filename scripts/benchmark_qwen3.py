@@ -9,7 +9,7 @@ import torch
 from minillm import AutoModel
 from minillm.data.incremental import file_digest
 from minillm.evaluation.suite import api_review, assess, compare, load_suite
-from minillm.registry import DEFAULT_REGISTRY, resolve
+from minillm.registry import DEFAULT_REGISTRY, resolve, switch
 
 
 def main():
@@ -22,7 +22,12 @@ def main():
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--max-new-tokens", type=int, default=64)
     parser.add_argument("--gate", action="store_true", help="未达标时写出报告并返回退出码 1")
+    parser.add_argument("--activate-on-pass", action="store_true",
+                        help="对比 @active，达标后激活指定注册版本，未达标返回退出码 1")
     args = parser.parse_args()
+    if args.activate_on_pass and (args.baseline != "@active" or not args.model.startswith("@")
+                                  or args.model == "@active"):
+        parser.error("--activate-on-pass 需要指定 @候选版本 和 --baseline @active")
     if args.max_new_tokens < 1 or args.output.exists():
         parser.error("生成长度须为正，报告请使用新文件名")
     suite = load_suite(args.suite)
@@ -31,6 +36,8 @@ def main():
                   max_new_tokens=args.max_new_tokens, thresholds=suite["thresholds"])
     for role, name in (("baseline", args.baseline), ("candidate", args.model)):
         path = resolve(name, args.registry)
+        if args.activate_on_pass and role == "candidate" and path == report["baseline"]["path"]:
+            parser.error("候选版本已经激活")
         model = AutoModel.from_pretrained(path, device=args.device)
         result = assess(model, suite["cases"], args.max_new_tokens)
         report[role] = dict(model=name, path=path, api_review=api_review(result["examples"]), **result)
@@ -43,8 +50,11 @@ def main():
         json.dump(report, stream, indent=2, ensure_ascii=False)
         stream.write("\n")
     print("质量门槛", gate, flush=True)
-    if args.gate and not gate["passed"]:
+    if (args.gate or args.activate_on_pass) and not gate["passed"]:
         raise SystemExit(1)
+    if args.activate_on_pass:
+        name = switch(args.model[1:], args.registry, expected_active_path=report["baseline"]["path"])
+        print("已激活", name)
 
 
 if __name__ == "__main__":

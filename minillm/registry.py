@@ -107,9 +107,12 @@ def resolve(model, registry=DEFAULT_REGISTRY):
         return checked_path(db, active(db) if name == "active" else name)
 
 
-def switch(name=None, registry=DEFAULT_REGISTRY):
+def switch(name=None, registry=DEFAULT_REGISTRY, *, expected_active_path=None):
     """Push a deployment or pop back to the preceding verified version."""
     with database(registry) as db:
+        if expected_active_path is not None:
+            if checked_path(db, active(db)) != expected_active_path:
+                raise ValueError("当前版本与评测基线不同，拒绝切换")
         if name is None:
             row = db.execute("SELECT name FROM deployments ORDER BY id DESC LIMIT 1 OFFSET 1").fetchone()
             if not row:
