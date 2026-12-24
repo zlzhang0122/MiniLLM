@@ -1,0 +1,73 @@
+{
+  "suite_sha256": "91be376ab4ba7ce169775bd29be69adb433457be9356ff2ef5ab95c77c8fd3c3",
+  "pairs": 8,
+  "flagged_good": 0,
+  "flagged_bad": 7,
+  "false_accept_rate": 0.125,
+  "recall": 1.0,
+  "results": [
+    {
+      "id": "process-count",
+      "category": "wrong_fact",
+      "good": [],
+      "bad": [
+        "count_mismatch:TaskManager",
+        "count_mismatch:JobManager"
+      ]
+    },
+    {
+      "id": "restart-priority",
+      "category": "wrong_fact",
+      "good": [],
+      "bad": []
+    },
+    {
+      "id": "checkpoint-api",
+      "category": "invented_api",
+      "good": [],
+      "bad": [
+        "unsupported_call:startPeriodicCheckpoint"
+      ]
+    },
+    {
+      "id": "side-output-api",
+      "category": "invented_api",
+      "good": [],
+      "bad": [
+        "unsupported_call:fetchSideStream"
+      ]
+    },
+    {
+      "id": "dispatcher",
+      "category": "off_topic",
+      "good": [],
+      "bad": [
+        "missing_topic:接口"
+      ]
+    },
+    {
+      "id": "restart-scope",
+      "category": "off_topic",
+      "good": [],
+      "bad": [
+        "missing_topic:哪些任务"
+      ]
+    },
+    {
+      "id": "checkpoint-steps",
+      "category": "incomplete",
+      "good": [],
+      "bad": [
+        "missing_topic:单位"
+      ]
+    },
+    {
+      "id": "side-output-steps",
+      "category": "incomplete",
+      "good": [],
+      "bad": [
+        "missing_topic:类型"
+      ]
+    }
+  ]
+}

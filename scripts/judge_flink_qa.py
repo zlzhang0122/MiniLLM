@@ -11,6 +11,7 @@ from minillm import AutoModel
 from minillm.data.builder import key
 from minillm.data.incremental import file_digest
 from minillm.data.qa_api import chat
+from minillm.data.qa_rules import findings
 from minillm.data.review import FIELDS, evidence_index, read_table
 
 CHECKS = {
@@ -95,7 +96,9 @@ def run(args):
     for number, row in enumerate(rows, 1):
         votes = evaluate_row(row, vote)
         score = sum(v == "yes" for v in votes.values())
-        results.append(dict(original_number=number, prompt=row["prompt"], votes=votes, score=score))
+        flags = findings(row["prompt"], row["response"], row["evidence"])
+        results.append(dict(original_number=number, prompt=row["prompt"], votes=votes, score=score,
+                            rule_flags=flags))
         print(number, score, votes, flush=True)
     results.sort(key=lambda item: -item["score"])
     report = dict(teacher=summary["model"], teacher_backend=summary.get("backend", "local"),

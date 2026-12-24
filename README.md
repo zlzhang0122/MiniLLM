@@ -274,6 +274,31 @@ python scripts/calibrate_flink_judge.py --judge outputs/qwen3-bigdata --output o
 中，各自 8 对答案均同分。只接收满分时，基座误收 8/8 条缺陷答案，LoRA 误收 6/8 条，
 同时也漏掉 2/8 条正确答案。两者都没有找到零误收且能保留正确答案的门槛，仍需逐条人工审核。
 
+### 用规则复核 Flink 候选问答
+
+无需加载模型。以下命令校验审核表与训练语料的来源、文档摘要和段落对应关系，
+再按原始行号报告可疑项。输出路径须为新文件。也可把审核表换成已人工编辑的版本。
+
+```bash
+python scripts/check_flink_qa.py check outputs/flink-expanded outputs/ai-review/review.tsv --existing data/bigdata --output outputs/qa-flags.json
+python scripts/check_flink_qa.py benchmark --output outputs/qa-rule-benchmark.json
+```
+
+- unsupported_call 表示引文中找不到回答里的调用名。仅匹配带括号的调用，区分大小写，
+  无法验证类归属、签名或 API 在其他版本是否存在。
+- 数值检查支持常见时间单位换算、毫秒参数、部分容量和数量表达式。其他单位不做等价换算。
+  missing_topic、missing_unit 和 procedure_not_shown 分别提示关键词缺失、单位不符和缺少操作依据。
+  填空题检查填回答案的句子是否可在引文中找到。
+- 对本批及已有 SFT 训练问题归一化后比较。duplicate 表示同题同答，possible_conflict
+  表示同题不同答，也可能只是表达方式不同。related 是同批关联行号，in_history 标记历史命中。
+- 使用模型评审时 scores.json 的 rule_flags 也会列出单条检查结果。规则不改变模型分数、
+  审核状态或导出条件。请逐条复核，尤其是条件、否定和优先级关系。
+
+[对照测试](reports/flink-rule-calibration-v1.json) 中 8 条正确答案均未标记，8 条缺陷答案标出 7 条，
+遗漏了作业级与集群级重启策略优先级颠倒的答案。将无标记视为接收时，误收率为 12.5%。
+规则开发时查看过这些题，数据仅用于回归检查。[候选表实测](reports/flink-rule-review-v1.json)
+标出了第 1 条独立集群问题缺少配置步骤的风险。
+
 ### 从 CPT 训练段落制作和审核 SFT 问答
 
 先按上节构建段落语料，再用 [Flink 候选表](data/bigdata/candidates.tsv) 生成审核表。

@@ -1,0 +1,55 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from minillm.data.corpus import build_corpus
+from minillm.data.qa_rules import audit, findings
+from scripts.check_flink_qa import benchmark, check
+
+
+class RuleTests(unittest.TestCase):
+    def test_api_and_intervals(self):
+        evidence = "调用 setInterval(n)，单位是毫秒。"
+        prompt = "如何设置 1.5 秒的定时器？"
+        self.assertEqual(findings(prompt, "env.setInterval(1500)", evidence), [])
+        self.assertEqual(findings(prompt, "env.setInterval(15)", evidence), ["interval_mismatch:15"])
+        self.assertEqual(findings(prompt, "env.Interval(1500)", evidence), ["unsupported_call:Interval"])
+        self.assertEqual(findings("多久？", "60s", "间隔 1 分钟。"), [])
+        self.assertEqual(findings("多久？", "60ms", "间隔 1 分钟。"), ["unsupported_duration_ms:60"])
+        self.assertEqual(findings("多大？", "32GB", "默认 32MB。"), ["unsupported_quantity:32GB"])
+        self.assertEqual(findings("有几个进程？", "1个 JobManager", "一个 _JobManager_"), [])
+
+    def test_cloze_and_steps(self):
+        question = "Flink 技术填空：____ 管理资源。填什么？"
+        self.assertEqual(findings(question, "Manager", "Manager 管理资源。"), [])
+        self.assertEqual(findings(question, "Worker", "Manager 管理资源。"), ["cloze_mismatch"])
+        prompt = "如何配置集群？"
+        self.assertEqual(findings(prompt, "可以配置。", "支持集群。"), ["procedure_not_shown"])
+        self.assertEqual(findings(prompt, "调用 setup()", "调用 setup()。"), [])
+
+    def test_duplicate_and_conflict(self):
+        rows = [dict(prompt=q, response=a, evidence="A") for q, a in
+                [("Flink?", "A"), ("ＦＬＩＮＫ！", "A"), ("flink", "B")]]
+        first, second, third = audit(rows)
+        self.assertEqual(first["flags"], ["duplicate", "possible_conflict"])
+        self.assertEqual(second["related"], [1, 3])
+        self.assertEqual(third["flags"], ["possible_conflict"])
+        base = Path("data/bigdata")
+        old = json.loads((base / "sft/train.jsonl").read_text().splitlines()[0])
+        old.update(response="不一样", evidence="原文")
+        self.assertIn("possible_conflict", audit([old], base)[0]["flags"])
+
+    def test_published_reports_and_evidence(self):
+        suite = Path("configs/evaluation/judge_flink_v1.yaml")
+        self.assertEqual(benchmark(suite), json.loads(Path("reports/flink-rule-calibration-v1.json").read_text()))
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "data"
+            build_corpus("configs/data/flink-expanded.yaml", corpus)
+            table = Path("reports/flink-ai-review.tsv")
+            report = check(corpus, table, Path("data/bigdata"))
+            self.assertEqual(report, json.loads(Path("reports/flink-rule-review-v1.json").read_text()))
+            broken = Path(tmp) / "broken.tsv"
+            broken.write_text(table.read_text().replace("https://", "other://"))
+            with self.assertRaisesRegex(ValueError, "原文"):
+                check(corpus, broken, None)
