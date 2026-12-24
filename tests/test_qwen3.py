@@ -121,6 +121,14 @@ class QwenTests(unittest.TestCase):
         self.assertEqual(report["baseline"]["path"], str(parent))
         self.assertEqual(resolve("@active", db), str(self.root / "staged/model"))
 
+    def test_batched_qa_generation(self):
+        from scripts.generate_flink_qa import questions
+
+        model = AutoModel.from_pretrained(self.base)
+        answers = questions(model, ["A", "A B Q"])
+        self.assertEqual(len(answers), 2)
+        self.assertTrue(all(answer.startswith("Flink 中，") for answer in answers))
+
     def test_replay_pilot(self):
         from unittest.mock import patch
         from minillm.data.snapshots import create

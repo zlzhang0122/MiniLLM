@@ -63,12 +63,17 @@ def draft(corpus, candidates, output, also=()):
     return len(rows)
 
 
-def export(corpus, review, existing, output):
-    index = evidence_index(corpus)
+def known_prompts(existing):
     seen = {key(fields["prompt"]) for fields, _ in training_rows(existing, "sft")}
     for split in ("validation", "test"):
         with (existing / "sft" / f"{split}.jsonl").open(encoding="utf-8") as stream:
             seen.update(key(json.loads(line)["prompt"]) for line in stream if line.strip())
+    return seen
+
+
+def export(corpus, review, existing, output):
+    index = evidence_index(corpus)
+    seen = known_prompts(existing)
     approved = []
     for row in read_table(review, FIELDS):
         if row["status"] in {"pending", "rejected"}:

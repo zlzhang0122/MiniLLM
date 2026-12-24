@@ -195,6 +195,31 @@ python -m minillm.data.review draft outputs/flink-expanded data/bigdata/candidat
 合并审核表共 33 条待审问答，支持重复传入 `--also`。问题重复、回答为空或引文无法唯一定位时停止生成。
 请按下节审核，导出时使用同一扩展语料目录。
 
+### 用本地 Qwen3 批量生成 Flink 待审题
+
+先构建上节扩展语料。指定本地基座或适配器目录，从清洗后的训练段落中出题。
+下面的命令选取架构文档中前 10 个符合长度、标点和中文内容要求的段落。
+
+```bash
+python scripts/generate_flink_qa.py outputs/flink-expanded --model /data/minillm-zhang/Qwen3-0.6B \
+  --source flink-architecture --limit 10 --batch-size 10 --output outputs/ai-review
+```
+
+- 去掉 `--source` 可遍历全部训练来源。用 `--offset` 跳过已处理的合格段落，
+  `--limit` 控制本次处理段落数，`--batch-size` 控制推理批量。默认在 CPU 上运行。
+  每批使用新输出目录，重复传入 `--exclude 上一批/review.tsv` 排除已生成题目。
+- 模型直接生成问句时，答案草稿为原段落。若模型复述成陈述句，则尝试从复述和原段落中
+  找出共同出现的技术名词，在原句中挖空，以原词为答案。模型输出不会直接作为事实依据。
+- 工具按归一化问题检查本批、已有问答和偏好数据、候选表及仓库 Flink 评测题。
+  默认已有数据目录为 data/bigdata，可用 `--existing` 更换。规则无法排除近义重复或保证问题可答。
+- review.tsv 仅包含待审项，audit.jsonl 记录逐段模型输出和筛选结果，summary.json 统计本次处理量。
+  按下节规则复核问题和回答后，将 review.tsv 交给 `minillm.data.review export`。
+  先确认原文足以回答问题，再删去答案中的无关内容。填空题还要检查答案是否唯一。
+
+[本地 Qwen3-0.6B 试跑审核表](reports/flink-ai-review.tsv) 有 1 个直接问句和 7 个填空题，
+另有 2 段未产生候选。首题原文只提到支持独立集群，未说明如何配置，建议改写或拒绝。
+这批题未加入训练集。
+
 ### 从 CPT 训练段落制作和审核 SFT 问答
 
 先按上节构建段落语料，再用 [Flink 候选表](data/bigdata/candidates.tsv) 生成审核表。
