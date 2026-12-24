@@ -383,3 +383,32 @@ python -m minivideo.wan /models/wan outputs/cache02 --manifest data/train.jsonl 
 ```
 
 在训练命令中加 `--preference-beta 10` 可试运行配对损失。优劣样本共享时间步、噪声和描述，以关闭 LoRA 的基座为参照，优化优选样本相对劣选样本的流匹配误差改善幅度。该选项替换普通流匹配损失，默认 0 关闭。每批会同时处理两组视频并额外执行参考前向，需单独测量显存。该实现从基座初始化新 LoRA，尚未支持从另一份 SFT 适配器开始偏好训练。
+
+### 从原始视频到第一次 GPU 训练
+
+准备 UTF-8 的 `data/raw.jsonl`，每行一个有训练授权的原始文件。路径相对清单所在目录。相同拍摄来源或同一长视频的不同文件请填相同的 `source_id`，避免跨集合泄漏。
+
+```json
+{"video":"raw/arm01.mp4","source_id":"camera01-day1","caption":"固定镜头下机械臂向右移动","quality_score":0.9}
+{"video":"raw/arm02.mp4","source_id":"camera02-day2","caption":"机械臂将零件放入料箱"}
+```
+
+```bash
+python -m pip install -e '.[wan]'
+python -m minivideo.preprocess data/raw.jsonl outputs/dataset-v1 \
+  --frames 17 --fps 8 --val-fraction 0.1
+```
+
+- 生成 `train.jsonl`、`val.jsonl`、`audit.jsonl` 和 `summary.json`。每个片段用原文件和起始秒数定位，不转码。请保留原文件与清单的相对位置。只有一个有效来源时保留全部训练样本，验证集为空。输出目录须为新路径。
+- 预处理逐帧比较缩略图 RGB 平均绝对差，默认达到 60 时切镜，可用 `--cut` 调整。每个镜头抽取完整窗口，尾部不足一段的帧舍弃。量化缩略图序列指纹相同的只保留首次出现者，无法保证识别所有相似片段。
+- 查看审计记录中的 `motion`（灰度帧差）和 `sharpness`（拉普拉斯方差）分布后再设置 `--min-motion` 和 `--min-sharpness`，默认阈值均为零。`review_watermark` 标记固定角落边缘供人工复核，不能确认水印。质量采样权重沿用原始清单。
+- 默认复用原视频描述，长视频包含多个动作时请逐段校对。可用 `--captioner /path/to/executable` 指定可信的本地标注程序。每段依次传入原视频绝对路径、起始秒、帧数和 fps，读取标准输出中的描述，超时 300 秒。仓库未内置视频理解权重。
+
+检查清单后在 CUDA 主机执行以下命令。先确保 PyTorch 能识别 GPU，基座为本地 Diffusers 格式。
+
+```bash
+python scripts/wan_smoke.py /models/wan outputs/dataset-v1 outputs/smoke-v1 \
+  --prompt '固定机位下机械臂向右移动'
+```
+
+脚本默认取训练集前 16 段（可用 `--limit` 调整），以 256×256 缓存，训练 5 步后重启进程恢复至第 10 步，检查步数连续性，再以相同种子生成 `base.mp4` 和 `tuned.mp4`。`report.json` 记录设备和训练峰值显存。该试跑用于验证训练流程，10 步的输出无法证明泛化效果。仅在测试微型模型时使用 `--allow-cpu --size 32`。正式训练可将预处理生成的 `train.jsonl` 直接传给缓存命令，保持帧数和 fps 一致。

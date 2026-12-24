@@ -17,6 +17,7 @@ class VideoDataset(Dataset):
         manifest = Path(manifest)
         self.rows = []
         self.buckets = buckets
+        self.starts = []
         self.weights = []
         self.rejected = []
         for line in manifest.read_text(encoding="utf8").splitlines():
@@ -30,6 +31,12 @@ class VideoDataset(Dataset):
             weight = float(row.get("quality_score", 1))
             if not math.isfinite(weight) or weight <= 0:
                 raise ValueError("quality_score must be finite and positive")
+            start = float(row.get("start_seconds", 0))
+            if not math.isfinite(start) or start < 0:
+                raise ValueError("invalid start_seconds")
+            if row.get("fps", fps) != fps or row.get("frames", frames) != frames:
+                raise ValueError("manifest sampling settings differ from requested fps or frames")
+            self.starts.append(start)
             self.weights.append(weight)
             self.rejected.append(manifest.parent / row["rejected_video"] if "rejected_video" in row else None)
             self.rows.append((path, caption))
@@ -41,19 +48,24 @@ class VideoDataset(Dataset):
 
     def __getitem__(self, index):
         path, caption = self.rows[index]
-        return self.decode(path), caption
+        return self.decode(path, offset=self.starts[index]), caption
 
-    def decode(self, path, size=None):
+    def decode(self, path, size=None, offset=0):
         import av
 
         images = []
         with av.open(str(path)) as container:
+            stream = container.streams.video[0]
+            origin = None
+            if offset and stream.start_time is not None:
+                origin = float(stream.start_time * stream.time_base)
+                container.seek(stream.start_time + int(offset / stream.time_base), stream=stream)
             for frame in container.decode(video=0):
                 if frame.time is None:
                     raise ValueError(f"missing frame timestamp: {path}")
-                if not images:
-                    start = frame.time
-                elapsed = frame.time - start
+                if origin is None:
+                    origin = frame.time
+                elapsed = frame.time - origin - offset
                 if elapsed + 1e-7 < len(images) / self.fps:
                     continue
                 image = torch.from_numpy(frame.to_ndarray(format="rgb24")).permute(2, 0, 1)
