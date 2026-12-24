@@ -224,3 +224,46 @@ Flow Matching 在噪声和视频之间线性插值，回归视频减噪声的速
 [-1, 1] 后的像素均方误差。exact_clips 统计以 0 为阈值二值化后，
 所有帧的每个像素都与目标一致的片段数。该实验验证训练和采样流程，
 只测试对两条模板的记忆，尚未接入自然语言、真实视频或 Wan 权重。
+
+### 中文文本控制运动
+
+```bash
+python -m minivideo.demo --text
+python -m minivideo.demo --text --sample-only
+```
+
+默认权重与动画保存在 `outputs/minivideo-text/`。训练使用四种句式、两个方向，
+共八条描述。验证使用未参与训练的“白色小方块往右滑行”和“白色小方块往左滑行”。
+视频目标仍为上面的两条模板。实验只验证有限词表内的方向控制。
+
+`VideoDiT(classes=None)` 使用字符级 Transformer 编码提示词，各层以视频块为
+查询、文本为键和值做交叉注意力。编码器和视频模型联合训练。自定义提示词
+限于 `minivideo/text.py` 中的字符，最长 32 字。训练后可这样采样：
+
+```python
+import torch
+from minivideo import VideoDiT, sample
+from minivideo.text import tokenize
+
+model = VideoDiT(classes=None)
+model.load_state_dict(torch.load("outputs/minivideo-text/model.pt", weights_only=True))
+ids = tokenize(["向左移动", "向右移动"])
+noise = torch.randn(1, *model.shape).repeat(2, 1, 1, 1, 1)
+clips = sample(model.eval(), noise, ids).clamp(-1, 1)
+```
+
+### 3D RoPE 运动实验
+
+```bash
+python -m minivideo.demo --text --rope
+python -m minivideo.demo --text --rope --sample-only
+```
+
+`VideoDiT(classes=None, rope=True)` 保留可学习的绝对位置向量，
+在每层视频自注意力中按帧、块行、块列分别旋转 Q 和 K。V 和文本交叉注意力
+保持原样。各层共享旋转表，加载模型时按固定视频形状重新构建。
+每头维度必须为不小于 6 的偶数。默认每头 16 维，时间、行、列分别占 8、4、4 维。
+
+文本实验的权重及动画保存在 `outputs/minivideo-text-rope/`。
+去掉 `--text` 可运行类别条件实验，输出到 `outputs/minivideo-rope/`。
+采样时使用与训练相同的选项。旧权重继续使用原命令，省略 `--rope`。

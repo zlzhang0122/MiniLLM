@@ -35,3 +35,22 @@ class VideoTests(unittest.TestCase):
     def test_invalid_shape(self):
         with self.assertRaises(ValueError):
             VideoDiT(patch=3)
+
+    def test_text_conditioning(self):
+        from minivideo.text import tokenize
+
+        model = VideoDiT(classes=None, width=16, depth=1)
+        video = torch.randn(1, *model.shape)
+        ids = tokenize(["向右", "向左", "小方块向左移动"])
+        batch = video.expand(3, *model.shape)
+        output = model(batch, torch.zeros(3), ids)
+        single = model(video, torch.zeros(1), tokenize(["向右"]))
+        torch.testing.assert_close(output[:1], single)
+        self.assertFalse(torch.allclose(output[0], output[1]))
+        flow_loss(model, batch, ids).backward()
+        self.assertGreater(model.text.embed.weight.grad.norm().item(), 0)
+        self.assertGreater(model.blocks[0].cross.in_proj_weight.grad.norm().item(), 0)
+        with self.assertRaises(ValueError):
+            model(video, torch.zeros(1), torch.zeros(1, 2, dtype=torch.long))
+        with self.assertRaises(ValueError):
+            tokenize(["未知"])
