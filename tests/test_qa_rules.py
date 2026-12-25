@@ -30,6 +30,28 @@ class RuleTests(unittest.TestCase):
             self.assertEqual(result["flagged"], 0)
             self.assertEqual(len(result["shared_evidence"]), 6)
 
+    def test_semantic_review(self):
+        from minillm.data.review import FIELDS, draft, read_table
+
+        base = Path("data/bigdata")
+        revised = Path("reports/flink-semantic-v1.tsv")
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus"
+            original = Path(tmp) / "original.tsv"
+            build_corpus("configs/data/flink-expanded.yaml", corpus)
+            draft(corpus, base / "candidates.tsv", original,
+                  also=[base / "expanded.tsv", base / "engineering.tsv"])
+            report = check(corpus, revised, base, shared_evidence=True)
+            self.assertEqual((report["rows"], report["flagged"]), (106, 0))
+            changed = []
+            pairs = zip(read_table(original, FIELDS), read_table(revised, FIELDS), strict=True)
+            for number, (before, after) in enumerate(pairs, 1):
+                for field in ("source", "sha256", "evidence", "status", "reviewer"):
+                    self.assertEqual(before[field], after[field], (number, field))
+                if before != after:
+                    changed.append(number)
+            self.assertEqual(changed, [3, 13, 16, 17, 28, 76, 97])
+
     def test_api_and_intervals(self):
         evidence = "调用 setInterval(n)，单位是毫秒。"
         prompt = "如何设置 1.5 秒的定时器？"
