@@ -1,0 +1,323 @@
+{
+  "review_sha256": "2b8ad8347e215a0209429b656bba3e8c6fa2d45eee307cad1232732f24edb5c4",
+  "corpus_sha256": "84e192da1dd6b9a22779e20a721b1c412789890293ffcf45d323023dcecb5973",
+  "rows": 44,
+  "flagged": 0,
+  "counts": {},
+  "results": [
+    {
+      "number": 1,
+      "prompt": "Flink 事件时间滚动窗口到了计划开始时间，但该区间还没有订单，窗口已经创建了吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 2,
+      "prompt": "Flink 订单的时间戳恰好等于 TimeWindow 的结束时间，属于这个窗口吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 3,
+      "prompt": "Flink 一小时的滚动窗口想改为每小时第 15 分钟开始，需要改变窗口长度吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 4,
+      "prompt": "Flink 会话窗口使用自定义触发器和窗口函数，为什么两者都要支持合并？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 5,
+      "prompt": "Flink 同一个用户同时有多个窗口，想让每个窗口分别保存自己的标记，应使用哪个状态入口？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 6,
+      "prompt": "Flink 在 ProcessWindowFunction 里维护了自定义窗口状态，什么时候应主动清理？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 7,
+      "prompt": "Flink 会话窗口合并时，有状态的 Trigger 应在哪个回调里合并触发器状态？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 8,
+      "prompt": "Flink 自定义 Trigger 想清空当前窗口里的记录，又不想先输出计算结果，应该返回什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 9,
+      "prompt": "Flink 窗口第一次触发后还要基于已有内容继续计算，Trigger 应返回 FIRE 还是 FIRE_AND_PURGE？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 10,
+      "prompt": "Flink 触发器返回 PURGE 后，能假设窗口元数据和触发器状态都重置了吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 11,
+      "prompt": "Flink 事件时间滚动窗口指定 CountTrigger 后，为什么水位线越过窗口末尾也不再按时间触发？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 12,
+      "prompt": "Flink 事件时间窗口首次输出后才收到一条迟到订单，什么情况下仍可能重新计算？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 13,
+      "prompt": "Flink 需要单独核查超过窗口允许迟到期限的订单，应在开窗后设置什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 14,
+      "prompt": "Flink 允许迟到的会话窗口中，原本分开的两个会话为什么会在首次输出后合并？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 15,
+      "prompt": "Flink 窗口因为迟到数据再次输出销售总额，下游能把新旧两笔总额直接相加吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 16,
+      "prompt": "Flink 窗口计算后下游需要明确的起止时间，输出记录会自动包含这两个字段吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 17,
+      "prompt": "Flink 按天开滑动窗口且每秒滑动一次，为什么保留原始明细时状态可能急剧膨胀？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 18,
+      "prompt": "Flink 大窗口只要累计金额，无需逐条回看明细，怎样减少缓存全部订单的开销？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 19,
+      "prompt": "Flink 同一个用户的 MapState 中先后加入多个购物车条目，开启 TTL 后它们必须一起过期吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 20,
+      "prompt": "Flink 希望查询缓存时不延长生命周期，只在创建或写入时刷新 TTL，应选哪种更新策略？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 21,
+      "prompt": "Flink 热点数据只读不写，希望每次读取都能刷新 TTL，应选哪种更新策略？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 22,
+      "prompt": "Flink 设置 ReturnExpiredIfNotCleanedUp 后，过了 TTL 但还没清理的数据还能被读到吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 23,
+      "prompt": "Flink RocksDB 的 MapState 开启 TTL 后，时间戳开销是每张映射表只增加一份吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 24,
+      "prompt": "Flink 1.20 的键控状态 TTL 能否按事件时间随水位线推进而过期？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 25,
+      "prompt": "Flink 从 savepoint 恢复作业时，原作业配置的 TTL 时长会随快照自动带回来吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 26,
+      "prompt": "Flink 状态 TTL 一直开启，能在从检查点恢复时放心把有效期从短改长吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 27,
+      "prompt": "Flink 启用 TTL 后读取过期状态，为什么没有得到 StateDescriptor 里配置的 defaultValue？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 28,
+      "prompt": "Flink 键控状态超过 TTL，能否假定对应的存储空间立刻释放？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 29,
+      "prompt": "Flink 堆状态后端与 RocksDB 默认依靠什么机制在后台清理过期状态？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 30,
+      "prompt": "Flink 启用全量快照清理后，快照变小但本地状态没有同步缩小，符合预期吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 31,
+      "prompt": "Flink 堆状态后端的增量清理默认每次检查多少条状态？每处理一条输入都触发吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 32,
+      "prompt": "Flink 堆状态启用增量清理后，作业长期没有输入也不访问状态，为什么过期数据仍在？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 33,
+      "prompt": "Flink 事件时间定时器和处理时间定时器设置了相同的目标时间戳，为什么可能在不同时间触发？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 34,
+      "prompt": "Flink 同一算子实例的 onTimer 和 processElement 都修改键控状态，需要为了这两个回调并发执行而加锁吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 35,
+      "prompt": "Flink 作业从保存点启动，之前已经注册并写入保存点的定时器是否都要手动重新注册？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 36,
+      "prompt": "Flink 作业停机期间，检查点中保存的处理时间定时器已经到期，恢复后还会等待一个完整周期吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 37,
+      "prompt": "Flink 大量定时器可以容忍秒级精度，把目标时间向下取整到整秒有什么收益和代价？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 38,
+      "prompt": "Flink 业务重复取消同一时间戳的定时器，第二次取消时已经没有对应注册，会发生什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 39,
+      "prompt": "Flink 无界分组聚合遇到热点键时，逐条更新累加器为什么容易造成反压？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 40,
+      "prompt": "Flink 按天统计去重用户时，拆分聚合怎样让同一天的热点分散到不同任务，再得到按天的结果？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 41,
+      "prompt": "Flink 开启 exactly-once 后，故障恢复时日志显示同一事件又被执行了一遍，这就说明语义失效了吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 42,
+      "prompt": "Flink 上游已支持重放，想让结果端到端精确生效一次，外部 sink 还需具备什么能力？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 43,
+      "prompt": "Flink 流式 SQL 开启精确一次检查点后，为什么 TableResult.collect() 不能在产生结果时立刻读到它？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 44,
+      "prompt": "Flink 未开启检查点时，TableResult.print() 能立即看到查询结果，是否意味着至少一次交付有保证？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    }
+  ],
+  "shared_evidence": [
+    [
+      43,
+      44
+    ]
+  ]
+}

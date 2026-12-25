@@ -1,0 +1,45 @@
+quote	prompt	response
+简单来说，一个窗口在第一个属于它的元素到达时就会被创建，	Flink 事件时间滚动窗口到了计划开始时间，但该区间还没有订单，窗口已经创建了吗？	还没有。第一条属于该窗口的记录到达时才创建窗口。
+基于时间的窗口用 start timestamp（包含）和 end timestamp（不包含）描述窗口的大小。	Flink 订单的时间戳恰好等于 TimeWindow 的结束时间，属于这个窗口吗？	不属于。时间窗口包含起点，不包含终点，可用 maxTimestamp() 查询窗口能容纳的最大时间戳。
+长度为一小时的滚动窗口会与 linux 的 epoch 对齐	Flink 一小时的滚动窗口想改为每小时第 15 分钟开始，需要改变窗口长度吗？	不需要。保持一小时的窗口长度，将 offset 设为 15 分钟来调整对齐位置。
+会话窗口并没有固定的开始或结束时间，	Flink 会话窗口使用自定义触发器和窗口函数，为什么两者都要支持合并？	算子先为每条记录创建窗口，再合并间距不超过会话间隔的窗口。触发器和窗口函数都需要支持这一过程。
+windowState(), 访问作用域仅限于当前窗口的 keyed state	Flink 同一个用户同时有多个窗口，想让每个窗口分别保存自己的标记，应使用哪个状态入口？	使用 windowState()，其键控状态的作用域限于当前窗口。
+当使用窗口状态时，一定记得在删除窗口时清除这些状态。	Flink 在 ProcessWindowFunction 里维护了自定义窗口状态，什么时候应主动清理？	窗口被删除时应清理这些状态，将清理逻辑放入 clear()。
+onElement() 方法在每个元素被加入窗口时调用。	Flink 会话窗口合并时，有状态的 Trigger 应在哪个回调里合并触发器状态？	在 onMerge() 中合并原先各窗口对应的触发器状态。
+CONTINUE: 什么也不做 FIRE: 触发计算 PURGE: 清空窗口内的元素 FIRE_AND_PURGE: 触发计算，	Flink 自定义 Trigger 想清空当前窗口里的记录，又不想先输出计算结果，应该返回什么？	返回 PURGE。FIRE_AND_PURGE 会先触发计算再清空元素。
+当 trigger 触发时，它可以返回 FIRE 或 FIRE_AND_PURGE。	Flink 窗口第一次触发后还要基于已有内容继续计算，Trigger 应返回 FIRE 还是 FIRE_AND_PURGE？	返回 FIRE，保留窗口内容。FIRE_AND_PURGE 会在触发计算后清除内容。
+Purge 只会移除窗口的内容， 不会移除关于窗口的 meta-information 和 trigger 的状态。	Flink 触发器返回 PURGE 后，能假设窗口元数据和触发器状态都重置了吗？	不能。PURGE 只移除窗口内容，窗口元数据和触发器状态仍然保留。
+当你在 trigger() 中指定了一个 trigger 时，	Flink 事件时间滚动窗口指定 CountTrigger 后，为什么水位线越过窗口末尾也不再按时间触发？	指定的 CountTrigger 覆盖了默认触发器。若要同时响应数量和时间条件，需要自定义触发器。
+默认情况下，watermark 一旦越过窗口结束的 timestamp，	Flink 事件时间窗口首次输出后才收到一条迟到订单，什么情况下仍可能重新计算？	订单须在允许迟到期限内到达，并且触发器支持再次触发，例如 EventTimeTrigger。
+首先，你需要在开窗后的 stream 上使用 sideOutputLateData(OutputTag) 表明你需要获取迟到数据。	Flink 需要单独核查超过窗口允许迟到期限的订单，应在开窗后设置什么？	用 sideOutputLateData(OutputTag) 指定迟到数据的旁路输出标签，再从窗口操作结果中取出对应的旁路流。
+当指定了大于 0 的 allowed lateness 时，	Flink 允许迟到的会话窗口中，原本分开的两个会话为什么会在首次输出后合并？	仍在允许范围内的迟到事件可能把两个尚未清理的会话连接起来，再次触发时就可能合并。
+你应该注意：late firing 发出的元素应该被视作对之前计算结果的更新，	Flink 窗口因为迟到数据再次输出销售总额，下游能把新旧两笔总额直接相加吗？	不应直接相加。再次输出是对先前结果的更新，下游需要处理同一计算产生的多个版本，避免重复计入。
+窗口操作的结果会变回 DataStream，	Flink 窗口计算后下游需要明确的起止时间，输出记录会自动包含这两个字段吗？	不会。应在 ProcessWindowFunction 里把起止时间写入结果。自动携带的时间戳只表示窗口允许的最大时间戳。
+1. Flink 会为一个元素在它所属的每一个窗口中都创建一个副本。	Flink 按天开滑动窗口且每秒滑动一次，为什么保留原始明细时状态可能急剧膨胀？	同一条记录会属于大量重叠窗口，每个所属窗口都可能保存它的副本。
+2. ReduceFunction 和 AggregateFunction 可以极大地减少储存需求，	Flink 大窗口只要累计金额，无需逐条回看明细，怎样减少缓存全部订单的开销？	用 ReduceFunction 或 AggregateFunction 就地聚合，每个窗口只保留聚合值。单独使用 ProcessWindowFunction 需要积累全部元素。
+所有状态类型都支持单元素的 TTL。	Flink 同一个用户的 MapState 中先后加入多个购物车条目，开启 TTL 后它们必须一起过期吗？	不必。映射中的元素各自独立到期，列表状态的元素也支持独立到期。
+StateTtlConfig.UpdateType.OnCreateAndWrite - 仅在创建和写入时更新	Flink 希望查询缓存时不延长生命周期，只在创建或写入时刷新 TTL，应选哪种更新策略？	选 OnCreateAndWrite，读取不会刷新 TTL。
+StateTtlConfig.UpdateType.OnReadAndWrite - 读取时也更新	Flink 热点数据只读不写，希望每次读取都能刷新 TTL，应选哪种更新策略？	选 OnReadAndWrite，读取也会更新有效期。
+StateTtlConfig.StateVisibility.ReturnExpiredIfNotCleanedUp - 会返回过期但未清理的数据	Flink 设置 ReturnExpiredIfNotCleanedUp 后，过了 TTL 但还没清理的数据还能被读到吗？	可以。该可见性策略允许返回过期但尚未清理的数据。
+状态上次的修改时间会和数据一起保存在 state backend 中，	Flink RocksDB 的 MapState 开启 TTL 后，时间戳开销是每张映射表只增加一份吗？	不是。每个映射元素序列化后都会额外增加 8 个字节，列表状态也按元素计算。
+暂时只支持基于 processing time 的 TTL。	Flink 1.20 的键控状态 TTL 能否按事件时间随水位线推进而过期？	不能。该版本的状态 TTL 只支持处理时间。
+TTL 的配置并不会保存在 checkpoint/savepoint 中，	Flink 从 savepoint 恢复作业时，原作业配置的 TTL 时长会随快照自动带回来吗？	不会。TTL 配置只对当前作业有效，不保存在 checkpoint 或 savepoint 中。
+不建议checkpoint恢复前后将state TTL从短调长，	Flink 状态 TTL 一直开启，能在从检查点恢复时放心把有效期从短改长吗？	不建议这样改。恢复前后把 TTL 从短调长可能引入数据错误。
+启用 TTL 配置后，StateDescriptor 中的 defaultValue（已被标记 deprecated）将会失效。	Flink 启用 TTL 后读取过期状态，为什么没有得到 StateDescriptor 里配置的 defaultValue？	启用 TTL 后该默认值失效。业务代码需要自行处理空值或过期状态的默认值。
+默认情况下，过期数据会在读取的时候被删除，	Flink 键控状态超过 TTL，能否假定对应的存储空间立刻释放？	不能。默认会在读取时删除过期数据，支持后台清理的状态后端还可定期清理。
+可以按照如下所示配置更细粒度的后台清理策略。	Flink 堆状态后端与 RocksDB 默认依靠什么机制在后台清理过期状态？	堆状态后端使用增量清理，RocksDB 使用压缩过滤器。
+另外，你可以启用全量快照时进行清理的策略，	Flink 启用全量快照清理后，快照变小但本地状态没有同步缩小，符合预期吗？	符合。该策略从快照中排除过期数据，不直接清理本地状态。从该快照恢复时不会恢复被排除的数据。
+该策略有两个参数。 第一个是每次清理时检查状态的条目数，	Flink 堆状态后端的增量清理默认每次检查多少条状态？每处理一条输入都触发吗？	默认每次检查 5 条状态，在访问状态时触发。按每条输入记录触发的选项默认关闭。
+如果没有 state 访问，也没有处理数据，	Flink 堆状态启用增量清理后，作业长期没有输入也不访问状态，为什么过期数据仍在？	没有状态访问也没有数据处理时，增量清理不会执行。
+the current watermark is advanced up to or beyond the timestamp of the timer, while with processing-time timers, onTimer(...) is called when wall clock time reaches the specified time.	Flink 事件时间定时器和处理时间定时器设置了相同的目标时间戳，为什么可能在不同时间触发？	事件时间定时器等待水位线达到或越过目标时间，处理时间定时器依据实际时钟触发。
+Flink synchronizes invocations of onTimer() and processElement().	Flink 同一算子实例的 onTimer 和 processElement 都修改键控状态，需要为了这两个回调并发执行而加锁吗？	不需要。Flink 会同步这两个回调的调用，避免它们并发修改状态。
+Timers are fault tolerant and checkpointed along with the state of the application.	Flink 作业从保存点启动，之前已经注册并写入保存点的定时器是否都要手动重新注册？	不用。定时器随应用状态一同保存，从保存点启动时会恢复。
+Checkpointed processing-time timers that were supposed to fire before their restoration, will fire immediately.	Flink 作业停机期间，检查点中保存的处理时间定时器已经到期，恢复后还会等待一个完整周期吗？	不会。恢复时已经错过触发时刻的处理时间定时器会立即触发。
+For a timer resolution of 1 second (event or processing time), you can round down the target time to full seconds.	Flink 大量定时器可以容忍秒级精度，把目标时间向下取整到整秒有什么收益和代价？	同一个键在同一秒内的同类定时器可以合并，但目标触发时间可能比原计划提前，最多提前一秒。
+Stopping a timer has no effect if no such timer with the given timestamp is registered.	Flink 业务重复取消同一时间戳的定时器，第二次取消时已经没有对应注册，会发生什么？	如果该时间戳没有对应的已注册定时器，取消操作不会产生效果。
+默认情况下，无界聚合算子是逐条处理输入的记录，	Flink 无界分组聚合遇到热点键时，逐条更新累加器为什么容易造成反压？	每条记录都要读取累加器、累加或撤回、再写回状态。数据倾斜会加重热点任务的状态访问负担，容易引发反压。
+这个优化的想法是将不同的聚合（例如 COUNT(DISTINCT col)）分为两个级别。	Flink 按天统计去重用户时，拆分聚合怎样让同一天的热点分散到不同任务，再得到按天的结果？	先按日期和用户键哈希得到的桶号共同分区，在桶内去重计数。再按日期重新分区，把各桶计数求和。
+Flink 通过回退和重新发送 source 数据流从故障中恢复，	Flink 开启 exactly-once 后，故障恢复时日志显示同一事件又被执行了一遍，这就说明语义失效了吗？	不能据此判断。恢复时可以回退并重放事件，保证的是每个事件对 Flink 管理的状态精确生效一次。
+2. 你的 sinks 必须是事务性的（或幂等的）	Flink 上游已支持重放，想让结果端到端精确生效一次，外部 sink 还需具备什么能力？	sink 需要支持事务或具备幂等性。
+相应的checkpoint完成后，客户端才能访问结果。	Flink 流式 SQL 开启精确一次检查点后，为什么 TableResult.collect() 不能在产生结果时立刻读到它？	该模式下要等对应的检查点完成后，客户端才能访问结果。TableResult.print() 也受此限制。
+既不保证精确一次（exactly-once）也不保证至少一次（at-least-once）	Flink 未开启检查点时，TableResult.print() 能立即看到查询结果，是否意味着至少一次交付有保证？	没有保证。此时既不保证至少一次也不保证精确一次，失败或重启还会抛出异常。

@@ -260,6 +260,24 @@ python -m scripts.check_flink_qa check outputs/flink-expanded outputs/flink-177.
 人工复核时请留意第 106 题和第 166 题。前者考查恢复后为什么需要预留资源，后者追问如何估算追赶积压的资源需求。
 从最新合并表审核后导出，避免重复导入前几批。
 
+### 合并窗口、TTL、定时器、数据倾斜和一致性问答
+
+[本批候选表](data/bigdata/lifecycle.tsv) 新增 44 条，其中窗口 18 条、状态 TTL 14 条、
+定时器 6 条、数据倾斜 2 条、一致性 4 条。[本批检查报告](reports/flink-lifecycle-v1.json)
+中的第 43、44 题对比开启精确一次检查点和关闭检查点时客户端读取 SQL 结果的差异。
+
+从扩展语料和仓库里的待审表直接重建 221 条候选，无需生成前两轮中间表。
+使用新的输出路径。前 106 条沿用 AI 复核稿，已有的本地人工编辑需要另行保留。
+
+```bash
+python -m minillm.data.review draft outputs/flink-expanded data/bigdata/streaming.tsv --also data/bigdata/operations.tsv --also data/bigdata/lifecycle.tsv --output outputs/flink-additions-115.tsv
+( set -C; cat reports/flink-semantic-v1.tsv > outputs/flink-221.tsv && tail -n +2 outputs/flink-additions-115.tsv >> outputs/flink-221.tsv )
+python -m scripts.check_flink_qa check outputs/flink-expanded outputs/flink-221.tsv --shared-evidence --output outputs/flink-221.json
+```
+
+合并表中第 130、131、217 题共用同一段 DISTINCT 拆分原文，分别考查计数正确性、桶数配置和热点分散。
+人工审核时请一起检查这三题的覆盖范围。全部 221 条仍为 pending，完成审核后再导出获批项。
+
 ### 用本地 Qwen3 批量生成 Flink 待审题
 
 先构建上节扩展语料。指定本地基座或适配器目录，从清洗后的训练段落中出题。
