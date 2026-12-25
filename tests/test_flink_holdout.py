@@ -54,6 +54,27 @@ class FlinkHoldoutTests(unittest.TestCase):
             for term in case.get("forbidden", []):
                 self.assertFalse(grade(case, case["expected"] + " " + term)["passed"])
 
+    def test_full_cpt_reports(self):
+        training = json.loads(Path("reports/flink-cpt-full.json").read_text())
+        self.assertTrue(training["cpt_only"])
+        self.assertEqual(training["step"], 363)
+        files = training["dataset"]["files"]
+        self.assertEqual(sum(v["rows"] for k, v in files.items() if k.startswith("cpt/")), 1451)
+        for name in ("flink_holdout_v1", "flink_extra_v1"):
+            suite = SUITE.with_name(name + ".yaml")
+            settings = load_suite(suite)
+            report = json.loads(Path(f"reports/cpt-{name}.json").read_text())
+            self.assertEqual(report["suite_sha256"], file_digest(suite))
+            self.assertEqual(report["candidate"]["model"], training["config"]["output"])
+            for role in ("baseline", "candidate"):
+                model = Mock()
+                model.generate.side_effect = [r["answer"] for r in report[role]["examples"]]
+                result = assess(model, settings["cases"], report["max_new_tokens"])
+                self.assertEqual(result["scores"], report[role]["scores"])
+                self.assertEqual(result["examples"], report[role]["examples"])
+            self.assertEqual(report["gate"], compare(report["candidate"], report["baseline"],
+                                                     settings["thresholds"]))
+
     def test_published_scores(self):
         report = json.loads(Path("reports/flink-holdout-v1.json").read_text())
         self.assertEqual(report["suite_sha256"], file_digest(SUITE))

@@ -5,6 +5,7 @@ import unicodedata
 
 import torch
 import yaml
+from torch.nn.utils.rnn import pad_sequence
 
 
 def load_suite(path):
@@ -63,6 +64,22 @@ def assess(model, cases, limit):
     model.eval()
     answers = (model.generate(c["prompt"], max_new_tokens=limit) for c in cases)
     return score_answers(cases, answers)
+
+
+@torch.inference_mode()
+def assess_batch(model, cases, limit):
+    """Greedy decoding for a small suite that fits in one Qwen batch."""
+    model.eval()
+    # Left padding keeps the last input token aligned for batched greedy decoding.
+    prompts = [torch.tensor(model.prompt(c["prompt"])) for c in cases]
+    pad = model.tokenizer.pad_token_id
+    ids = pad_sequence(prompts, batch_first=True, padding_value=pad, padding_side="left").to(model.device)
+    lengths = torch.tensor([len(p) for p in prompts], device=ids.device)
+    mask = torch.arange(ids.size(1), device=ids.device) >= ids.size(1) - lengths[:, None]
+    output = model.net.generate(input_ids=ids, attention_mask=mask.long(), do_sample=False,
+                                max_new_tokens=limit, pad_token_id=pad)
+    answers = model.tokenizer.batch_decode(output[:, ids.size(1):], skip_special_tokens=True)
+    return score_answers(cases, (a.strip() for a in answers))
 
 
 def score_answers(cases, answers):

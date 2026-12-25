@@ -26,7 +26,9 @@ def main(argv=None):
     parser.add_argument("--incremental-from", type=Path, help="上一轮最终 LoRA 输出目录")
     parser.add_argument("--incoming", type=Path, help="本轮新增语料目录")
     parser.add_argument("--replay-ratio", type=float, help="每条新增样本对应的历史样本数，默认 0.25")
-    parser.add_argument("--cpt", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--cpt", action="store_true")
+    mode.add_argument("--cpt-only", action="store_true", help="只训练 CPT，保留 SFT 验证和测试")
     parser.add_argument("--dpo", action="store_true")
     parser.add_argument("--tensorboard", action="store_true", help="写入输出目录下的 tensorboard/")
     parser.add_argument("--resume", action="store_true")
@@ -34,6 +36,8 @@ def main(argv=None):
     parser.add_argument("--register", help="完成后注册最终 LoRA 版本")
     parser.add_argument("--registry", default=DEFAULT_REGISTRY)
     args = parser.parse_args(argv)
+    if args.cpt_only and (args.dpo or args.incremental_from):
+        parser.error("--cpt-only 不支持 --dpo 或 --incremental-from")
     if args.stop_after is not None and args.stop_after < 1:
         parser.error("--stop-after 必须为正")
     if args.incremental_from:
@@ -84,7 +88,7 @@ def train(args, cfg, device, parser):
     if dist.is_initialized():
         dist.broadcast_object_list(paths, src=0)
     base = paths[0]
-    report = {"config": cfg, "cpt": args.cpt, "dpo": args.dpo, "base": str(base)}
+    report = {"config": cfg, "cpt": args.cpt or args.cpt_only, "cpt_only": args.cpt_only, "dpo": args.dpo, "base": str(base)}
 
     if args.incremental_from:
         if not cfg["training"]["use_lora"]:

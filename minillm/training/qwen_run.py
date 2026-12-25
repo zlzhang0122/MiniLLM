@@ -69,7 +69,9 @@ def _train(model, report, out, resume, stop_after, open_writer):
     opts = cfg["training"]
     root = Path(cfg["dataset"])
     stages = (["cpt"] if report["cpt"] else []) + ["sft"] + (["dpo"] if report["dpo"] else [])
-    if "incremental" in report:
+    if report.get("cpt_only"):
+        stages = ["cpt"]
+    elif "incremental" in report:
         stages = report["incremental"]["stages"]
     valid = root / "sft/validation.jsonl"
     shuffle = opts.get("shuffle_buffer", 0)

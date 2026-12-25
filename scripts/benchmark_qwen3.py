@@ -8,7 +8,7 @@ import torch
 
 from minillm import AutoModel
 from minillm.data.incremental import file_digest
-from minillm.evaluation.suite import api_review, assess, compare, load_suite
+from minillm.evaluation.suite import api_review, assess, assess_batch, compare, load_suite
 from minillm.registry import DEFAULT_REGISTRY, resolve, switch
 
 
@@ -21,6 +21,7 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--max-new-tokens", type=int, default=64)
+    parser.add_argument("--batch-suite", action="store_true", help="将小题集一次送入 Qwen 批量生成")
     parser.add_argument("--gate", action="store_true", help="未达标时写出报告并返回退出码 1")
     parser.add_argument("--activate-on-pass", action="store_true",
                         help="对比 @active，达标后激活指定注册版本，未达标返回退出码 1")
@@ -34,12 +35,15 @@ def main(argv=None):
     torch.set_num_threads(6)
     report = dict(suite=str(args.suite), suite_sha256=file_digest(args.suite),
                   max_new_tokens=args.max_new_tokens, thresholds=suite["thresholds"])
+    evaluate = assess_batch if args.batch_suite else assess
+    if args.batch_suite:
+        report["batch_suite"] = True
     for role, name in (("baseline", args.baseline), ("candidate", args.model)):
         path = resolve(name, args.registry)
         if args.activate_on_pass and role == "candidate" and path == report["baseline"]["path"]:
             parser.error("候选版本已经激活")
         model = AutoModel.from_pretrained(path, device=args.device)
-        result = assess(model, suite["cases"], args.max_new_tokens)
+        result = evaluate(model, suite["cases"], args.max_new_tokens)
         report[role] = dict(model=name, path=path, api_review=api_review(result["examples"]), **result)
         print(role, result["scores"], flush=True)
         del model

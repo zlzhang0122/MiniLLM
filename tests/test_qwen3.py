@@ -214,6 +214,53 @@ class QwenTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "配置"):
             train("split", True)
 
+    def test_batch_benchmark(self):
+        from scripts.benchmark_qwen3 import main
+        from minillm.evaluation.suite import score_answers, load_suite
+
+        out = self.root / "comparison.json"
+        suite = Path("configs/evaluation/flink_extra_v1.yaml")
+        main([str(self.base), "--baseline", str(self.base), "--suite", str(suite),
+              "--output", str(out), "--max-new-tokens", "2", "--batch-suite"])
+        report = json.loads(out.read_text())
+        self.assertTrue(report["batch_suite"])
+        self.assertEqual(report["baseline"], report["candidate"])
+        answers = [r["answer"] for r in report["candidate"]["examples"]]
+        replay = score_answers(load_suite(suite)["cases"], answers)
+        self.assertEqual(report["candidate"]["scores"], replay["scores"])
+
+    def test_cpt_only_resume(self):
+        from scripts.train_qwen3 import main
+
+        root = self.root / "data"
+        (root / "sft").mkdir(parents=True)
+        for split in ("validation", "test"):
+            shutil.copy(DATA / f"sft/{split}.jsonl", root / "sft")
+        shards = root / "cpt/train"
+        shards.mkdir(parents=True)
+        for i, size in enumerate((3, 2)):
+            (shards / f"{i}.jsonl").write_text('{"text":"A B"}\n' * size)
+        cfg = yaml.safe_load(Path("configs/training/flink-cpt.yaml").read_text())
+        out = self.root / "run"
+        cfg.update(dataset=str(root), model=str(self.base), output=str(out), threads=1, max_new_tokens=2)
+        config = self.root / "config.yaml"
+        config.write_text(yaml.safe_dump(cfg))
+        args = ["--config", str(config), "--cpt-only"]
+        for other in (["--dpo"], ["--cpt"], ["--incremental-from", "old"]):
+            with self.assertRaises(SystemExit):
+                main(args + other)
+        main(args + ["--stop-after", "1"])
+        main(args + ["--resume"])
+        report = json.loads((out / "metrics.json").read_text())
+        self.assertEqual(report["step"], 2)
+        self.assertTrue(report["cpt_only"])
+        self.assertIn("cpt_loss", report)
+        self.assertNotIn("train_loss", report)
+        self.assertIn("after_test", report)
+        self.assertEqual(report["best"]["stage"], "cpt")
+        self.assertEqual([json.loads(line)["stage"] for line in
+                          (out / "train.jsonl").read_text().splitlines()], ["cpt", "cpt"])
+
     def test_training_cli(self):
         from unittest.mock import patch
         from scripts.train_qwen3 import main

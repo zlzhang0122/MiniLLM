@@ -1,0 +1,23 @@
+model: Qwen/Qwen3-0.6B
+dataset: outputs/flink-cpt-data
+output: outputs/flink-cpt-full
+seed: 42
+threads: 12
+device: cpu
+max_new_tokens: 32
+training:
+  epochs: 1
+  batch_size: 4
+  lr: 0.00005
+  use_lora: true
+  rank: 8
+  alpha: 16
+  gradient_accumulation_steps: 1
+  max_grad_norm: 1.0
+  scheduler: constant
+  warmup_steps: 0
+  precision: fp32
+  gradient_checkpointing: false
+  save_steps: 20
+  eval_steps: 40
+  shuffle_buffer: 1451

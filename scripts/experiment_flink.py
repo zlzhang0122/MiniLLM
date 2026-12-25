@@ -8,13 +8,12 @@ from pathlib import Path
 
 import torch
 from torch.nn.functional import cross_entropy
-from torch.nn.utils.rnn import pad_sequence
 
 from minillm import AutoModel, Trainer
 from minillm.data.collator import batches
 from minillm.data.incremental import file_digest
 from minillm.data.snapshots import verify
-from minillm.evaluation.suite import load_suite, score_answers
+from minillm.evaluation.suite import assess_batch, load_suite
 
 
 def plan(root, seed):
@@ -46,14 +45,7 @@ def answer_loss(model, rows):
 def evaluate(model, groups, cases, limit):
     model.eval()
     losses = {name: answer_loss(model, rows) for name, rows in groups.items()}
-    # Left padding keeps the last input token aligned for batched greedy decoding.
-    prompts = [torch.tensor(model.prompt(c["prompt"])) for c in cases]
-    pad = model.tokenizer.pad_token_id
-    ids = pad_sequence(prompts, batch_first=True, padding_value=pad, padding_side="left")
-    output = model.net.generate(input_ids=ids, attention_mask=ids.ne(pad).long(), do_sample=False,
-                                max_new_tokens=limit, pad_token_id=pad)
-    answers = model.tokenizer.batch_decode(output[:, ids.size(1):], skip_special_tokens=True)
-    return dict(answer_loss=losses, **score_answers(cases, (a.strip() for a in answers)))
+    return dict(answer_loss=losses, **assess_batch(model, cases, limit))
 
 
 def main():

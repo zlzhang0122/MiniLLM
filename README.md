@@ -352,6 +352,44 @@ python -m minillm.data.snapshots diff outputs/datasets/flink-v1 outputs/datasets
   parent_dataset 记录上一轮实际数据版本。去重和回放后的文件可在 update 目录查看。
   旧模型缺失的版本信息不会自动补齐。
 
+### Flink 全量领域继续预训练
+
+使用 [CPT 配置](configs/training/flink-cpt.yaml) 从 Qwen3-0.6B 基座开始。首次运行使用新目录。
+
+```bash
+python -m minillm.data.corpus configs/data/flink-expanded.yaml --output outputs/flink-cpt-data
+mkdir outputs/flink-cpt-data/sft
+cp data/bigdata/sft/validation.jsonl data/bigdata/sft/test.jsonl outputs/flink-cpt-data/sft/
+python -m scripts.train_qwen3 --config configs/training/flink-cpt.yaml --model /data/minillm-zhang/Qwen3-0.6B --cpt-only
+```
+
+`--cpt-only` 仅在训练分片上进行语言建模，保留 SFT 验证和测试问答用于衡量迁移效果。
+它与 `--cpt`、`--dpo`、`--incremental-from` 互斥。原有 `--cpt` 仍依次训练 CPT 和 SFT。
+该配置用 CPU 和 LoRA 训练一轮，6 个分片共 1451 条，批大小 4，共 363 步。
+每 20 步保存断点，每 40 步以及最后一步按 SFT 验证集回答损失选取 best。
+中断后仅重跑最后一条命令并追加 `--resume`，保持数据、配置和模型路径不变。
+最终适配器与评测结果保存在 `outputs/flink-cpt-full`。验证与测试各只有 6 道问答，
+需结合独立专业题评测判断是否适合发布。
+
+[全量训练报告](reports/flink-cpt-full.json) 中，最终适配器与最佳适配器权重相同。
+保留问答测试损失从 6.585 降至 4.635。独立评测将每套题作为一个批次，贪心生成最多 64 个新 token。
+
+```bash
+for suite in flink_holdout_v1 flink_extra_v1; do
+  python -m scripts.benchmark_qwen3 outputs/flink-cpt-full --baseline /data/minillm-zhang/Qwen3-0.6B \
+    --suite "configs/evaluation/$suite.yaml" --batch-suite --output "outputs/cpt-$suite.json"
+done
+```
+
+| 题集 | 专业通过数（基座 → CPT） | 关键点命中 | 通用题完全匹配 |
+|---|---|---|---|
+| [独立题](reports/cpt-flink_holdout_v1.json) | 1 → 0 / 12 | 6 → 5 / 28 | 3 → 0 / 5 |
+| [补充题](reports/cpt-flink_extra_v1.json) | 0 → 0 / 8 | 4 → 5 / 14 | 1 → 0 / 3 |
+
+两套题均未通过质量门槛。基座的 wm-reassign 存在矛盾表述，被关键词规则误收。
+CPT 后部分通用题给出了正确内容但未按要求只输出答案，另有复述问题和排序错误。
+严格匹配下降不能单独证明知识遗忘。仅在小题集能放入设备内存时启用 `--batch-suite`。
+
 ### Qwen3 断点续训
 
 以下命令用默认数据跑一轮 SFT，在第 5 步暂停，然后从同一目录继续到第 13 步。

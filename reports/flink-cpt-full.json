@@ -1,0 +1,218 @@
+{
+  "config": {
+    "model": "Qwen/Qwen3-0.6B",
+    "dataset": "outputs/flink-cpt-data",
+    "output": "outputs/flink-cpt-full",
+    "seed": 42,
+    "threads": 12,
+    "device": "cpu",
+    "max_new_tokens": 32,
+    "training": {
+      "epochs": 1,
+      "batch_size": 4,
+      "lr": 5e-05,
+      "use_lora": true,
+      "rank": 8,
+      "alpha": 16,
+      "gradient_accumulation_steps": 1,
+      "max_grad_norm": 1.0,
+      "scheduler": "constant",
+      "warmup_steps": 0,
+      "precision": "fp32",
+      "gradient_checkpointing": false,
+      "save_steps": 20,
+      "eval_steps": 40,
+      "shuffle_buffer": 1451
+    }
+  },
+  "cpt": true,
+  "cpt_only": true,
+  "dpo": false,
+  "base": "/data/minillm-zhang/Qwen3-0.6B",
+  "before_validation": {
+    "answer_loss": 6.505230619196306,
+    "exact_match": 0.0,
+    "examples": [
+      {
+        "question": "Flink 的 BATCH 执行模式适用于什么数据源？",
+        "expected": "有界数据源。",
+        "answer": "Flink 的 **BATCH** 执行模式适用于以下数据源：\n\n- **实时数据流（Streaming Data）**：如 Kafka、Flink 的"
+      },
+      {
+        "question": "Flink 在 AUTOMATIC 模式遇到无界源时使用什么执行模式？",
+        "expected": "STREAMING。",
+        "answer": "在 **Flink** 中，**AUTOMATIC** 模式（Automatic Mode）下，当遇到 **无界源（Infinite Source）**"
+      },
+      {
+        "question": "Flink 如何从命令行指定批执行模式？",
+        "expected": "使用 -Dexecution.runtime-mode=BATCH。",
+        "answer": "在 Flink 中，**批执行模式**（Batch Execution）通常指的是通过命令行参数指定执行模式，而不是通过 API 或配置文件。以下是"
+      },
+      {
+        "question": "Flink 升级作业时为什么要给有状态算子手动设置 UID？",
+        "expected": "稳定的 UID 有助于将保存点中的状态映射回对应算子。",
+        "answer": "在 Flink 中，**有状态算子（如 `StatefulWindow`、`StatefulWindowFunction` 等）** 的升级作业"
+      },
+      {
+        "question": "Flink 手动创建并用于迁移作业的状态快照叫什么？",
+        "expected": "Savepoint。",
+        "answer": "在 Flink 中，**手动创建并用于迁移作业的状态快照** 叫 **“状态快照”**。\n\n### 说明：\n- **"
+      },
+      {
+        "question": "Flink 从保存点恢复时如何明确允许跳过无法映射的状态？",
+        "expected": "使用 --allowNonRestoredState，并确认可以丢弃对应状态。",
+        "answer": "在 Flink 中，**从保存点恢复时，如果无法映射的状态（如 `FlinkState` 或 `FlinkStateSnapshot`）"
+      }
+    ]
+  },
+  "before_test": {
+    "answer_loss": 6.585383669535319,
+    "exact_match": 0.0,
+    "examples": [
+      {
+        "question": "Flink Async I/O 中哪个方法保证输出顺序与输入一致？",
+        "expected": "orderedWait。",
+        "answer": "在 **Flink Async I/O** 中，**`FlinkSource`** 的 **`next()`** 方法保证输出顺序与输入顺序一致。"
+      },
+      {
+        "question": "Flink Async I/O 中哪个方法允许结果乱序返回？",
+        "expected": "unorderedWait。",
+        "answer": "在 **Flink Async I/O** 中，**`FlinkTable API`** 中的 **`execute()`** 方法允许结果 **乱序返回"
+      },
+      {
+        "question": "Flink 异步 I/O 的 capacity 参数限制什么？",
+        "expected": "每个并行实例允许的并发异步请求数量。",
+        "answer": "Flink 异步 I/O 的 `capacity` 参数限制是与 **Flink 的异步 I/O（如 `Flink Streams API` 中"
+      },
+      {
+        "question": "Flink 如何避免空闲分区阻碍整体水位线推进？",
+        "expected": "在 WatermarkStrategy 上配置 withIdleness。",
+        "answer": "在 Flink 中，**空闲分区（idle partitions）** 可能会影响整体的水位线（water level）推进，尤其是在处理数据"
+      },
+      {
+        "question": "Flink 用哪个方法设置有界乱序的水位线策略？",
+        "expected": "WatermarkStrategy.forBoundedOutOfOrderness。",
+        "answer": "在 Flink 中，**有界乱序（Bounded Bounded Order）** 水位线策略的设置，可以通过以下方法实现："
+      },
+      {
+        "question": "Flink 如何限制快速数据源的水位线领先幅度？",
+        "expected": "通过 withWatermarkAlignment 配置水位线对齐。",
+        "answer": "在 Flink 中，**水位线（Waterfall）** 是一个重要的概念，它决定了数据流的处理顺序。如果水位线**"
+      }
+    ]
+  },
+  "dataset": {
+    "version": "c8e9b6491a4d7f388040d996a4b099ac9af5f0e902fed060705dc747b9ac2e64",
+    "files": {
+      "cpt/train/part-000000.jsonl": {
+        "rows": 256,
+        "sha256": "5bfb9940f940f20a5f48f05c730b6f8ef80ef6b8d5a47a5a99ad1eafc8f5c082"
+      },
+      "cpt/train/part-000001.jsonl": {
+        "rows": 256,
+        "sha256": "51dc21519122a8ed39a7cbe0caaab828155856aa9bc4c588a4f98e76244e2b89"
+      },
+      "cpt/train/part-000002.jsonl": {
+        "rows": 256,
+        "sha256": "7650a0ad756f1c57ed36992543cd35e80159d6a2ba30a43b08544d86c27b5166"
+      },
+      "cpt/train/part-000003.jsonl": {
+        "rows": 256,
+        "sha256": "43a8471a950f8b42113093f4c18053199d40d0dabb9e5e73ffd7e4e382b2522e"
+      },
+      "cpt/train/part-000004.jsonl": {
+        "rows": 256,
+        "sha256": "5a3b6eca8ca9a9dafefa1b2bf17dffc038a886770378d89af2ffcae45daa653f"
+      },
+      "cpt/train/part-000005.jsonl": {
+        "rows": 171,
+        "sha256": "0d099bd42c587746c356c8ef39be6bb1a185499b969203dd86cfc3eecb2857bb"
+      },
+      "sft/validation.jsonl": {
+        "sha256": "a9dfb7ba999d3f80e618f050fd8cde5ffc823d37f64c4bd5f0817c9e5328620a"
+      },
+      "sft/test.jsonl": {
+        "sha256": "f109f2128c5220b3abe927cf91d14c5bc0f60872ba6e154bb74f5c12cefdfe63"
+      }
+    }
+  },
+  "cpt_loss": 3.7819135076333086,
+  "step": 363,
+  "best": {
+    "loss": 4.778037690279777,
+    "stage": "cpt",
+    "step": 363
+  },
+  "after_validation": {
+    "answer_loss": 4.778319676717122,
+    "exact_match": 0.0,
+    "examples": [
+      {
+        "question": "Flink 的 BATCH 执行模式适用于什么数据源？",
+        "expected": "有界数据源。",
+        "answer": "Flink 的 **BATCH** 执行模式适用于以下数据源：\n\n- **实时数据源**：如 Kafka、Flink 的实时数据源（"
+      },
+      {
+        "question": "Flink 在 AUTOMATIC 模式遇到无界源时使用什么执行模式？",
+        "expected": "STREAMING。",
+        "answer": "在 Flink 中，**Flink 会使用 **`FlinkStateBackend`** 模式**，并且会使用 **`FlinkState"
+      },
+      {
+        "question": "Flink 如何从命令行指定批执行模式？",
+        "expected": "使用 -Dexecution.runtime-mode=BATCH。",
+        "answer": "Flink 通过以下方式从命令行指定批执行模式：\n\n### 1. 使用 `--batch-mode` 参数：\n\n```bash\nflink run"
+      },
+      {
+        "question": "Flink 升级作业时为什么要给有状态算子手动设置 UID？",
+        "expected": "稳定的 UID 有助于将保存点中的状态映射回对应算子。",
+        "answer": "在 Flink 中，**有状态算子（Stateful Calculations）** 会自动为它们分配一个唯一的 **UID（Unique ID）**"
+      },
+      {
+        "question": "Flink 手动创建并用于迁移作业的状态快照叫什么？",
+        "expected": "Savepoint。",
+        "answer": "Flink 手动创建并用于迁移作业的状态快照叫做 **\"State Snapshot\"**。"
+      },
+      {
+        "question": "Flink 从保存点恢复时如何明确允许跳过无法映射的状态？",
+        "expected": "使用 --allowNonRestoredState，并确认可以丢弃对应状态。",
+        "answer": "Flink 从保存点恢复时，**允许跳过无法映射的状态**（即那些在保存点中没有被记录下来的状态）的"
+      }
+    ]
+  },
+  "after_test": {
+    "answer_loss": 4.634900029500326,
+    "exact_match": 0.0,
+    "examples": [
+      {
+        "question": "Flink Async I/O 中哪个方法保证输出顺序与输入一致？",
+        "expected": "orderedWait。",
+        "answer": "在 Flink Async I/O 中，**`FlinkAsyncOutput`** 中的 `FlinkAsyncOutput` 方法保证输出顺序与输入一致。"
+      },
+      {
+        "question": "Flink Async I/O 中哪个方法允许结果乱序返回？",
+        "expected": "unorderedWait。",
+        "answer": "在 Flink Async I/O 中，**`FlinkStateOutput`** 中的 `FlinkStateOutputState` 方法允许结果乱序返回。"
+      },
+      {
+        "question": "Flink 异步 I/O 的 capacity 参数限制什么？",
+        "expected": "每个并行实例允许的并发异步请求数量。",
+        "answer": "Flink 异步 I/O 的 `capacity` 参数限制的是："
+      },
+      {
+        "question": "Flink 如何避免空闲分区阻碍整体水位线推进？",
+        "expected": "在 WatermarkStrategy 上配置 withIdleness。",
+        "answer": "Flink 中避免空闲分区阻碍整体水位线推进的机制是通过 **Flink 的 WateringPolicy** 来实现的。"
+      },
+      {
+        "question": "Flink 用哪个方法设置有界乱序的水位线策略？",
+        "expected": "WatermarkStrategy.forBoundedOutOfOrderness。",
+        "answer": "Flink 用 **`FlinkWatermarkPolicy`** 类来设置有界乱序的水位线策略。"
+      },
+      {
+        "question": "Flink 如何限制快速数据源的水位线领先幅度？",
+        "expected": "通过 withWatermarkAlignment 配置水位线对齐。",
+        "answer": "Flink 中的 **水位线**（Watering Point）是用于控制数据源的 **快照窗口**（Snapshot Window）的。它"
+      }
+    ]
+  }
+}
