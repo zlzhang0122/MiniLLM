@@ -71,10 +71,8 @@ def known_prompts(existing):
     return seen
 
 
-def export(corpus, review, existing, output):
+def approved_rows(corpus, review, seen):
     index = evidence_index(corpus)
-    seen = known_prompts(existing)
-    approved = []
     for row in read_table(review, FIELDS):
         if row["status"] in {"pending", "rejected"}:
             continue
@@ -90,13 +88,24 @@ def export(corpus, review, existing, output):
         if not norm or norm in seen:
             raise ValueError(f"无效、重复或与保留集重合的问题 {row['prompt']}")
         seen.add(norm)
-        approved.append(json.dumps(row, ensure_ascii=False) + "\n")
+        yield row
+
+
+def export_tables(tables, existing, output, *, reserved=()):
+    seen = known_prompts(existing)
+    seen.update(key(prompt) for prompt in reserved)
+    approved = [json.dumps(row, ensure_ascii=False) + "\n"
+                for corpus, review in tables for row in approved_rows(corpus, review, seen)]
     if not approved:
         raise ValueError("没有已批准的问答")
     output.mkdir(parents=True, exist_ok=False)
     (output / "sft").mkdir()
     (output / "sft/train.jsonl").write_text("".join(approved), encoding="utf-8")
     return len(approved)
+
+
+def export(corpus, review, existing, output):
+    return export_tables([(corpus, review)], existing, output)
 
 
 if __name__ == "__main__":

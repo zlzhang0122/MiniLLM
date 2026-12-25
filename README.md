@@ -256,6 +256,14 @@ python -m scripts.prepare_flink_review --output outputs/flink-review-420
 命令重建 expanded、connectors、lakehouse、diagnosis、deployment 五份语料和对应的同名 TSV，
 校验训练证据、来源和问答规则，并生成修订后的相似度报告 `overlap.json`。
 人工审核请使用新目录里的 TSV。新表包含[相似题修订](reports/flink-revisions-v1.json)和[其余候选修订](reports/flink-revisions-v2.json)。
+五张表审核后可合并成一份正式增量集。每条通过的问答要填写 reviewer，并将 status 设为 approved。
+命令跳过 pending 和 rejected，逐表核对训练证据，检查跨表重复及与已有 SFT、Flink 评测题的归一化问题重合。
+没有获批记录时不会生成增量目录。已有历史增量时，用 `--existing` 指向包含完整历史训练集及保留集的数据目录。
+
+```bash
+python -m scripts.export_flink_review outputs/flink-review-420 --output outputs/flink-approved-delta
+```
+
 例如审核完 expanded.tsv 后，可按如下命令导出已获批的记录。
 
 ```bash
@@ -662,6 +670,33 @@ python -m scripts.compare_flink_sft --output outputs/flink-sft-comparison
 回放组通用题多答对 3 道，但两个 CPT 分支在 io-timeout 上都给出错误的 onTimeout，
 在 io-repeat 上都误称重复完成会抛出异常。三组均未达标。单次小样本结果不足以确定长期回放效果。
 脚本只保存实验适配器、输入和报告，不切换活动版本。
+
+### 420 条 Flink 待审问答的隔离增量实验
+
+先完成上节三组 SFT 对照，使用其中仅在 25 条原始问答上微调的 base_sft 适配器。
+下列命令需要一个新输出目录。若已有历史实验目录，按实际路径调整 `--parent`。
+
+```bash
+python -m scripts.experiment_flink_420 --parent outputs/flink-sft-comparison/base_sft --output outputs/flink-420-pilot
+```
+
+脚本在实验目录内重建固定版本的五张待审表，逐表校验摘要。420 条待审问答与 25 条历史问答及 13 条通用指令
+按种子 42 打乱，保留原审核状态。训练前检查归一化问题与保留集、评测集的重合，并核对原验证集和测试集的来源地址，无法排除语义近似。
+沿用 LoRA 权重并重建 AdamW，学习率 0.0001，批大小 8，训练一轮共 58 步。分词时只使用问题和回答。
+前后两个版本均从磁盘加载，对每套题分别批量贪心生成，最多 64 个新 token，质量门槛与本轮起点比较。
+实验不改正式训练集，不注册或激活适配器。请勿将实验目录作为正式增量数据源。
+
+[首轮逐题报告](reports/flink-420-pilot-v1.json) 使用本地 Qwen3-0.6B 和 CPU。
+两套题分别判定质量门槛，下表合并计数。
+
+| 版本 | 验证 Loss | 测试 Loss | 专业通过 | 关键点命中 | 触发风险词 | 通用完全匹配 |
+|---|---:|---:|---:|---:|---:|---:|
+| 原始 25 题 SFT | 4.696 | 4.420 | 0/20 | 12/42 | 1/20 | 4/8 |
+| 增量实验 | 3.452 | 3.422 | 0/20 | 12/42 | 3/20 | 6/8 |
+
+两个题集均未达标。增量模型在 io-timeout 中给出错误方法 onTimeout，wm-min 中把两路水位线相加。
+原测试集只有 6 题，独立专业题只涵盖异步 I/O 和水位线，尚不能判断其他新增主题的效果。
+本轮同时加入领域问答和通用回放，无法将通用题的变化单独归因于其中一项。
 
 ### Qwen3 断点续训
 
