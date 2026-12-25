@@ -1,0 +1,17 @@
+YARN 提交环境需要配置 HADOOP_CLASSPATH。默认通过类路径加载 Hadoop 配置，额外的配置目录可通过 HADOOP_CONF_DIR 指定。
+
+YARN Session 中如果当前资源无法运行新增作业，JobManager 会按需申请额外的 TaskManager，空闲的 TaskManager 在超时后释放。
+
+YARN 默认上报的每个 TaskManager 的虚拟核数等于其 slot 数量。yarn.containers.vcores 可以覆盖这个数值，实际使用还需 YARN 开启 CPU 调度。
+
+YARN 管理失败容器的替换。Flink 的 yarn.application-attempts 受到集群端 yarn.resourcemanager.am.max-attempts 的上限约束。
+
+YARN 部署由 Flink 按应用 ID 管理 high-availability.cluster-id。为多个应用手动配置相同值可能导致它们在 HA 后端互相影响。
+
+YARN Session 模式只将启动命令指定的 JAR 识别为用户 JAR。Application 模式还会识别 Flink 的 usrlib 目录中的 JAR。
+
+YARN Application 模式默认将用户 JAR 放到系统类路径。将 yarn.classpath.include-user-jar 设为 DISABLED 会改用用户类路径。
+
+在 YARN 的系统类路径中，yarn.classpath.include-user-jar 默认使用 ORDER 按字典序排列。FIRST 与 LAST 分别把用户 JAR 放在最前和最后。
+
+当防火墙隔离 YARN 集群网络时，外部客户端可能无法向 Session 提交。可为用于客户端通信的 REST 端点配置端口范围，并核对网络可达性。

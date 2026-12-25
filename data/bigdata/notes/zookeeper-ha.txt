@@ -1,0 +1,9 @@
+ZooKeeper 作为独立服务负责多个 JobManager 之间的协调，包括选举 leader 和维护轻量级一致性状态。完整恢复元数据保存在 high-availability.storageDir 指向的文件系统中。
+
+high-availability.zookeeper.quorum 列出可访问的 ZooKeeper 服务端地址和端口，多个端点用逗号分隔。
+
+high-availability.zookeeper.path.root 定义协调节点的公共根路径。集群级协调数据位于 high-availability.cluster-id 对应的节点下。
+
+多套没有集群管理器的独立 Flink 集群共用 ZooKeeper 时，需要为每套集群手工分配独立的 high-availability.cluster-id。
+
+ZooKeeper 的 Kerberos 服务名默认按 zookeeper 处理；服务端采用其他名称时，可用 zookeeper.sasl.service-name 覆盖客户端使用的服务名。

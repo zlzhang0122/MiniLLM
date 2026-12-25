@@ -1,0 +1,41 @@
+quote	prompt	response
+Kubernetes 高可用服务要求作业部署在 Kubernetes 上，既支持在 Kubernetes 上运行的 Standalone 部署，也支持原生 Kubernetes 集成	Flink 1.20 中，Standalone 部署在 Kubernetes 中，能否使用 Kubernetes HA，还是必须改成原生部署？	可以使用。两种部署方式都支持 Kubernetes HA，前提是集群运行在 Kubernetes 上。
+Kubernetes HA 使用的服务账号需要具备创建、编辑和删除 ConfigMap 的权限	Flink 1.20 中，启用 Kubernetes HA 后管理 ConfigMap 报权限不足，只授予读取权限够吗？	不够。检查服务账号能否创建、编辑和删除 ConfigMap。
+在 Kubernetes 上启用对应高可用服务需要将 high-availability.type 设为 kubernetes，并指定 kubernetes.cluster-id 和 high-availability.storageDir	Flink 1.20 中，已经把 high-availability.type 设成 kubernetes，启动前还应确认哪两个必填项？	核对 kubernetes.cluster-id 和 high-availability.storageDir，分别用于标识集群和指定恢复元数据目录。
+Kubernetes HA 把 JobManager 恢复所需的元数据持久化到 high-availability.storageDir 所指的文件系统位置	Flink 1.20 中，使用 Kubernetes HA 后是否就可以省去存放 JobManager 恢复元数据的文件系统？	不能省去。恢复元数据需要持久化到 high-availability.storageDir 指定的位置。
+Kubernetes HA 的 ConfigMap 没有设置指向 Deployment 的所有者引用	Flink 1.20 中，重建集群前发现 Deployment 已删除，HA ConfigMap 却还在，这是异常残留吗？	这是预期行为。HA ConfigMap 没有指向 Deployment 的所有者引用，因此会保留以供恢复。
+ZooKeeper 作为独立服务负责多个 JobManager 之间的协调，包括选举 leader 和维护轻量级一致性状态	Flink 1.20 中，启用 ZooKeeper HA 后，应把 ZooKeeper 当作完整恢复元数据的存储位置吗？	不应。ZooKeeper 负责选举和轻量级协调，恢复元数据保存在 high-availability.storageDir 指向的文件系统。
+high-availability.zookeeper.quorum 列出可访问的 ZooKeeper 服务端地址和端口，多个端点用逗号分隔	Flink 1.20 中，ZooKeeper HA 连不上协调服务，应该核对哪项配置里的主机和端口？	核对 high-availability.zookeeper.quorum 中各个主机和端口是否可达，多个地址用逗号分隔。
+high-availability.zookeeper.path.root 定义协调节点的公共根路径	Flink 1.20 中，ZooKeeper 的 path.root 和 cluster-id 各自划分什么范围？	path.root 指定公共根路径，cluster-id 区分该路径下各集群的协调数据。
+多套没有集群管理器的独立 Flink 集群共用 ZooKeeper 时，需要为每套集群手工分配独立的 high-availability.cluster-id	Flink 1.20 中，两套裸机 HA 集群使用同一套 ZooKeeper，如何避免协调数据互相覆盖？	为每套集群设置不同的 high-availability.cluster-id，避免共用同一个协调节点。
+ZooKeeper 的 Kerberos 服务名默认按 zookeeper 处理；服务端采用其他名称时，可用 zookeeper.sasl.service-name 覆盖客户端使用的服务名	Flink 1.20 中，ZooKeeper 改用自定义 Kerberos 服务名后认证失败，Flink 侧应核对什么？	核对 zookeeper.sasl.service-name，使它匹配服务端实际使用的名称。
+YARN 提交环境需要配置 HADOOP_CLASSPATH	Flink 1.20 中，YARN 上已有 Hadoop 依赖，还想单独传入一套 Hadoop 配置文件，应设置哪个环境变量？	将 HADOOP_CONF_DIR 指向配置文件所在目录，同时保留正确的 HADOOP_CLASSPATH。
+YARN Session 中如果当前资源无法运行新增作业，JobManager 会按需申请额外的 TaskManager，空闲的 TaskManager 在超时后释放	Flink 1.20 中，YARN Session 接收一批作业时进程数增加，结束后过一段时间才减少，原因是什么？	资源不足时 JobManager 会申请更多 TaskManager，空闲进程要等回收超时后才释放。
+YARN 默认上报的每个 TaskManager 的虚拟核数等于其 slot 数量	Flink 1.20 中，希望 YARN 容器申请的虚拟核数与 slot 数不同，改哪个配置，集群侧还要确认什么？	设置 yarn.containers.vcores 覆盖默认值，并确认 YARN 开启了 CPU 调度。
+YARN 管理失败容器的替换	Flink 1.20 中，调高 yarn.application-attempts 后 JobManager 仍提前耗尽重试次数，先检查哪里？	核对 YARN 的 yarn.resourcemanager.am.max-attempts。集群上限会限制应用侧设置。
+YARN 部署由 Flink 按应用 ID 管理 high-availability.cluster-id	Flink 1.20 中，把裸机 HA 配置迁到 YARN，能否给多个应用沿用同一个固定的 high-availability.cluster-id？	不应沿用。让 Flink 按 YARN 应用 ID 自动管理，避免多个应用的高可用数据冲突。
+YARN Session 模式只将启动命令指定的 JAR 识别为用户 JAR	Flink 1.20 中，从 YARN Application 切到 Session 后，为什么原先放在 usrlib 的用户依赖可能找不到？	Session 只把启动命令指定的 JAR 作为用户 JAR，Application 还会识别 usrlib 中的 JAR。
+YARN Application 模式默认将用户 JAR 放到系统类路径	Flink 1.20 中，YARN Application 中想让用户 JAR 离开系统类路径，但仍能作为用户依赖加载，怎么设置？	将 yarn.classpath.include-user-jar 设为 DISABLED，使用户 JAR 进入用户类路径。
+在 YARN 的系统类路径中，yarn.classpath.include-user-jar 默认使用 ORDER 按字典序排列	Flink 1.20 中，排查 YARN Application 依赖加载顺序时，ORDER、FIRST 和 LAST 分别代表什么？	ORDER 按字典序排列，FIRST 把用户 JAR 放在系统类路径开头，LAST 放在末尾。
+当防火墙隔离 YARN 集群网络时，外部客户端可能无法向 Session 提交	Flink 1.20 中，集群内能提交到 YARN Session，集群外客户端却连不上，应检查哪条通信路径？	先检查外部客户端到 Flink REST 端点的网络路径，核对端口范围和防火墙配置。
+Flink 升级时，源码兼容表示已有源码仍能编译；二进制兼容关注已经编译好的代码是否可以直接运行	Flink 1.20 中，升级依赖后源码可以重新编译成功，是否就证明旧 JAR 可以直接使用？	不能。重新编译成功只说明源码兼容，直接使用旧 JAR 还要核对二进制兼容性。
+Flink 对外 API 使用注解标示兼容性	Flink 1.20 中，业务依赖一个未被公开兼容性注解覆盖的内部方法，升级时能依赖它保持不变吗？	不能。先检查方法及所属类上的注解；内部 API 没有兼容性保证。
+新版拓扑新增有状态算子时，如果没有接管旧算子的状态，新算子使用默认状态初始化	Flink 1.20 中，升级作业后多了一个有状态算子，为什么恢复成功却没有为它自动回填历史聚合值？	新算子没有接管旧状态时会按默认状态初始化，恢复成功不等于自动重算历史。
+移除有状态算子前需要确定其状态归属	Flink 1.20 中，新版拓扑删除一个有状态算子，发布前应确认哪项数据风险？	确认是否有算子接管旧状态。没有接管者时恢复需要显式同意丢弃，原状态将丢失。
+窗口和关联算子可能保存由输入或输出类型决定的内部状态	Flink 1.20 中，只在窗口前加了无状态转换，为什么旧状态仍可能无法恢复？	检查转换是否改变了窗口输入类型。窗口内部状态可能依赖该类型，新增转换自身无状态也不能保证兼容。
+SQL 查询不变时，升级 Flink 仍可能引入新优化规则或运行时算子，进而改变物理拓扑与状态表示	Flink 1.20 中，SQL 文本一字未改，跨版本升级仍需验证状态恢复吗？	需要。优化器规则或运行时算子可能变化，应比较物理执行计划并验证旧状态是否兼容。
+迁移到新集群时，除恢复入口外，还必须确认新环境能访问快照元数据引用的数据文件及其路径	Flink 1.20 中，新集群可以读取快照元数据，恢复时却报引用文件不存在，下一步检查什么？	从新集群核对元数据引用的各个文件路径是否存在并可访问，不能只检查入口文件。
+并行准备新旧两套 Flink 安装时，迁移流程先在新版环境恢复作业并核验运行情况，确认正常后再关闭旧集群	Flink 1.20 中，采用新旧两套安装做版本迁移，应该在什么阶段关闭旧集群？	先在新版环境完成恢复并确认运行正常，再关闭旧集群。保留旧集群不要求两份作业同时写出。
+JobManager 的 numRegisteredTaskManagers 表示已注册实例数	Flink 1.20 中，Native Kubernetes 扩容时注册数没增长，怎样判断是否已有 TaskManager 在等待分配？	同时查看 numPendingTaskManagers 和 numRegisteredTaskManagers，区分待满足的请求和已经注册的实例。
+taskSlotsTotal 反映集群 slot 总量，taskSlotsAvailable 反映当前可用数量	Flink 1.20 中，集群 slot 总数没有减少，为什么还会出现没有空闲 slot 的情况？	总量不能反映剩余量。查看 taskSlotsAvailable 判断当前可用数量，并与 taskSlotsTotal 对照。
+在 JobManager 上，numRunningJobs 统计正在运行的作业数，numRegisteredTaskManagers 则用于统计已注册的工作进程，两者没有一一对应关系	Flink 1.20 中，监控面板想展示当前运行作业数量，可以直接用已注册的 TaskManager 数替代吗？	不能。应使用 numRunningJobs，已注册的工作进程数不等于运行作业数。
+作业的 uptime 以毫秒计量当前连续运行的时长，作业完成后返回 -1	Flink 1.20 中，作业已经恢复过多次，为什么 uptime 比首次提交以来的时间短？	uptime 只统计连续运行时长，不能把它当作从首次提交开始的累计时长。
+downtime 以毫秒计量当前故障或恢复持续时间，正常运行时为 0，作业完成后返回 -1	Flink 1.20 中，用 downtime 做告警，已完成作业返回负值应当解释成恢复异常吗？	不应。完成后返回 -1 是该指标的约定，正常运行时为 0，故障恢复期间才反映本次中断时长。
+fullRestarts 已弃用	Flink 1.20 中，切换到 numRestarts 后看到重启次数增长，但没有全图重启记录，可能是什么原因？	numRestarts 也统计细粒度重启，局部重启同样会让它增长。
+作业状态指标能否上报受 metrics.job.status.enable 控制	Flink 1.20 中，打算监控作业是否正在重启，却找不到作业状态指标，先查什么设置？	检查 metrics.job.status.enable 是否启用了对应的作业状态指标。
+作业状态的 Time 指标只在处于该状态时反映本次持续时间，离开后为 0	Flink 1.20 中，作业恢复运行后，想保留历次 RESTARTING 的总耗时，用 Time 还是 TimeTotal？	使用对应状态的 TimeTotal。Time 在离开该状态后会归零。
+totalNumberOfCheckpoints 汇总进行中、成功和失败的检查点	Flink 1.20 中，成功数加失败数小于 totalNumberOfCheckpoints，能直接判定漏报吗？	不能。总数还包括正在进行的检查点，应把这部分也计入。
+lastCompletedCheckpointId 记录最后完成的检查点编号，lastCheckpointRestoreTimestamp 记录协调器最近从检查点恢复的时刻，单位为毫秒	Flink 1.20 中，想确认协调器最近一次从检查点恢复的时间，应读最后完成的检查点编号吗？	应读取 lastCheckpointRestoreTimestamp。lastCompletedCheckpointId 是编号，无法给出恢复时间。
+lastCheckpointExternalPath 指向最近一次外部检查点的保存路径，可用于核对作业实际写入位置	Flink 1.20 中，怀疑外部检查点写到了错误目录，哪个作业指标能帮助定位最近一次实际写入路径？	查看 lastCheckpointExternalPath，并将其与预期目录对照。
+lastCheckpointDuration 的单位是毫秒，任务的 checkpointAlignmentTime 使用纳秒	Flink 1.20 中，面板上 checkpointAlignmentTime 数值比 lastCheckpointDuration 大很多，比较前需要做什么？	先把纳秒和毫秒换成相同单位，再确认比较的是任务级对齐时间与作业级完成耗时。
+checkpointAlignmentTime 在正在对齐时表示本轮已过去的时长，没有进行中的对齐时反映最近一次已完成对齐的耗时	Flink 1.20 中，同一次屏障对齐尚未结束，为什么 checkpointAlignmentTime 会随采样持续增大？	它在对齐过程中会报告当前已耗时长，无需等到本次对齐结束才更新。

@@ -1,0 +1,32 @@
+shard_size: 256
+documents:
+- path: ../../data/bigdata/notes/kubernetes-ha.txt
+  source: data/bigdata/notes/kubernetes-ha.txt
+  split: train
+  sha256: 18cc6cc99d922960946bf8cd065a4cce08c3e36b9fb195095d001c37a10073d7
+  upstream: https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/deployment/ha/kubernetes_ha.md
+  upstream_sha256: 03aed491cb0b3007746b9c062cfdfc58acfc78f027ac4eb87545e2d314a7cf21
+- path: ../../data/bigdata/notes/zookeeper-ha.txt
+  source: data/bigdata/notes/zookeeper-ha.txt
+  split: train
+  sha256: e44c3c2520006cf3909cc4904a17bc6528061cab47ceefeb5d265fe168e551e4
+  upstream: https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/deployment/ha/zookeeper_ha.md
+  upstream_sha256: 620b3f8ef1329c0b268a86164abb1d9fcf0d86207daa6395d6ee4055e15e667d
+- path: ../../data/bigdata/notes/yarn.txt
+  source: data/bigdata/notes/yarn.txt
+  split: train
+  sha256: c70d9ff354f2009b303960d8cf4b40186ce00d2601dc0e3503a1d50764117090
+  upstream: https://nightlies.apache.org/flink/flink-docs-release-1.20/zh/docs/deployment/resource-providers/yarn/
+  upstream_sha256: e684232b752b712865e7fdc91b5234a6df2c83c51ade4187fafb1a9d65f99dd3
+- path: ../../data/bigdata/notes/upgrading.txt
+  source: data/bigdata/notes/upgrading.txt
+  split: train
+  sha256: 2ee6999ca723a136d96fb9dd458af10c4bbc998f99a7727731ba55df7d0d98ab
+  upstream: https://nightlies.apache.org/flink/flink-docs-release-1.20/zh/docs/ops/upgrading/
+  upstream_sha256: 6e0ef2f3f996205d0bcd3a14e27848aae3861d34bdccddcadcee3cbdbbd047e0
+- path: ../../data/bigdata/notes/monitoring.txt
+  source: data/bigdata/notes/monitoring.txt
+  split: train
+  sha256: 5858db41dd20b0426c1a207be7d451088582c4ec3eb0a025d7eb0d987ea50be7
+  upstream: https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/ops/metrics.md
+  upstream_sha256: 26b7206bf870ba7f2d078da66f4d7a3880d47180ffa6927ece9f4513dda53b47

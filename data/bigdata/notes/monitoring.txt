@@ -1,0 +1,25 @@
+JobManager 的 numRegisteredTaskManagers 表示已注册实例数。Native Kubernetes 和 YARN 的 numPendingTaskManagers 反映已请求但尚未就绪的实例数。
+
+taskSlotsTotal 反映集群 slot 总量，taskSlotsAvailable 反映当前可用数量。总量不变时，可用量仍能随任务分配而变化。
+
+在 JobManager 上，numRunningJobs 统计正在运行的作业数，numRegisteredTaskManagers 则用于统计已注册的工作进程，两者没有一一对应关系。
+
+作业的 uptime 以毫秒计量当前连续运行的时长，作业完成后返回 -1。它不能直接表示跨多次故障恢复的累计运行时间。
+
+downtime 以毫秒计量当前故障或恢复持续时间，正常运行时为 0，作业完成后返回 -1。
+
+fullRestarts 已弃用。numRestarts 统计提交以来的全局重启和细粒度重启，因此监控迁移后不能把每次增量都解释成整图重启。
+
+作业状态指标能否上报受 metrics.job.status.enable 控制。对某个作业状态，State 指标用 1 或 0 表示当前是否处于该状态。
+
+作业状态的 Time 指标只在处于该状态时反映本次持续时间，离开后为 0。TimeTotal 则累加历次进入该状态的时间，两者以毫秒计。
+
+totalNumberOfCheckpoints 汇总进行中、成功和失败的检查点。成功和失败数量分别由 numberOfCompletedCheckpoints 和 numberOfFailedCheckpoints 提供。
+
+lastCompletedCheckpointId 记录最后完成的检查点编号，lastCheckpointRestoreTimestamp 记录协调器最近从检查点恢复的时刻，单位为毫秒。
+
+lastCheckpointExternalPath 指向最近一次外部检查点的保存路径，可用于核对作业实际写入位置。
+
+lastCheckpointDuration 的单位是毫秒，任务的 checkpointAlignmentTime 使用纳秒。两者分别描述检查点完成耗时和任务的屏障对齐耗时。
+
+checkpointAlignmentTime 在正在对齐时表示本轮已过去的时长，没有进行中的对齐时反映最近一次已完成对齐的耗时。

@@ -225,7 +225,27 @@ python -m scripts.check_flink_qa check outputs/flink-expanded outputs/flink-comb
 52/53 考查吞吐和延迟，61/62 考查过滤时机和列引用限制，98/99 考查指标定义和通道阻塞，
 104/105 考查并发开销和手动保存点。若另行划分数据集，同源题应放在同一分组。
 
-### 当前共 380 条候选，分四张表审核
+### 当前共 420 条候选，分五张表审核
+
+[部署与运维候选](data/bigdata/deployment.tsv) 新增 40 条，分别覆盖 Kubernetes HA 和 ZooKeeper HA 各 5 条、
+YARN 9 条、升级迁移 8 条、监控告警 13 条。它们是依据文档编写的场景，未在集群复现。
+
+[本批清单](configs/data/flink-deployment.yaml) 中 source 和 sha256 对应 AI 改写的本地笔记，
+upstream 和 upstream_sha256 对应查阅的官方文档及其摘要。升级题使用升级指南，未使用验证集中的
+savepoints.md。YARN 指南对 yarn.application-attempts 的默认值有不同描述，第 14 题只考查
+YARN 集群上限对应用配置的约束。人工审核时请核对目标部署版本。
+
+```bash
+python -m minillm.data.corpus configs/data/flink-deployment.yaml --output outputs/flink-deployment
+python -m minillm.data.review draft outputs/flink-deployment data/bigdata/deployment.tsv --output outputs/flink-deployment.tsv
+python -m scripts.check_flink_qa check outputs/flink-deployment outputs/flink-deployment.tsv --shared-evidence --output outputs/flink-deployment.json
+```
+
+[本批检查报告](reports/flink-deployment-v1.json) 核对了 40 条笔记和对应候选。审核时请区分
+第 3 题的 kubernetes.cluster-id 与第 15 题由 YARN 部署管理的 high-availability.cluster-id。
+所有候选仍待人工审核，分别使用对应的语料和审核表导出获批项。
+
+### 生产故障诊断（40 条）
 
 新增 [40 条排障问答](data/bigdata/diagnosis.tsv)，包括检查点监控和失败处理 14 条、内存与 OOM 13 条、
 反压定位 7 条和 Kafka 异常 6 条。这些问题由文档推演，未在生产集群复现。
@@ -279,7 +299,7 @@ python -m scripts.check_flink_qa check outputs/flink-connectors outputs/flink-co
 Debezium 变更事件（9 条）和 Parquet 文件格式（2 条）。故障场景由文档推演，未在集群复现。
 第 27～29 题共用同一段事务说明，分别考查数据可见性、事务 ID 隔离和超时预算。
 
-运行 `python -m unittest tests.test_qa_rules` 可复核四批共 380 条候选与原 SFT 数据和三套评测题的归一化查重结果。
+运行 `python -m unittest tests.test_qa_rules` 可复核五批共 420 条候选与原 SFT 数据和三套评测题的归一化查重结果。
 所有候选仍为 pending，近义问题和适用版本需人工审核。
 
 ### 扩展语料待审表（260 条）

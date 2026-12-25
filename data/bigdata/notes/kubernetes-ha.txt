@@ -1,0 +1,9 @@
+Kubernetes 高可用服务要求作业部署在 Kubernetes 上，既支持在 Kubernetes 上运行的 Standalone 部署，也支持原生 Kubernetes 集成。
+
+Kubernetes HA 使用的服务账号需要具备创建、编辑和删除 ConfigMap 的权限。仅能读取已有对象并不足以维护高可用信息。
+
+在 Kubernetes 上启用对应高可用服务需要将 high-availability.type 设为 kubernetes，并指定 kubernetes.cluster-id 和 high-availability.storageDir。
+
+Kubernetes HA 把 JobManager 恢复所需的元数据持久化到 high-availability.storageDir 所指的文件系统位置。
+
+Kubernetes HA 的 ConfigMap 没有设置指向 Deployment 的所有者引用。仅删除 Deployment 时，普通集群资源会被清理，但这些高可用对象会留下。

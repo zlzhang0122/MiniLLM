@@ -1,0 +1,290 @@
+{
+  "review_sha256": "e2039a543dae7a299fcad7ff00aec049201fa0e144445736f5affe071afb2081",
+  "corpus_sha256": "45f59e7a58280d4da4e94509d9959a5e2d584bd07bbc356c626f20efc1074425",
+  "rows": 40,
+  "flagged": 0,
+  "counts": {},
+  "results": [
+    {
+      "number": 1,
+      "prompt": "Flink 1.20 中，Standalone 部署在 Kubernetes 中，能否使用 Kubernetes HA，还是必须改成原生部署？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 2,
+      "prompt": "Flink 1.20 中，启用 Kubernetes HA 后管理 ConfigMap 报权限不足，只授予读取权限够吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 3,
+      "prompt": "Flink 1.20 中，已经把 high-availability.type 设成 kubernetes，启动前还应确认哪两个必填项？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 4,
+      "prompt": "Flink 1.20 中，使用 Kubernetes HA 后是否就可以省去存放 JobManager 恢复元数据的文件系统？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 5,
+      "prompt": "Flink 1.20 中，重建集群前发现 Deployment 已删除，HA ConfigMap 却还在，这是异常残留吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 6,
+      "prompt": "Flink 1.20 中，启用 ZooKeeper HA 后，应把 ZooKeeper 当作完整恢复元数据的存储位置吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 7,
+      "prompt": "Flink 1.20 中，ZooKeeper HA 连不上协调服务，应该核对哪项配置里的主机和端口？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 8,
+      "prompt": "Flink 1.20 中，ZooKeeper 的 path.root 和 cluster-id 各自划分什么范围？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 9,
+      "prompt": "Flink 1.20 中，两套裸机 HA 集群使用同一套 ZooKeeper，如何避免协调数据互相覆盖？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 10,
+      "prompt": "Flink 1.20 中，ZooKeeper 改用自定义 Kerberos 服务名后认证失败，Flink 侧应核对什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 11,
+      "prompt": "Flink 1.20 中，YARN 上已有 Hadoop 依赖，还想单独传入一套 Hadoop 配置文件，应设置哪个环境变量？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 12,
+      "prompt": "Flink 1.20 中，YARN Session 接收一批作业时进程数增加，结束后过一段时间才减少，原因是什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 13,
+      "prompt": "Flink 1.20 中，希望 YARN 容器申请的虚拟核数与 slot 数不同，改哪个配置，集群侧还要确认什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 14,
+      "prompt": "Flink 1.20 中，调高 yarn.application-attempts 后 JobManager 仍提前耗尽重试次数，先检查哪里？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 15,
+      "prompt": "Flink 1.20 中，把裸机 HA 配置迁到 YARN，能否给多个应用沿用同一个固定的 high-availability.cluster-id？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 16,
+      "prompt": "Flink 1.20 中，从 YARN Application 切到 Session 后，为什么原先放在 usrlib 的用户依赖可能找不到？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 17,
+      "prompt": "Flink 1.20 中，YARN Application 中想让用户 JAR 离开系统类路径，但仍能作为用户依赖加载，怎么设置？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 18,
+      "prompt": "Flink 1.20 中，排查 YARN Application 依赖加载顺序时，ORDER、FIRST 和 LAST 分别代表什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 19,
+      "prompt": "Flink 1.20 中，集群内能提交到 YARN Session，集群外客户端却连不上，应检查哪条通信路径？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 20,
+      "prompt": "Flink 1.20 中，升级依赖后源码可以重新编译成功，是否就证明旧 JAR 可以直接使用？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 21,
+      "prompt": "Flink 1.20 中，业务依赖一个未被公开兼容性注解覆盖的内部方法，升级时能依赖它保持不变吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 22,
+      "prompt": "Flink 1.20 中，升级作业后多了一个有状态算子，为什么恢复成功却没有为它自动回填历史聚合值？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 23,
+      "prompt": "Flink 1.20 中，新版拓扑删除一个有状态算子，发布前应确认哪项数据风险？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 24,
+      "prompt": "Flink 1.20 中，只在窗口前加了无状态转换，为什么旧状态仍可能无法恢复？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 25,
+      "prompt": "Flink 1.20 中，SQL 文本一字未改，跨版本升级仍需验证状态恢复吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 26,
+      "prompt": "Flink 1.20 中，新集群可以读取快照元数据，恢复时却报引用文件不存在，下一步检查什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 27,
+      "prompt": "Flink 1.20 中，采用新旧两套安装做版本迁移，应该在什么阶段关闭旧集群？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 28,
+      "prompt": "Flink 1.20 中，Native Kubernetes 扩容时注册数没增长，怎样判断是否已有 TaskManager 在等待分配？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 29,
+      "prompt": "Flink 1.20 中，集群 slot 总数没有减少，为什么还会出现没有空闲 slot 的情况？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 30,
+      "prompt": "Flink 1.20 中，监控面板想展示当前运行作业数量，可以直接用已注册的 TaskManager 数替代吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 31,
+      "prompt": "Flink 1.20 中，作业已经恢复过多次，为什么 uptime 比首次提交以来的时间短？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 32,
+      "prompt": "Flink 1.20 中，用 downtime 做告警，已完成作业返回负值应当解释成恢复异常吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 33,
+      "prompt": "Flink 1.20 中，切换到 numRestarts 后看到重启次数增长，但没有全图重启记录，可能是什么原因？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 34,
+      "prompt": "Flink 1.20 中，打算监控作业是否正在重启，却找不到作业状态指标，先查什么设置？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 35,
+      "prompt": "Flink 1.20 中，作业恢复运行后，想保留历次 RESTARTING 的总耗时，用 Time 还是 TimeTotal？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 36,
+      "prompt": "Flink 1.20 中，成功数加失败数小于 totalNumberOfCheckpoints，能直接判定漏报吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 37,
+      "prompt": "Flink 1.20 中，想确认协调器最近一次从检查点恢复的时间，应读最后完成的检查点编号吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 38,
+      "prompt": "Flink 1.20 中，怀疑外部检查点写到了错误目录，哪个作业指标能帮助定位最近一次实际写入路径？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 39,
+      "prompt": "Flink 1.20 中，面板上 checkpointAlignmentTime 数值比 lastCheckpointDuration 大很多，比较前需要做什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 40,
+      "prompt": "Flink 1.20 中，同一次屏障对齐尚未结束，为什么 checkpointAlignmentTime 会随采样持续增大？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    }
+  ],
+  "shared_evidence": []
+}

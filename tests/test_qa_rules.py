@@ -80,7 +80,7 @@ class RuleTests(unittest.TestCase):
 
             held_out = {key(json.loads(line)["text"]) for split in ("validation", "test")
                         for line in (corpus / "cpt" / f"{split}.jsonl").read_text().splitlines()}
-            for name in ("connectors", "lakehouse", "diagnosis"):
+            for name in ("connectors", "lakehouse", "diagnosis", "deployment"):
                 with self.subTest(batch=name):
                     extra = Path(tmp) / name
                     table = Path(tmp) / f"{name}.tsv"
@@ -94,7 +94,7 @@ class RuleTests(unittest.TestCase):
                     for part in (extra / "cpt/train").glob("*.jsonl"):
                         texts = {key(json.loads(line)["text"]) for line in part.read_text().splitlines()}
                         self.assertFalse(held_out & texts, name)
-            self.assertEqual(len(rows), 380)
+            self.assertEqual(len(rows), 420)
             self.assertTrue(all(r["status"] == "pending" and not r["reviewer"] for r in rows))
 
             def stem(prompt):
