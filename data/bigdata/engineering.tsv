@@ -1,0 +1,26 @@
+quote	prompt	response
+计算产生方式必须是具备确定性的	Flink 的 KeySelector 每次为同一条订单随机选一个分区键，违反了什么要求？	键的计算必须具有确定性。同一条输入记录应得到相同的键，不能每次随机选择。
+过期数据就像不存在一样	Flink 状态包含敏感数据，TTL 到期后即使后台尚未物理清理也不应读到它。应选哪种可见性？	使用 NeverReturnExpired。过期数据对读取方表现为不存在，即使尚未物理删除。
+TTL 的状态（是否开启）必须和之前保持一致	Flink 作业开启状态 TTL 后从之前未开启 TTL 的快照恢复，出现 StateMigrationException，应先核对什么？	核对保存快照和恢复时的 TTL 开关。恢复时应保持与原 checkpoint 或 savepoint 一致的启用状态。
+可以用 NullableSerializer 包装一层	Flink 启用 TTL 的 MapState 要存入 null，但值序列化器不支持 null，怎样适配？	用 NullableSerializer 包装原来的值序列化器，使其支持 null。
+当作业取消时，删除作业的 checkpoint	Flink 设置 ExternalizedCheckpointRetention.DELETE_ON_CANCELLATION 后，手动取消和作业失败对检查点保留有何区别？	手动取消时删除检查点，作业失败时保留检查点。
+不支持计时器状态的异步快照	Flink 的 RocksDB 后端把计时器放在堆上后，计时器状态和普通键控状态都能异步快照吗？	不能。该组合不支持计时器状态的异步快照，普通键控状态仍可异步快照。
+它直接从进程分配内存	Flink TaskManager 的 JVM 堆没有耗尽，使用 RocksDB 时进程却被 YARN 因内存超限终止，应检查什么？	检查 RocksDB 的本地内存分配。它占用进程内存，预算中需要为它留出空间，通常要相应减小 TaskManager 的 JVM 堆。
+还要重新上传旧状态	Flink 已开启增量检查点，为什么有时某个任务的上传量还是很大？	部分状态后端会定期合并状态，合并后可能需要重新上传旧状态，上传量因此超过本轮新增的变更量。
+输入和输出数据的类型必须相同	Flink 窗口中想用 ReduceFunction 直接把订单对象聚合成金额数字，输入输出类型不同能否这样做？	不能。ReduceFunction 将两个同类型输入合并为一个同类型输出，不能直接把订单对象变成另一种类型的金额数字。
+窗口中的所有元素在计算前都必须经过 evictor	Flink 窗口加入 Evictor 后为何不能再依靠预聚合减少待处理元素？	窗口计算前所有元素都必须经过 Evictor，提前合并会丢掉它需要逐个检查的元素。
+一个 task slot 中可以执行多个算子	Flink 的一个 task slot 是不是最多只能执行一个算子？	不是。一个 task slot 中可以执行多个算子，不能直接把 slot 数当成算子数的上限。
+只要是来自于同一作业即可	Flink 默认是否允许同一个作业里不同 task 的 subtask 共享 slot？	允许。默认情况下，同一作业的 subtask 即使属于不同 task，也可以共享 slot。
+对较长的启动时间不敏感	Flink Job 集群为何可能启动较慢，更适合什么作业？	ResourceManager 需要向外部资源管理组件申请资源，等待 TaskManager 启动和资源分配。它更适合长期运行、稳定性要求高且对启动耗时不敏感的大型作业。
+显式配置算子层次的并行度	Flink 执行环境默认并行度为 8，某个算子单独设置为 3，该算子采用哪个值？	采用 3。显式设置的算子并行度会覆盖执行环境的默认并行度。
+parallelism.default 参数	Flink 想在系统层面统一指定所有执行环境的默认并行度，应修改哪个配置项？	在 Flink 配置文件中设置 parallelism.default。
+改变该作业的最大并发度将会导致状态不兼容	Flink 带状态作业从旧快照恢复时改了最大并行度，为什么会出现兼容性问题？	改变最大并行度会造成旧状态不兼容。恢复时应保留原来的最大并行度。
+文件末尾追加数据将导致重新处理文件的所有内容	Flink 使用 FileProcessingMode.PROCESS_CONTINUOUSLY 监控文件，为什么只追加一行也可能重复处理旧记录？	文件修改后会重新处理整个文件，包括此前已经读过的内容。这可能破坏精确一次语义。
+集合中的所有元素必须属于同一类型	Flink 用 fromCollection 创建流时，能否在一个集合里混放不同类型的元素？	不能。传给 fromCollection 的集合元素必须属于同一类型。
+缓冲区仅在它们已满时才会被刷新	Flink 网络输出希望优先提高吞吐量，setBufferTimeout(-1) 会怎样改变刷新时机？	它取消缓冲区超时刷新，缓冲区满时才刷新。
+应避免超时为 0 的缓冲区	Flink 想降低输出延迟，为什么不建议把缓冲区超时直接设为 0？有哪些可试的值？	超时为 0 可能导致严重的性能下降。可先尝试接近 0 的正值，例如 5 毫秒或 10 毫秒。
+集合 data sources 不能并行执行	Flink 集合数据源能否靠提高并行度来加速读取？它还有哪些序列化要求？	集合数据源的并行度为 1，不能并行执行。数据类型和迭代器都需要实现 Serializable。
+抛出用户自定义函数的异常来触发失败	Flink 流水线包含自定义状态，怎样在小型测试集群验证故障恢复？	启用 checkpoint，仅在测试中让用户自定义函数抛出异常触发失败，重启作业后验证状态恢复是否正确。
+不能在同一条查询中使用不同 TableEnvironment	Flink 两张表分别由不同的 TableEnvironment 创建，能否直接在同一条查询里做 join 或 union？	不能。每张 Table 都绑定到特定的 TableEnvironment，同一条查询不能混用不同环境的表。
+只能定义在 schema 定义的最后	Flink 用 .proctime 后缀在 schema 中声明处理时间属性时，能否直接复用已有字段？	不能。处理时间属性不能定义在已有字段上，应追加到 schema 的末尾。
+executeSql() 方法执行 EXPLAIN 语句	Flink Java 中用 TableEnvironment 执行 EXPLAIN，调用哪个方法？成功和失败分别如何反馈？	调用 executeSql()。成功时返回解释结果，失败时抛出异常。

@@ -10,7 +10,8 @@ from .incremental import training_rows
 
 UNITS = {"毫秒": 1, "ms": 1, "秒": 1000, "s": 1000, "分钟": 60000, "min": 60000,
          "小时": 3600000, "h": 3600000}
-DURATION = re.compile(r"(?<![\w.])([+-]?\d+(?:\.\d+)?)\s*(毫秒|秒|分钟|小时|ms|min|s|h)(?![A-Za-z])", re.ASCII)
+NUMBER = r"[+-]?\d+(?:\.\d+)?"
+DURATION = re.compile(rf"(?<![\w.])(?:({NUMBER})\s*或(?:者)?\s*)?({NUMBER})\s*(毫秒|秒|分钟|小时|ms|min|s|h)(?![A-Za-z])", re.ASCII)
 IDENT = r"[A-Za-z][A-Za-z0-9_]*"
 QUANTITY = re.compile(r"(?<![\w.])([+-]?\d+(?:\.\d+)?)\s*(%|KiB|MiB|GiB|KB|MB|GB|字节|条|次|个)", re.ASCII)
 COUNT = re.compile(r"(一个或(?:者)?多个|多个|一个|\d+个)\s*_?(" + IDENT + r")")
@@ -29,7 +30,8 @@ def normalize(value):
 
 
 def durations(text):
-    values = {Decimal(number) * UNITS[unit] for number, unit in DURATION.findall(text)}
+    values = {Decimal(number) * UNITS[unit] for first, last, unit in DURATION.findall(text)
+              for number in (first, last) if number}
     if "每秒一次" in text:
         values.add(Decimal(1000))
     return values

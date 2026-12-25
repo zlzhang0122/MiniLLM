@@ -182,17 +182,18 @@ documents:
 ### Flink 扩展语料与合并审核
 
 [扩展清单](configs/data/flink-expanded.yaml) 保留原有 11 份文档的分组，新增 35 份训练文档。
-在仓库根目录校验原文、构建段落和合并两批候选问答。下列输出请使用新路径。
+在仓库根目录校验原文、构建段落和合并三批候选问答。下列输出请使用新路径。
 
 ```bash
 python scripts/download_flink.py --expanded
 python -m minillm.data.corpus configs/data/flink-expanded.yaml --output outputs/flink-expanded
-python -m minillm.data.review draft outputs/flink-expanded data/bigdata/candidates.tsv --also data/bigdata/expanded.tsv --output outputs/flink-combined.tsv
+python -m minillm.data.review draft outputs/flink-expanded data/bigdata/candidates.tsv --also data/bigdata/expanded.tsv --also data/bigdata/engineering.tsv --output outputs/flink-combined.tsv
 ```
 
 扩展版共 1451 条训练段落，包含原段落版的 415 条，验证和测试仍为 117 和 88 条。
 这是完整语料。若历史训练使用旧逐行切分，增量训练的精确去重可能无法识别重新分段的同一内容。
-合并审核表共 33 条待审问答，支持重复传入 `--also`。问题重复、回答为空或引文无法唯一定位时停止生成。
+合并审核表共 58 条待审问答，其中 [25 条工程场景题](data/bigdata/engineering.tsv) 覆盖状态恢复、内存排查、窗口、数据源与 Table API。
+命令支持重复传入 `--also`。问题重复、回答为空或引文无法唯一定位时停止生成。
 请按下节审核，导出时使用同一扩展语料目录。
 
 ### 用本地 Qwen3 批量生成 Flink 待审题

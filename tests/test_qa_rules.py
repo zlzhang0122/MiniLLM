@@ -20,6 +20,12 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(findings("多大？", "32GB", "默认 32MB。"), ["unsupported_quantity:32GB"])
         self.assertEqual(findings("有几个进程？", "1个 JobManager", "一个 _JobManager_"), [])
 
+    def test_shared_duration_unit(self):
+        source = "建议尝试 5 或 10 毫秒。"
+        self.assertEqual(findings("多久？", "5 毫秒或 10 毫秒", source), [])
+        self.assertEqual(findings("多久？", "7 或 10 毫秒", source), ["unsupported_duration_ms:7"])
+        self.assertEqual(findings("多久？", "5 秒", source), ["unsupported_duration_ms:5000"])
+
     def test_cloze_and_steps(self):
         question = "Flink 技术填空：____ 管理资源。填什么？"
         self.assertEqual(findings(question, "Manager", "Manager 管理资源。"), [])
