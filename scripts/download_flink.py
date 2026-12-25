@@ -10,13 +10,16 @@ import yaml
 from minillm.data.builder import BASE
 
 
+KAFKA_DOC = "https://raw.githubusercontent.com/apache/flink-connector-kafka/v3.3.0/docs/content.zh/docs/connectors/datastream/kafka.md"
+
+
 def restore(config):
     raw = Path("data/bigdata/raw").resolve()
     docs = yaml.safe_load(config.read_text(encoding="utf-8"))["documents"]
     for doc in docs:
         url = doc["source"]
         path = (config.parent / doc["path"]).resolve()
-        if not url.startswith(BASE) or not path.is_relative_to(raw) or path.suffix != ".md":
+        if not (url.startswith(BASE) or url == KAFKA_DOC) or not path.is_relative_to(raw) or path.suffix != ".md":
             raise ValueError(f"无效来源或路径 {url} {path}")
         if path.exists():
             data = path.read_bytes()
@@ -33,6 +36,9 @@ def restore(config):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--expanded", action="store_true", help="校验和补齐扩展清单")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--connectors", action="store_true", help="校验和补齐连接器清单")
+    group.add_argument("--expanded", action="store_true", help="校验和补齐扩展清单")
     args = parser.parse_args()
-    restore(Path("configs/data/flink-expanded.yaml" if args.expanded else "configs/data/flink.yaml"))
+    name = "flink-connectors" if args.connectors else "flink-expanded" if args.expanded else "flink"
+    restore(Path("configs/data") / f"{name}.yaml")

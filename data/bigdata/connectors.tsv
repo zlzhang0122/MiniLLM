@@ -1,0 +1,41 @@
+quote	prompt	response
+订阅与正则表达式所匹配的 Topic	Flink Kafka 连接器 3.3.0 中，想消费一组按名称规则创建的订单主题，匹配到一个主题后会订阅其中哪些分区？	正则表达式订阅会覆盖所有匹配主题下的全部分区。
+KafkaRecordDeserializationSchema 定义了	Flink Kafka 连接器 3.3.0 中，除了消息体还要解析 Kafka ConsumerRecord 的其他字段，应在 Java 构建器上设置什么？	通过 setDeserializer 传入 KafkaRecordDeserializationSchema，定义整条 ConsumerRecord 的解析逻辑。
+如果未指定位点初始化器	Flink Kafka 连接器 3.3.0 中，新建 KafkaSource 且没有恢复状态，未指定位点初始化器时默认从哪里读？	默认使用 OffsetsInitializer.earliest()，从最早可用位点开始。
+可以使用 setBounded	Flink Kafka 连接器 3.3.0 中，离线回补订单时，怎样让 KafkaSource 在各分区读到指定位置后结束？	用 setBounded 指定停止位点初始化器。所有分区都达到各自的停止位点后，数据源才退出。
+流模式下运行通过使用 setUnbounded	Flink Kafka 连接器 3.3.0 中，KafkaSource 使用 setUnbounded 并传入停止位点，是否就一定不会退出？	仍会退出。流模式下也能指定停止位点，所有分区达到目标后数据源会结束。
+指定用于 Kafka Consumer 的客户端 ID 前缀	Flink Kafka 连接器 3.3.0 中，在监控中希望按客户端 ID 前缀区分不同作业的 Kafka 消费者，应配置哪个属性？	使用 client.id.prefix 指定 Kafka Consumer 的客户端 ID 前缀。
+在批模式下被覆盖为 -1	Flink Kafka 连接器 3.3.0 中，批量读取 Kafka 时，明明设置了正的分区检查间隔，为什么没继续发现新分区？	批模式会把 partition.discovery.interval.ms 覆盖为 -1，关闭动态分区检查。
+要启用动态分区检查	Flink Kafka 连接器 3.3.0 中，Kafka 主题扩容后希望流作业不用重启就能发现新分区，应该检查哪个设置？	确认订阅范围覆盖新分区，并将 partition.discovery.interval.ms 设为正值，让数据源定期检查。
+分区检查间隔默认为	Flink Kafka 连接器 3.3.0 中，KafkaSource 默认多久检查一次新分区？把间隔设为零还会继续检查吗？	默认每 5 分钟检查一次。设为零或负数会关闭检查。
+使用 Kafka 消息中的时间戳	Flink Kafka 连接器 3.3.0 中，没有额外指定时间戳提取逻辑时，KafkaSource 默认用什么作为事件时间？	使用 Kafka 消息自带的时间戳。
+Kafka Source 不会自动进入空闲状态	Flink Kafka 连接器 3.3.0 中，KafkaSource 并行度高于分区数，部分子任务没数据导致水位线停滞，如何处理？	可以降低数据源并行度，或在水位线策略中添加空闲超时。多出的子任务不会自动标记为空闲。
+commit.offsets.on.checkpoint 指定	Flink Kafka 连接器 3.3.0 中，只想调整检查点期间是否向 Kafka broker 提交消费位点，应查看哪个配置？	查看 commit.offsets.on.checkpoint，它控制检查点期间是否向 broker 提交位点。
+自动提交功能由 enable.auto.commit	Flink Kafka 连接器 3.3.0 中，未启用 Flink 检查点，Kafka broker 上仍能看到位点周期更新，可能是哪里在提交？	可能是 Kafka 消费者内部的定时自动提交。检查 enable.auto.commit 和 auto.commit.interval.ms。
+不依赖于 broker 上提交的位点	Flink Kafka 连接器 3.3.0 中，只看 Kafka 消费组的已提交位点，能否判断 KafkaSource 故障恢复时一定会从哪里继续读？	不能。提交到 broker 的位点用于监控消费进度，KafkaSource 恢复失败作业不依赖该提交值。
+所有指标都注册在指标组	Flink Kafka 连接器 3.3.0 中，想在 Flink 指标系统里查 Kafka Consumer 原生指标，应该定位到哪个指标组？	查找 KafkaSourceReader.KafkaConsumer 指标组。
+默认此选项设置为 true	Flink Kafka 连接器 3.3.0 中，Kafka Consumer 指标默认会注册到 Flink 吗？想关闭时修改哪项？	默认注册。将 register.consumer.metrics 设为 false 可以关闭注册。
+数据源分片（source split）表示	Flink Kafka 连接器 3.3.0 中，KafkaSource 中一个 source split 对应整个主题还是单个分区？	对应某个主题的单个分区。
+当前消费位点保存为起始消费位点	Flink Kafka 连接器 3.3.0 中，Kafka 源读取器制作快照时，怎样把当前消费进度保存在不可变分片中？	把分片状态中的当前消费位点保存为该分片的起始消费位点。
+分片主动推送给源读取器	Flink Kafka 连接器 3.3.0 中，发现新的 Kafka 分区后，需要源读取器主动请求才会分到分片吗？	不需要。分片枚举器发现新分区后，轮流将分片主动分配给源读取器。
+使用单线程复用	Flink Kafka 连接器 3.3.0 中，同一个 Kafka 源读取器负责多个分区，是否为每个分区独立创建一个 KafkaConsumer？	不是。读取器使用单线程复用模型，用一个 KafkaConsumer 处理多个分区。
+在 KafkaRecordEmitter 中更新	Flink Kafka 连接器 3.3.0 中，KafkaSource 拉取消息后，消息解析和消费进度更新分别在哪里发生？	分片读取器在拉取后解析消息，KafkaRecordEmitter 更新分片的消费进度。
+消息体（value）序列化方法和 topic 的选择方法	Flink Kafka 连接器 3.3.0 中，为 KafkaSink 构建记录序列化逻辑时，只配置消息键的序列化器够吗？	不够。还必须指定消息体的序列化方式和目标主题的选择方式。
+需要使用 setTransactionalIdPrefix	Flink Kafka 连接器 3.3.0 中，KafkaSink 使用 EXACTLY_ONCE 时，Java 构建器通过什么方法设置事务 ID 前缀？	调用 setTransactionalIdPrefix 设置事务 ID 前缀。
+默认情况下 KafkaSink 使用	Flink Kafka 连接器 3.3.0 中，只打开 Flink 检查点，没有设置 KafkaSink 的 DeliveryGuarantee，默认就会精确一次写入吗？	不会。KafkaSink 默认使用 DeliveryGuarantee.NONE。至少一次和精确一次模式都要求开启检查点。
+消息有可能会因 Kafka broker	Flink Kafka 连接器 3.3.0 中，KafkaSink 使用 DeliveryGuarantee.NONE 时可能遇到哪两类交付问题？	Kafka broker 端的问题可能导致消息丢失，Flink 故障可能导致消息重复。
+等待 Kafka 缓冲区中的数据	Flink Kafka 连接器 3.3.0 中，KafkaSink 使用 AT_LEAST_ONCE，检查点时已经等待生产者确认，为什么重启后还可能看到重复消息？	生产者确认无法阻止故障后的数据重放。Flink 重启时可能重新处理已经写入的旧数据，造成重复消息。
+只读取已提交的数据	Flink Kafka 连接器 3.3.0 中，KafkaSink 开启精确一次后，下游只读已提交数据，为什么新记录要等一段时间才可见？	写入使用随检查点提交的事务。下游要等检查点完成才能读到相应记录，可检查检查点间隔和消费者的 isolation.level。
+对不同的应用是唯一的	Flink Kafka 连接器 3.3.0 中，两个独立 Flink 作业都以精确一次模式写 Kafka，能共用事务 ID 前缀吗？	应给不同应用分配唯一的事务 ID 前缀，避免作业间的事务互相干扰。
+远大于 checkpoint 最大间隔	Flink Kafka 连接器 3.3.0 中，精确一次写 Kafka 时，长时间重启可能让未提交事务过期，事务超时应怎样规划？	事务超时应远大于最大检查点间隔与最大重启时间之和，避免未提交事务过期造成数据丢失。
+将 Debezium JSON 和 Avro 消息解析	Flink SQL 读取 Debezium JSON 或 Avro 时，能识别哪些表变更操作？	能将变更解析为 INSERT、UPDATE 和 DELETE。
+分别编码为 DELETE 和 INSERT	一条 SQL 更新写成 Debezium 消息后，下游为何看到先删除再插入？	该格式不会把 UPDATE_BEFORE 和 UPDATE_AFTER 合为一条更新消息，而是分别编码为 DELETE 和 INSERT。
+value.converter.schemas.enable	Debezium JSON 消息体里出现了完整 schema，应该先检查 Kafka Connect 哪项配置？	检查 value.converter.schemas.enable。启用后消息体可以包含 schema 信息。
+debezium-json.schema-include	Debezium JSON 已包含 schema，Flink SQL 表默认能按这种结构解析吗？	默认 debezium-json.schema-include 为 false，应在 WITH 子句中将它设为 true。
+降低解析性能	Debezium JSON 每条消息都携带 schema，对传输内容和解析有什么影响？	会使消息更冗长，并降低解析性能。
+只能保证 at-least-once 的投递语义	Debezium 故障恢复后 Kafka 中出现重复变更，Flink SQL 应配置什么并提供什么键？	将 table.exec.source.cdc-events-duplicate 设为 true，并在源表定义 PRIMARY KEY。故障时至少一次投递可能产生重复事件。
+生成一个额外的有状态算子	开启 Debezium 变更事件去重后，为什么执行计划多了一个有状态算子？	该算子按主键对变更事件去重，生成规范化的 changelog 流。
+被监控表的 REPLICA IDENTITY	Debezium 捕获 PostgreSQL 变更到 Kafka，Flink SQL 无法正确解析更新时，应先核对源表哪项设置？	检查被监控表的 REPLICA IDENTITY 是否为 FULL，默认的 DEFAULT 不满足这里的要求。
+完整包含所有列的之前的值	PostgreSQL 的 REPLICA IDENTITY 设为 FULL 后，Debezium 的更新和删除事件在 before 中能提供什么？	能够提供变更前所有列的完整值。
+parquet.compression=GZIP	通过 Flink SQL 写 Parquet 文件，希望启用 GZIP 压缩，应设置哪个选项？	将 parquet.compression 设为 GZIP。
+映射 timestamp 类型至 int96	Flink 1.20 Parquet 格式中，调整 timestamp 精度会改变文档给出的底层映射吗？	不会。不同精度的 timestamp 都映射到 INT96。

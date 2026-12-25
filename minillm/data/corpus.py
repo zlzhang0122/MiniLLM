@@ -29,7 +29,8 @@ def paragraphs(text, markdown):
                 if re.fullmatch(re.escape(fence[0]) + "{%d,}" % len(fence), line):
                     fence = None
                 continue
-            match = re.match(r"`{3,}|~{3,}", line)
+            # A backtick fence cannot contain backticks in its info string.
+            match = re.match(r"`{3,}(?=[^`]*$)|~{3,}", line)
             if match:
                 fence = match.group()
                 line = ""

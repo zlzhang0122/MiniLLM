@@ -225,7 +225,28 @@ python -m scripts.check_flink_qa check outputs/flink-expanded outputs/flink-comb
 52/53 考查吞吐和延迟，61/62 考查过滤时机和列引用限制，98/99 考查指标定义和通道阻塞，
 104/105 考查并发开销和手动保存点。若另行划分数据集，同源题应放在同一分组。
 
-### 当前完整待审表（260 条）
+### 当前候选共 300 条，分两张表审核
+
+下节的 260 条使用原扩展语料。另有 [40 条连接器候选](data/bigdata/connectors.tsv)，按
+[独立清单](configs/data/flink-connectors.yaml) 固定 Kafka 连接器 v3.3.0 和 Flink release-1.20.0
+格式文档的来源与摘要。两批分别生成审核表、核对原文和导出，避免改变历史训练清单。
+
+```bash
+python scripts/download_flink.py --connectors
+python -m minillm.data.corpus configs/data/flink-connectors.yaml --output outputs/flink-connectors
+python -m minillm.data.review draft outputs/flink-connectors data/bigdata/connectors.tsv --output outputs/flink-connectors.tsv
+python -m scripts.check_flink_qa check outputs/flink-connectors outputs/flink-connectors.tsv --shared-evidence --output outputs/flink-connectors.json
+```
+
+新增语料清洗后有 120 个训练段落，无独立验证或测试分区。原文含历史 API 迁移说明，未审核全文前不宜直接用于继续预训练。
+[本批报告](reports/flink-connectors-v1.json) 覆盖 KafkaSource 与 KafkaSink（29 条）、
+Debezium 变更事件（9 条）和 Parquet 文件格式（2 条）。故障场景由文档推演，未在集群复现。
+第 27～29 题共用同一段事务说明，分别考查数据可见性、事务 ID 隔离和超时预算。
+
+运行 `python -m unittest tests.test_qa_rules` 可复核两批共 300 条候选与原 SFT 数据和三套评测题的归一化查重结果。
+所有候选仍为 pending，近义问题和适用版本需人工审核。
+
+### 扩展语料待审表（260 条）
 
 [架构与执行计划候选表](data/bigdata/architecture.tsv) 新增 39 条，覆盖集群与资源调度（13 条）、
 算子链与分区（7 条）、状态初始化与重分配（7 条）、DataStream 与序列化（6 条）、

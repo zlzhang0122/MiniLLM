@@ -77,6 +77,22 @@ class RuleTests(unittest.TestCase):
             self.assertEqual(check(corpus, combined, base)["flagged"], 0)
             rows = list(read_table(combined, FIELDS))
             self.assertEqual(len(rows), 260)
+
+            connectors = Path(tmp) / "connectors"
+            table = Path(tmp) / "connectors.tsv"
+            build_corpus("configs/data/flink-connectors.yaml", connectors)
+            self.assertEqual(draft(connectors, base / table.name, table), 40)
+            report = check(connectors, table, base, shared_evidence=True)
+            self.assertEqual(report, json.loads(Path("reports/flink-connectors-v1.json").read_text()))
+            self.assertEqual(report["flagged"], 0)
+            rows.extend(read_table(table, FIELDS))
+            self.assertEqual(len(rows), 300)
+            for split in ("validation", "test"):
+                held_out = {key(json.loads(line)["text"]) for line in
+                            (corpus / "cpt" / f"{split}.jsonl").read_text().splitlines()}
+                for part in (connectors / "cpt/train").glob("*.jsonl"):
+                    texts = {key(json.loads(line)["text"]) for line in part.read_text().splitlines()}
+                    self.assertFalse(held_out & texts, split)
             self.assertTrue(all(r["status"] == "pending" and not r["reviewer"] for r in rows))
             prompts = {key(r["prompt"]) for r in rows}
             self.assertEqual(len(prompts), len(rows))

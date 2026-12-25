@@ -1,6 +1,6 @@
 # Flink 1.20 试验语料
 
-raw 保存 Apache Flink release-1.20.0 的原始文档。基础版 11 份文档的来源链接和 SHA-256 见
+除下述独立连接器目录外，raw 保存 Apache Flink release-1.20.0 的原始文档。基础版 11 份文档的来源链接和 SHA-256 见
 [manifest.json](manifest.json)。原文版权归 Apache Software Foundation 及其贡献者所有，
 沿用 [Apache License 2.0](../../LICENSE)，附上游 [NOTICE](NOTICE)。
 
@@ -31,3 +31,11 @@ questions.tsv 是围绕这些文档编写的中文问答，未经领域专家复
 
 [新增候选问答](expanded.tsv) 共 24 条，依据清洗后训练段落编写，未经过专家审核。
 请使用[合并审核流程](../../README.md#flink-扩展语料与合并审核)，不要直接拼入训练集。
+
+
+## 连接器增量语料
+
+raw/connectors 下的 debezium.md、parquet.md 来自 Apache Flink release-1.20.0，
+kafka.md 来自 Apache Flink Kafka Connector v3.3.0，附[连接器上游声明](raw/connectors/NOTICE)。
+原文保留 Apache License 2.0 许可及文件头，[清单](../../configs/data/flink-connectors.yaml) 记录 URL 和原始文件 SHA-256。
+connectors.tsv 的引文来自清洗后的段落，问题和回答按相应版本的文档编写。

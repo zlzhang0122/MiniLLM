@@ -1,0 +1,14 @@
+shard_size: 256
+documents:
+- path: ../../data/bigdata/raw/connectors/kafka.md
+  source: https://raw.githubusercontent.com/apache/flink-connector-kafka/v3.3.0/docs/content.zh/docs/connectors/datastream/kafka.md
+  split: train
+  sha256: 0e7a0029298df468678298a4cc43adee3ab880c68b2a2b650e9831f8226810ed
+- path: ../../data/bigdata/raw/connectors/debezium.md
+  source: https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/connectors/table/formats/debezium.md
+  split: train
+  sha256: cc5380e995922222eef6c748c9b25b11db9ff4a43322ccfa6f99cfd79b5ed8b5
+- path: ../../data/bigdata/raw/connectors/parquet.md
+  source: https://raw.githubusercontent.com/apache/flink/release-1.20.0/docs/content.zh/docs/connectors/table/formats/parquet.md
+  split: train
+  sha256: 78aace879212f3aa3bf2df8d471d931c6df86d8c5635e5f51520df501c5e7cb3

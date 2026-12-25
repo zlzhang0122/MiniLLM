@@ -33,6 +33,10 @@ hidden
 正文"""
         self.assertEqual(list(paragraphs(text, True)), ["参见上文说明 DataStream<String>", "正文"])
 
+    def test_inline_triple_backticks_at_line_start(self):
+        text = "```KafkaSink``` 写入。\n```java\nhidden\n```\n后续正文"
+        self.assertEqual(list(paragraphs(text, True)), ["KafkaSink 写入。", "后续正文"])
+
     def test_holdout_priority_and_shards(self):
         common = "A shared paragraph about Flink checkpoints."
         unique = ["Flink keeps operator state in snapshots.", "Watermarks indicate event time progress."]
