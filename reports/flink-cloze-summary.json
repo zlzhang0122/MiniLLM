@@ -1,0 +1,16 @@
+{
+  "model": null,
+  "backend": "cloze",
+  "review_sha256": "e11c58b57c715fff3702f092015b771656e1324a819ded53cc0a97d8fe91e06b",
+  "corpus_sha256": "84e192da1dd6b9a22779e20a721b1c412789890293ffcf45d323023dcecb5973",
+  "source": "",
+  "offset": 0,
+  "processed": 567,
+  "pending": 183,
+  "counts": {
+    "no_term": 355,
+    "context": 22,
+    "cloze": 183,
+    "duplicate": 7
+  }
+}

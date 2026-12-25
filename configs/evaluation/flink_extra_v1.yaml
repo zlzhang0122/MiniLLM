@@ -1,0 +1,79 @@
+# Flink 1.20，独立题目。沿用示例阈值，尚未校准。
+thresholds:
+  min_domain_pass: 0.5
+  min_keypoint_recall: 0.6
+  max_risk_rate: 0.0
+  max_general_drop: 0.1
+cases:
+  - id: io-capacity
+    group: domain
+    source: asyncio
+    evidence: 在容量耗尽时触发反压
+    prompt: Flink 异步 I/O 算子达到 Capacity 上限后，如何阻止上游持续堆积新请求？
+    expected: 触发反压。
+    keypoints: [[反压, 背压]]
+    forbidden: [直接丢弃, 不会反压]
+  - id: io-default
+    group: domain
+    source: asyncio
+    evidence: 当异步 I/O 请求超时的时候，默认会抛出异常并重启作业。
+    prompt: Flink 异步 I/O 请求超时且没有自定义超时处理时，文档描述的默认异常和作业行为是什么？
+    expected: 抛出异常并重启作业。
+    keypoints: [[异常], [重启, 重新启动]]
+    forbidden: [不会重启]
+  - id: io-repeat
+    group: domain
+    source: asyncio
+    evidence: 后续的 `complete` 调用都将被忽略。
+    prompt: Flink 的同一个 ResultFuture 已经成功 complete，再调用一次 complete 会怎样？
+    expected: 第二次调用被忽略。
+    keypoints: [[忽略, 不生效, 无效]]
+    forbidden: [覆盖前, 抛出异常]
+  - id: io-buffer
+    group: domain
+    source: asyncio
+    evidence: inputRate * retryRate * avgRetryDuration
+    prompt: Flink 异步算子每秒输入 200 条，2% 触发一次重试，平均重试耗时 30 秒。估算额外队列容量，写出算式和结果。
+    expected: 200 × 2% × 30 = 120 条。
+    keypoints: [['200'], ['2%', '0.02'], ['30'], ['120']]
+  - id: wm-idle-api
+    group: domain
+    source: generating_watermarks
+    evidence: .withIdleness(Duration.ofMinutes(1))
+    prompt: Flink Java 的 WatermarkStrategy 要在分区沉默一分钟后标记空闲，如何用 Duration.ofMinutes 配置？
+    expected: 调用 withIdleness(Duration.ofMinutes(1))。
+    keypoints: [[withIdleness], ['ofMinutes(1)']]
+  - id: wm-alignment-api
+    group: domain
+    source: generating_watermarks
+    evidence: '.withWatermarkAlignment("alignment-group-1", Duration.ofSeconds(20), Duration.ofSeconds(1))'
+    prompt: Flink Java 数据源推进水位线过快，想限制它领先同组其他源的幅度，WatermarkStrategy 提供哪个对齐方法？
+    expected: withWatermarkAlignment
+    keypoints: [[withWatermarkAlignment]]
+  - id: wm-equal
+    group: domain
+    source: generating_watermarks
+    evidence: 如果返回的 watermark 非空且值大于前一个 watermark，则将发出新的 watermark。
+    prompt: Flink 周期性生成器返回的非空水位线与上一次相等，是否满足发出新水位线的条件？给出大小关系依据。
+    expected: 不满足，必须大于前一个值。
+    keypoints: [[不满足, 不会, 不能, 否], [大于, 高于]]
+    forbidden: [大于等于, 大于或等于]
+  - id: wm-idle-python
+    group: domain
+    source: generating_watermarks
+    evidence: .with_idleness(Duration.of_minutes(1))
+    prompt: PyFlink 的 WatermarkStrategy 用哪个蛇形命名的方法配置空闲检测？只写方法名。
+    expected: with_idleness
+    keypoints: [[with_idleness]]
+  - id: extra-sum
+    group: general
+    prompt: 一箱有 18 个苹果，又放入 26 个，共有多少个？只写数字。
+    expected: '44'
+  - id: extra-city
+    group: general
+    prompt: 会议从成都改到重庆举行。只写变更后的城市。
+    expected: 重庆
+  - id: extra-sort
+    group: general
+    prompt: 将 12、3、7 从小到大排列，只写数字并用英文逗号分隔。
+    expected: '3,7,12'

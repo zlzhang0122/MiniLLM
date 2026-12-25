@@ -18,6 +18,7 @@ SUITE = Path("configs/evaluation/flink_holdout_v1.yaml")
 class FlinkHoldoutTests(unittest.TestCase):
     def setUp(self):
         self.cases = load_suite(SUITE)["cases"]
+        self.extra = load_suite(SUITE.with_name("flink_extra_v1.yaml"))["cases"]
 
     def test_prompt_isolation(self):
         known = {key(c["prompt"]) for c in load_suite(SUITE.with_name("flink.yaml"))["cases"]}
@@ -29,7 +30,7 @@ class FlinkHoldoutTests(unittest.TestCase):
         for part in ("validation", "test"):
             path = ROOT / "sft" / f"{part}.jsonl"
             known.update(key(json.loads(line)["prompt"]) for line in path.read_text().splitlines())
-        for case in self.cases:
+        for case in self.cases + self.extra:
             prompt = key(case["prompt"])
             self.assertNotIn(prompt, known, case["id"])
             known.add(prompt)
@@ -39,7 +40,7 @@ class FlinkHoldoutTests(unittest.TestCase):
         held = {d["source"]: d["sha256"] for d in docs if d["split"] == "test"}
         trained = {json.loads(line)["source"] for stage in ("cpt", "sft", "dpo")
                    for _, line in training_rows(ROOT, stage)}
-        for case in self.cases:
+        for case in self.cases + self.extra:
             if case["group"] == "domain":
                 topic = case["source"]
                 source = SOURCES[topic]

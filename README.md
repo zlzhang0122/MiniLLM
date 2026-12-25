@@ -560,6 +560,36 @@ python scripts/experiment_flink.py --model "$MODEL" --dataset outputs/datasets/f
 两组逐题关键点判定一致。部分输出截断，例如 wm-interval 在写出方法名之前已用完生成额度。
 本次结果不足以证明回放能改善专业问答或防止长期遗忘。
 
+### 五轮 Flink 增量微调
+
+使用原始快照和本地 Qwen3-0.6B 基座，以下输出目录需为新目录。
+
+```bash
+python -m scripts.continual_flink --model /data/minillm-zhang/Qwen3-0.6B --dataset outputs/datasets/flink-v1 --output outputs/flink-five
+```
+
+[五轮报告](reports/flink-five-v1.json) 使用种子 42 打乱 25 条 SFT 训练问答，每轮新增 5 条，
+从第二轮起随机回放 1 条历史问答。各轮沿用同一 LoRA 权重并重建优化器，单轮训练一个 epoch。
+输出包含每轮实际使用的 JSONL 和独立适配器，不会注册或激活模型。
+first 固定为第一轮的 5 题，test 固定为原始 6 道保留题。new 和 old 随轮次变化，
+分别指当轮新增题和此前所有训练题，损失均在当轮训练后计算。实验未设无回放对照。
+独立生成沿用 holdout v1，基座和各轮均最多生成 64 token。基座与首轮的 wm-reassign
+回答同时声称旧值保留和新值覆盖或替换，关键词规则误判为通过。
+
+[补充题集](configs/evaluation/flink_extra_v1.yaml) 另含 8 道专业题和 3 道通用题，
+未计入五轮报告。与 holdout v1 共用测试文档，可通过 benchmark_qwen3.py 的 --suite 单独运行。
+
+### 从训练原文提取待审填空题
+
+```bash
+python -m scripts.generate_flink_qa outputs/flink-expanded-v1 --cloze-only --limit 2000 --exclude reports/flink-ai-review.tsv --output outputs/flink-cloze
+python -m scripts.check_flink_qa check outputs/flink-expanded-v1 outputs/flink-cloze/review.tsv --output outputs/flink-cloze/check.json
+```
+
+该模式无需加载模型。它从符合筛选条件的训练段落中遮盖技术名称，排除部分上下文不完整的题目。
+[生成统计](reports/flink-cloze-summary.json) 对应 567 个段落和 [183 条待审题](reports/flink-cloze-review.tsv)。
+原文匹配不能保证答案唯一，审核时还需检查缺失的前提和代码片段。所有题目保持 pending，未参与训练。
+
 ### Qwen3 分片与流式读取
 
 每个训练阶段可以单独选择原有的 `train.jsonl` 或 `train/` 目录。两者并存会报错。
