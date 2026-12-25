@@ -1,0 +1,394 @@
+{
+  "review_sha256": "dcf37dd34a381b4c131eded64d4d2ce930bd9f7447b8e37bee29e4bbf28d9f51",
+  "corpus_sha256": "84e192da1dd6b9a22779e20a721b1c412789890293ffcf45d323023dcecb5973",
+  "rows": 55,
+  "flagged": 0,
+  "counts": {},
+  "results": [
+    {
+      "number": 1,
+      "prompt": "Flink 的 KeySelector 每次为同一条订单随机选一个分区键，违反了什么要求？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 2,
+      "prompt": "Flink 状态包含敏感数据，TTL 到期后即使后台尚未物理清理也不应读到它。应选哪种可见性？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 3,
+      "prompt": "Flink 作业开启状态 TTL 后从之前未开启 TTL 的快照恢复，出现 StateMigrationException，应先核对什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 4,
+      "prompt": "Flink 启用 TTL 的 MapState 要存入 null，但值序列化器不支持 null，怎样适配？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 5,
+      "prompt": "Flink 设置 ExternalizedCheckpointRetention.DELETE_ON_CANCELLATION 后，手动取消和作业失败对检查点保留有何区别？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 6,
+      "prompt": "Flink 的 RocksDB 后端把计时器放在堆上后，计时器状态和普通键控状态都能异步快照吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 7,
+      "prompt": "Flink TaskManager 的 JVM 堆没有耗尽，使用 RocksDB 时进程却被 YARN 因内存超限终止，应检查什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 8,
+      "prompt": "Flink 已开启增量检查点，为什么有时某个任务的上传量还是很大？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 9,
+      "prompt": "Flink 窗口中想用 ReduceFunction 直接把订单对象聚合成金额数字，输入输出类型不同能否这样做？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 10,
+      "prompt": "Flink 窗口加入 Evictor 后为何不能再依靠预聚合减少待处理元素？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 11,
+      "prompt": "Flink 的一个 task slot 是不是最多只能执行一个算子？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 12,
+      "prompt": "Flink 默认是否允许同一个作业里不同 task 的 subtask 共享 slot？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 13,
+      "prompt": "Flink Job 集群为何可能启动较慢，更适合什么作业？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 14,
+      "prompt": "Flink 执行环境默认并行度为 8，某个算子单独设置为 3，该算子采用哪个值？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 15,
+      "prompt": "Flink 想在系统层面统一指定所有执行环境的默认并行度，应修改哪个配置项？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 16,
+      "prompt": "Flink 带状态作业从旧快照恢复时改了最大并行度，为什么会出现兼容性问题？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 17,
+      "prompt": "Flink 使用 FileProcessingMode.PROCESS_CONTINUOUSLY 监控文件，为什么只追加一行也可能重复处理旧记录？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 18,
+      "prompt": "Flink 用 fromCollection 创建流时，能否在一个集合里混放不同类型的元素？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 19,
+      "prompt": "Flink 网络输出希望优先提高吞吐量，setBufferTimeout(-1) 会怎样改变刷新时机？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 20,
+      "prompt": "Flink 想降低输出延迟，为什么不建议把缓冲区超时直接设为 0？有哪些可试的值？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 21,
+      "prompt": "Flink 集合数据源能否靠提高并行度来加速读取？它还有哪些序列化要求？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 22,
+      "prompt": "Flink 流水线包含自定义状态，怎样在小型测试集群验证故障恢复？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 23,
+      "prompt": "Flink 两张表分别由不同的 TableEnvironment 创建，能否直接在同一条查询里做 join 或 union？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 24,
+      "prompt": "Flink 用 .proctime 后缀在 schema 中声明处理时间属性时，能否直接复用已有字段？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 25,
+      "prompt": "Flink Java 中用 TableEnvironment 执行 EXPLAIN，调用哪个方法？成功和失败分别如何反馈？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 26,
+      "prompt": "Flink SQL 想按订单号去重，每组仅留一行，如何用排名函数表达？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 27,
+      "prompt": "Flink SQL 用时间属性做去重排序时，如何在保留最早记录和保留最后记录之间切换？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 28,
+      "prompt": "Flink SQL 先排除无效订单，再筛出总金额超过阈值的商家，应分别在哪个子句写条件？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 29,
+      "prompt": "Flink SQL 按商家分组后，能直接在 HAVING 中引用未分组的订单金额列吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 30,
+      "prompt": "Flink SQL 多表连接时，想按更新频率调整 FROM 中的表顺序，需要注意什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 31,
+      "prompt": "Flink 1.20 的普通外连接只写金额大于阈值的非等值关联条件，能否执行？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 32,
+      "prompt": "Flink 1.20 用 UNNEST 展开数组时，能否通过 WITH ORDINALITY 同时生成元素序号？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 33,
+      "prompt": "Flink SQL 把订单表与拆分明细的表函数做内连接时，一个订单如何对应多条明细？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 34,
+      "prompt": "在 Flink 1.20 SQL Client 中使用 MATCH_RECOGNIZE 需要额外安装模式识别依赖吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 35,
+      "prompt": "Flink SQL 的 MATCH_RECOGNIZE 有一个模式变量未在 DEFINE 中写条件，它还能匹配输入行吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 36,
+      "prompt": "Flink SQL 模式 (A B) 中间出现一条既不属于 A 也不属于 B 的记录，能跳过它继续这次匹配吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 37,
+      "prompt": "Flink SQL 为何拒绝 PATTERN (A? B*)，即使实际输入中有很多 A 和 B？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 38,
+      "prompt": "Flink SQL 模式识别中，量词默认偏向匹配更多行还是更少行？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 39,
+      "prompt": "Flink SQL 模式识别中，能否在 LAST 的第一个参数里同时计算 A.price 与 B.tax 的和？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 40,
+      "prompt": "Flink SQL 使用 SKIP TO LAST 跳转到一个可选模式变量，但该次匹配中没有行映射到它，会怎样？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 41,
+      "prompt": "Flink 1.20 流式 SQL 能否在同一个 SELECT 里分别按最近三行和最近十行计算两个 OVER 聚合？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 42,
+      "prompt": "Flink SQL 字符串常量中含有单引号，如何在 SELECT 中表示 It's me？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 43,
+      "prompt": "Flink 默认配置下，前一个 checkpoint 运行时间已经超过触发间隔，下一个何时开始？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 44,
+      "prompt": "Flink 使用 RocksDB 时频繁刷新 MemTable，写入成了瓶颈且无法增加内存，可尝试调整哪个参数？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 45,
+      "prompt": "Flink 开启本地恢复后，主副本和本地副本中只有一份写成功，检查点一定能成功吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 46,
+      "prompt": "Flink 恢复任务时找到了匹配的本地状态，但读取本地副本报错，接下来会怎样？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 47,
+      "prompt": "Flink 的本地副本只含部分任务状态时，是直接放弃全部本地状态吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 48,
+      "prompt": "Flink 作业的一台 TaskManager 丢失后，其上各任务的本地恢复副本还能用吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 49,
+      "prompt": "Flink 1.20 想启用 Task 本地恢复，需要把哪个配置项设为什么值？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 50,
+      "prompt": "Flink 1.20 使用非对齐检查点时，可以依靠 Task 本地恢复加速吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 51,
+      "prompt": "Flink 固定延时重启策略会一直重试直到作业恢复吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 52,
+      "prompt": "Flink 故障率重启策略按作业启动以来累计失败次数决定何时停止吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 53,
+      "prompt": "Flink 作业短时间内反复失败，指数延迟重启如何减轻外部服务的压力？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 54,
+      "prompt": "Flink 重启一个 Region 时发现需要消费的上游数据已经损坏，是否只重启当前 Region 就够了？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 55,
+      "prompt": "Flink 的 ExecutionMode 在 STREAM 和 BATCH 下对数据交换方式有何影响？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    }
+  ]
+}

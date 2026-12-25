@@ -100,7 +100,7 @@ hidden
                     seen.add(text)
         table = self.root / "review.tsv"
         first = base / "candidates.tsv"
-        self.assertEqual(draft(self.output, first, table, also=[base / "expanded.tsv", base / "engineering.tsv"]), 58)
+        self.assertEqual(draft(self.output, first, table, also=[base / "expanded.tsv", base / "engineering.tsv"]), 88)
         known = {key(json.loads(line)["prompt"]) for p in (base / "sft").glob("*.jsonl")
                  for line in p.read_text().splitlines()}
         for row in read_table(table, FIELDS):

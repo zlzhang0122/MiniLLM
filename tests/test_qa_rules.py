@@ -9,6 +9,19 @@ from scripts.check_flink_qa import benchmark, check
 
 
 class RuleTests(unittest.TestCase):
+    def test_engineering_report(self):
+        from minillm.data.review import draft
+
+        base = Path("data/bigdata")
+        report = json.loads(Path("reports/flink-engineering-v3.json").read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus"
+            review = Path(tmp) / "review.tsv"
+            build_corpus("configs/data/flink-expanded.yaml", corpus)
+            self.assertEqual(draft(corpus, base / "engineering.tsv", review), 55)
+            self.assertEqual(check(corpus, review, base), report)
+            self.assertEqual(report["flagged"], 0)
+
     def test_api_and_intervals(self):
         evidence = "调用 setInterval(n)，单位是毫秒。"
         prompt = "如何设置 1.5 秒的定时器？"
