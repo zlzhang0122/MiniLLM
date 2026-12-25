@@ -1,0 +1,299 @@
+{
+  "review_sha256": "5a4dd4e09c57f7817fdb33740c66cc02b441a9436324c5a556cbe9f85499fc43",
+  "corpus_sha256": "84e192da1dd6b9a22779e20a721b1c412789890293ffcf45d323023dcecb5973",
+  "rows": 40,
+  "flagged": 0,
+  "counts": {},
+  "results": [
+    {
+      "number": 1,
+      "prompt": "Flink 使用 HashMapStateBackend 时，把可变对象写入状态后还能放心复用它吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 2,
+      "prompt": "Flink 切换到 EmbeddedRocksDBStateBackend 后排查键比较问题，应只检查 Java 的 equals 和 hashCode 吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 3,
+      "prompt": "Flink RocksDB 的 ListState 一直追加成功，为什么积累到特别大后下一次读取却可能失败？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 4,
+      "prompt": "Flink 从堆状态后端切到 EmbeddedRocksDBStateBackend 后，状态能放下了，为什么吞吐上限可能降低？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 5,
+      "prompt": "Flink 接入常规监控后看不到 RocksDB 本地指标，能直接判定监控系统异常吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 6,
+      "prompt": "Flink 长期运行的 RocksDB 作业一直做增量快照，依赖的旧快照文件会无限累积吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 7,
+      "prompt": "Flink 网络带宽受限时，从 RocksDB 增量快照恢复为什么可能比从全量快照恢复更慢？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 8,
+      "prompt": "Flink 恢复瓶颈在 CPU 或本地 IO 时，RocksDB 增量快照能省掉哪一步工作？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 9,
+      "prompt": "Flink 已使用 RocksDB，怎样在配置文件中打开增量检查点？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 10,
+      "prompt": "Flink 开启增量快照后 Web UI 的 Checkpointed Data Size 骤降，能据此认定完整状态也缩小了吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 11,
+      "prompt": "Flink 默认内存管理下，每个任务槽的 RocksDB 可用内存按整个 TaskManager 的托管内存计算吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 12,
+      "prompt": "Flink 启用托管内存后，框架会直接接管 RocksDB 的每次本地内存分配吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 13,
+      "prompt": "Flink 同一任务槽内多个 RocksDB 实例怎样共同限制主要内存开销？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 14,
+      "prompt": "Flink RocksDB 托管内存中，默认分给写缓冲区的比例是多少？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 15,
+      "prompt": "Flink 想把 RocksDB 的 high-prio-pool-ratio 降到零来腾出缓存，可能造成什么问题？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 16,
+      "prompt": "Flink 启用共享缓存和写缓冲区管理后，为什么 RocksDBOptionsFactory 里设置的 block cache 大小没生效？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 17,
+      "prompt": "Flink 希望保留 RocksDB 共享缓存机制，但按任务槽固定预算，不随托管内存变化，应该看什么配置？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 18,
+      "prompt": "Flink 专家调优时想直接用 ColumnFamilyOptions 控制 RocksDB 内存，需要关闭哪项管理功能？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 19,
+      "prompt": "Flink 少量计时器迁到堆上后性能有所提升，推广到大量计时器前应考虑哪些代价？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 20,
+      "prompt": "Flink TaskManager 内存充足、业务堆需求不高，RocksDB 受内存限制时优先尝试哪项调整？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 21,
+      "prompt": "Flink 输入速率没变，增加多种独立状态后 RocksDB 为什么可能需要更多内存才能保持原有性能？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 22,
+      "prompt": "Flink 启用 Changelog 后，已经上传的状态变更日志在什么条件下可以截断？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 23,
+      "prompt": "Flink 启用 Changelog 做容量评估时，TaskManager 为什么可能需要额外内存？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 24,
+      "prompt": "Flink 拉长 Changelog 的周期性物化间隔，为什么故障后的恢复时间可能增加？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 25,
+      "prompt": "Flink 任务因写入状态变更日志受到反压，Web UI 上会显示什么状态？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 26,
+      "prompt": "Flink 反压下希望用非对齐检查点缩短耗时，检查点语义和并发数有什么前提？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 27,
+      "prompt": "Flink 压测时关闭检查点得到的无反压吞吐量，能直接用于开启检查点的生产容量规划吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 28,
+      "prompt": "Flink 外部存储短时变慢，写入端出现临时反压，是否一定需要立即扩容？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 29,
+      "prompt": "Flink 故障恢复期间输入一直在增长，估算追赶积压所需的额外资源时应考虑哪些因素？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 30,
+      "prompt": "Flink 键控状态的检查点开启压缩后，扩缩容时为什么可以只解压分配到的键组？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 31,
+      "prompt": "Flink 调整快照压缩开关后，为什么 RocksDB 增量快照没有随之变化？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 32,
+      "prompt": "Flink 任务把状态快照写入分布式存储后，向 JobManager 发送完整状态还是存储位置？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 33,
+      "prompt": "Flink 故障后任务调度到新节点，JobManager 怎样让新任务找到分布式存储里的状态？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 34,
+      "prompt": "Flink 启用任务本地恢复后，为什么仍要把主快照写入分布式存储？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 35,
+      "prompt": "Flink 排查恢复问题时，发现本地状态副本与主副本的字节表示不同，能直接认定损坏吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 36,
+      "prompt": "Flink HashMapStateBackend 开启键控状态本地恢复后，为什么本地磁盘写入增加？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 37,
+      "prompt": "Flink 多个作业同时失败且指数延迟重启参数相同，怎样减少它们集中在同一时刻重试的情况？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 38,
+      "prompt": "Flink 想修改任务故障后的恢复范围，应该查看哪个故障恢复策略配置项？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 39,
+      "prompt": "Flink 采用 Region 故障恢复策略时，是否每次故障都只重启一个 Region？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 40,
+      "prompt": "Flink 某个 Region 重启后，它的下游任务本身没有报错，为什么下游 Region 也要重启？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    }
+  ],
+  "shared_evidence": [
+    [
+      7,
+      8
+    ],
+    [
+      17,
+      18
+    ]
+  ]
+}

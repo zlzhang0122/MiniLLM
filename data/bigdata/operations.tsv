@@ -1,0 +1,41 @@
+quote	prompt	response
+重用这些对象数据是不安全的	Flink 使用 HashMapStateBackend 时，把可变对象写入状态后还能放心复用它吗？	不能。该后端在堆中以对象形式保存数据，复用这些对象可能影响已保存的状态。
+key 之间的比较是以字节序的形式进行	Flink 切换到 EmbeddedRocksDBStateBackend 后排查键比较问题，应只检查 Java 的 equals 和 hashCode 吗？	还要检查键的序列化结果。RocksDB 按序列化后的字节序比较键，不使用 Java 的 equals 或 hashCode。
+但是会在下一次获取数据时失败	Flink RocksDB 的 ListState 一直追加成功，为什么积累到特别大后下一次读取却可能失败？	合并操作可能让累积值超过 RocksDB JNI 单个值的字节数组大小限制。追加时未报错，读取合并值时仍可能失败。
+所有的读写都必须序列化、反序列化操作	Flink 从堆状态后端切到 EmbeddedRocksDBStateBackend 后，状态能放下了，为什么吞吐上限可能降低？	读写状态需要序列化和反序列化，相比直接访问堆内对象会引入额外开销。
+可以使用一些 RocksDB 的本地指标(metrics)，但默认是关闭的	Flink 接入常规监控后看不到 RocksDB 本地指标，能直接判定监控系统异常吗？	不能。RocksDB 本地指标默认关闭，应先确认是否已启用所需指标。
+增量链条不会一直增长	Flink 长期运行的 RocksDB 作业一直做增量快照，依赖的旧快照文件会无限累积吗？	不会一直累积。RocksDB 的 compaction 会合并 SST 文件，增量快照会定期重设起点，过期文件随后逐步清理。
+sst 文件之间可能存在数据重叠	Flink 网络带宽受限时，从 RocksDB 增量快照恢复为什么可能比从全量快照恢复更慢？	不同 SST 文件中的数据可能重叠，恢复时需要下载的数据量可能更大，网络瓶颈会放大这部分耗时。
+直接基于 sst 文件加载	Flink 恢复瓶颈在 CPU 或本地 IO 时，RocksDB 增量快照能省掉哪一步工作？	可以直接加载 SST 文件，省去解析 Flink 统一快照格式并重建本地 RocksDB 数据表的工作。
+execution.checkpointing.incremental: true	Flink 已使用 RocksDB，怎样在配置文件中打开增量检查点？	设置 execution.checkpointing.incremental 为 true。
+Checkpointed Data Size 只代表增量上传的数据量	Flink 开启增量快照后 Web UI 的 Checkpointed Data Size 骤降，能据此认定完整状态也缩小了吗？	不能。该指标此时只表示本次增量上传的数据量，不能直接当作完整快照大小。
+默认将 RocksDB 的可用内存配置为任务管理器的单槽（per-slot）托管内存量	Flink 默认内存管理下，每个任务槽的 RocksDB 可用内存按整个 TaskManager 的托管内存计算吗？	按单个任务槽的托管内存额度计算，不能把整个 TaskManager 的额度都算给一个槽。
+Flink 并不直接控制 RocksDB 的 native 内存分配	Flink 启用托管内存后，框架会直接接管 RocksDB 的每次本地内存分配吗？	不会。Flink 在任务槽级别配置 RocksDB，使其按托管内存预算使用内存，实际的本地内存分配由 RocksDB 完成。
+同一个任务槽上的所有 RocksDB 实例使用共享的 cache	Flink 同一任务槽内多个 RocksDB 实例怎样共同限制主要内存开销？	它们共享缓存和写缓冲区管理器，对块缓存、索引及布隆过滤器、MemTable 的内存开销设置上限。
+state.backend.rocksdb.memory.write-buffer-ratio，默认值 0.5	Flink RocksDB 托管内存中，默认分给写缓冲区的比例是多少？	state.backend.rocksdb.memory.write-buffer-ratio 默认为 0.5，即 50%。
+防止索引和过滤器被频繁踢出缓存	Flink 想把 RocksDB 的 high-prio-pool-ratio 降到零来腾出缓存，可能造成什么问题？	索引和过滤器可能频繁被逐出缓存，影响性能。默认优先为它们分配块缓存的 10%。
+覆盖用户在 PredefinedOptions 和 RocksDBOptionsFactory 中对 block cache 和 write buffer 进行的配置	Flink 启用共享缓存和写缓冲区管理后，为什么 RocksDBOptionsFactory 里设置的 block cache 大小没生效？	共享内存管理机制会覆盖 PredefinedOptions 和 RocksDBOptionsFactory 中的块缓存及写缓冲区配置。
+state.backend.rocksdb.memory.fixed-per-slot/state.backend.rocksdb.memory.fixed-per-tm	Flink 希望保留 RocksDB 共享缓存机制，但按任务槽固定预算，不随托管内存变化，应该看什么配置？	使用 state.backend.rocksdb.memory.fixed-per-slot 指定每槽固定预算，并确保 JVM 外有足够的内存。
+通过 ColumnFamilyOptions 配置 RocksDB	Flink 专家调优时想直接用 ColumnFamilyOptions 控制 RocksDB 内存，需要关闭哪项管理功能？	把 state.backend.rocksdb.memory.managed 设为 false，再用 ColumnFamilyOptions 配置，并自行保证 JVM 外内存充足。
+基于堆的计时器可能会增加 checkpointing 时间	Flink 少量计时器迁到堆上后性能有所提升，推广到大量计时器前应考虑哪些代价？	堆计时器可能增加检查点耗时，而且容量受可用内存限制，无法扩展到内存之外。
+尝试提高性能的第一步应该是增加托管内存的大小	Flink TaskManager 内存充足、业务堆需求不高，RocksDB 受内存限制时优先尝试哪项调整？	先尝试增加托管内存额度，例如提高托管内存比例，再评估性能是否改善。
+它需要自己写缓冲区	Flink 输入速率没变，增加多种独立状态后 RocksDB 为什么可能需要更多内存才能保持原有性能？	每个状态对应独立的列族，各列族都需要写缓冲区。状态种类变多会增加写缓冲区需求。
+相关的changelog 将会被截断	Flink 启用 Changelog 后，已经上传的状态变更日志在什么条件下可以截断？	状态后端会定期在后台生成快照，快照成功上传后，相应的状态变更日志才会被截断。
+使用更多内存来缓存状态变更	Flink 启用 Changelog 做容量评估时，TaskManager 为什么可能需要额外内存？	TaskManager 需要缓存状态变更，这部分缓存会增加内存用量。
+changelog 可能会变得冗长	Flink 拉长 Changelog 的周期性物化间隔，为什么故障后的恢复时间可能增加？	state.changelog.periodic-materialize.interval 会影响待重放日志的长度。积累的日志越长，恢复时重放可能越耗时。
+如果 task 因写状态变更而被反压	Flink 任务因写入状态变更日志受到反压，Web UI 上会显示什么状态？	任务会显示为忙碌，颜色为红色。因此看到忙碌也要考虑状态变更写入受阻的可能。
+只有一个并发检查点	Flink 反压下希望用非对齐检查点缩短耗时，检查点语义和并发数有什么前提？	需要使用 exactly-once 检查点，并且只允许一个并发检查点。
+基准点应该在开启 checkpointing 来建立	Flink 压测时关闭检查点得到的无反压吞吐量，能直接用于开启检查点的生产容量规划吗？	不宜直接使用。检查点会占用网络带宽等资源，应在开启检查点时建立容量基准。
+临时反压通常是允许的	Flink 外部存储短时变慢，写入端出现临时反压，是否一定需要立即扩容？	不一定。外部系统短暂减速、负载峰值或追赶积压时，临时反压可以是正常的流量控制。
+在故障恢复时需要加载到新 TaskManager 中的状态大小	Flink 故障恢复期间输入一直在增长，估算追赶积压所需的额外资源时应考虑哪些因素？	考虑恢复耗时和恢复速度，尤其是新 TaskManager 需要加载的状态量。恢复期间积累的输入需要靠额外处理能力追赶。
+每个 key-groups 可以单独解压缩	Flink 键控状态的检查点开启压缩后，扩缩容时为什么可以只解压分配到的键组？	压缩按 key-group 粒度进行，各键组可以独立解压。
+压缩选项对增量快照没有影响	Flink 调整快照压缩开关后，为什么 RocksDB 增量快照没有随之变化？	增量快照使用 RocksDB 的内部格式，其压缩不受这个开关控制，文档描述的默认内部格式使用 Snappy 压缩。
+收集所有 tasks 的句柄	Flink 任务把状态快照写入分布式存储后，向 JobManager 发送完整状态还是存储位置？	发送描述状态存储位置的句柄。JobManager 收集所有任务的句柄并组装成检查点对象。
+将句柄发送回相应的 tasks	Flink 故障后任务调度到新节点，JobManager 怎样让新任务找到分布式存储里的状态？	JobManager 打开最近的检查点对象，把对应的状态句柄发给任务，任务据此从分布式存储恢复状态。
+本地存储不能确保节点故障下的持久性	Flink 启用任务本地恢复后，为什么仍要把主快照写入分布式存储？	本地副本无法保证节点故障后的持久性，也无法保证其他节点能访问并重新分配状态。
+它们不需要相同字节	Flink 排查恢复问题时，发现本地状态副本与主副本的字节表示不同，能直接认定损坏吗？	不能。本地副本可以采用与主副本不同的存储格式，不要求字节完全相同。
+将状态复制到本地文件	Flink HashMapStateBackend 开启键控状态本地恢复后，为什么本地磁盘写入增加？	该实现会把键控状态复制到本地文件，带来额外的写入开销和磁盘空间占用。
+抖动因子也会让这些作业分散在不同的时间重启	Flink 多个作业同时失败且指数延迟重启参数相同，怎样减少它们集中在同一时刻重试的情况？	利用重启延迟的抖动因子，让不同作业的重启时间分散开。
+jobmanager.execution.failover-strategy 配置项	Flink 想修改任务故障后的恢复范围，应该查看哪个故障恢复策略配置项？	查看 Flink 配置文件中的 jobmanager.execution.failover-strategy。
+需要重启的最小 Region 集合	Flink 采用 Region 故障恢复策略时，是否每次故障都只重启一个 Region？	不保证。该策略尝试找出恢复所需的最小 Region 集合，可能需要重启多个 Region。
+需要重启的 Region 的下游 Region 也需要重启	Flink 某个 Region 重启后，它的下游任务本身没有报错，为什么下游 Region 也要重启？	非确定性计算或数据分发可能让重新生成的结果分区内容发生变化。下游也需要重启以保证数据一致性。

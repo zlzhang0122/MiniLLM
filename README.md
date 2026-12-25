@@ -242,6 +242,24 @@ python -m scripts.check_flink_qa check outputs/flink-expanded outputs/flink-137.
 137 条均待人工审核。测试按归一化问题与现有 SFT 三个分区以及 flink、flink_holdout_v1、
 flink_extra_v1 三套评测题查重，仍需人工检查近义题。审核后从合并表导出，避免重复导入旧批次。
 
+### 合并状态后端、反压和故障恢复问答
+
+[运维候选表](data/bigdata/operations.tsv) 新增 40 条。第 1～10 题涉及状态读写和增量快照，
+第 11～21 题涉及内存及计时器，第 22～29 题涉及 Changelog、反压和容量规划，
+第 30～40 题涉及压缩、本地恢复和重启策略。[本批检查报告](reports/flink-operations-v1.json)
+中第 7、8 题对比网络与 CPU 或 IO 瓶颈，第 17、18 题区分固定预算与手动管理列族内存。
+
+沿用上一节的 137 条待审表，追加新题并核对全部 177 条。保留原表以便追溯。
+
+```bash
+python -m minillm.data.review draft outputs/flink-expanded data/bigdata/operations.tsv --output outputs/flink-operations-v1.tsv
+( set -C; cat outputs/flink-137.tsv > outputs/flink-177.tsv && tail -n +2 outputs/flink-operations-v1.tsv >> outputs/flink-177.tsv )
+python -m scripts.check_flink_qa check outputs/flink-expanded outputs/flink-177.tsv --shared-evidence --output outputs/flink-177.json
+```
+
+人工复核时请留意第 106 题和第 166 题。前者考查恢复后为什么需要预留资源，后者追问如何估算追赶积压的资源需求。
+从最新合并表审核后导出，避免重复导入前几批。
+
 ### 用本地 Qwen3 批量生成 Flink 待审题
 
 先构建上节扩展语料。指定本地基座或适配器目录，从清洗后的训练段落中出题。

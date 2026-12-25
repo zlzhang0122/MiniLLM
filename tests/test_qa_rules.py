@@ -52,7 +52,7 @@ class RuleTests(unittest.TestCase):
                     changed.append(number)
             self.assertEqual(changed, [3, 13, 16, 17, 28, 76, 97])
 
-    def test_streaming_candidates(self):
+    def test_combined_candidates(self):
         from minillm.data.builder import key
         from minillm.data.review import FIELDS, draft, known_prompts, read_table
         from minillm.evaluation.suite import load_suite
@@ -60,17 +60,22 @@ class RuleTests(unittest.TestCase):
         base = Path("data/bigdata")
         with tempfile.TemporaryDirectory() as tmp:
             corpus = Path(tmp) / "corpus"
-            batch = Path(tmp) / "streaming.tsv"
             build_corpus("configs/data/flink-expanded.yaml", corpus)
-            self.assertEqual(draft(corpus, base / "streaming.tsv", batch), 31)
-            report = check(corpus, batch, base, shared_evidence=True)
-            self.assertEqual(report, json.loads(Path("reports/flink-streaming-v1.json").read_text()))
             original = Path("reports/flink-semantic-v1.tsv")
             combined = Path(tmp) / "combined.tsv"
-            combined.write_text(original.read_text() + batch.read_text().split("\n", 1)[1])
+            combined.write_text(original.read_text())
+            for name, count in (("streaming", 31), ("operations", 40)):
+                with self.subTest(batch=name):
+                    batch = Path(tmp) / f"{name}.tsv"
+                    self.assertEqual(draft(corpus, base / batch.name, batch), count)
+                    report = check(corpus, batch, base, shared_evidence=True)
+                    expected = Path(f"reports/flink-{name}-v1.json")
+                    self.assertEqual(report, json.loads(expected.read_text()))
+                    with combined.open("a", encoding="utf-8") as stream:
+                        stream.write(batch.read_text().split("\n", 1)[1])
             self.assertEqual(check(corpus, combined, base)["flagged"], 0)
             rows = list(read_table(combined, FIELDS))
-            self.assertEqual(len(rows), 137)
+            self.assertEqual(len(rows), 177)
             self.assertTrue(all(r["status"] == "pending" and not r["reviewer"] for r in rows))
             prompts = {key(r["prompt"]) for r in rows}
             self.assertEqual(len(prompts), len(rows))
