@@ -2,7 +2,7 @@
 
 import argparse
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from minillm.data.incremental import file_digest
@@ -28,19 +28,25 @@ def benchmark(suite):
                 recall=1-flagged_good/len(results), results=results)
 
 
-def check(corpus, review, existing):
+def check(corpus, review, existing, shared_evidence=False):
     index = evidence_index(corpus)
     rows = list(read_table(review, FIELDS))
     if not rows:
         raise ValueError("审核表为空")
+    groups = defaultdict(list)
     for number, row in enumerate(rows, 1):
+        groups[row["evidence"]].append(number)
         if (row["source"], row["sha256"]) not in index.get(row["evidence"], []):
             raise ValueError(f"第 {number} 条的原文或来源不符")
     results = audit(rows, existing)
     counts = Counter(flag.split(":")[0] for r in results for flag in r["flags"])
-    return dict(review_sha256=file_digest(review), corpus_sha256=file_digest(corpus / "manifest.json"),
+    report = dict(review_sha256=file_digest(review), corpus_sha256=file_digest(corpus / "manifest.json"),
                 rows=len(rows), flagged=sum(bool(r["flags"]) for r in results),
                 counts=dict(counts), results=results)
+    shared = [numbers for numbers in groups.values() if len(numbers) > 1]
+    if shared_evidence:
+        report["shared_evidence"] = shared
+    return report
 
 
 def main():
@@ -51,6 +57,7 @@ def main():
         cmd.set_defaults(func=func)
         cmd.add_argument("--output", type=Path, required=True)
         if func is check:
+            cmd.add_argument("--shared-evidence", action="store_true", help="列出共用证据段落的题号，从 1 开始")
             cmd.add_argument("corpus", type=Path)
             cmd.add_argument("review", type=Path)
             cmd.add_argument("--existing", type=Path, default=Path("data/bigdata"))

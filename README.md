@@ -194,7 +194,16 @@ python -m minillm.data.review draft outputs/flink-expanded data/bigdata/candidat
 这是完整语料。若历史训练使用旧逐行切分，增量训练的精确去重可能无法识别重新分段的同一内容。
 合并审核表共 106 条待审问答，其中 [73 条工程场景题](data/bigdata/engineering.tsv) 覆盖状态恢复、内存排查、窗口、数据源、Table API、SQL 模式识别、故障重启、火焰图排障和检查点调优。新增的 18 题已通过[规则检查](reports/flink-engineering-v4.json)，仍需人工审核。
 命令支持重复传入 `--also`。问题重复、回答为空或引文无法唯一定位时停止生成。
-请按下节审核，导出时使用同一扩展语料目录。
+可用下列命令复现[合并检查报告](reports/flink-combined-v1.json)。
+
+```bash
+python -m scripts.check_flink_qa check outputs/flink-expanded outputs/flink-combined.tsv --shared-evidence --output outputs/flink-combined-v1.json
+```
+
+106 条均通过来源与规则检查，仍为 pending。shared_evidence 按审核表数据行从 1 编号，
+列出共用同一段原文的题组。请成对复核多表连接（21、63）、火焰图（29、95）、
+输出缓冲（52、53）、聚合过滤（61、62）、屏障对齐（98、99）和检查点并发（104、105）。
+共用证据不计为重复问题。人工审核后再导出，使用同一扩展语料目录。
 
 ### 用本地 Qwen3 批量生成 Flink 待审题
 

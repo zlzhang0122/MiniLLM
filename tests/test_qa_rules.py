@@ -22,6 +22,14 @@ class RuleTests(unittest.TestCase):
             self.assertEqual(check(corpus, review, base), report)
             self.assertEqual(report["flagged"], 0)
 
+            combined = Path(tmp) / "combined.tsv"
+            extra = [base / "expanded.tsv", base / "engineering.tsv"]
+            self.assertEqual(draft(corpus, base / "candidates.tsv", combined, also=extra), 106)
+            result = check(corpus, combined, base, shared_evidence=True)
+            self.assertEqual(result, json.loads(Path("reports/flink-combined-v1.json").read_text()))
+            self.assertEqual(result["flagged"], 0)
+            self.assertEqual(len(result["shared_evidence"]), 6)
+
     def test_api_and_intervals(self):
         evidence = "调用 setInterval(n)，单位是毫秒。"
         prompt = "如何设置 1.5 秒的定时器？"
