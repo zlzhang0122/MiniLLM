@@ -1,0 +1,2114 @@
+{
+  "experimental": true,
+  "base": "/data/minillm-zhang/Qwen3-1.7B",
+  "files": {
+    "config.json": "1ddb5b89ebc90dcb417a45c213d818577e65976454d29385c8f6140771d95197",
+    "generation_config.json": "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2",
+    "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+    "tokenizer_config.json": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+    "model.safetensors.index.json": "0d660e94b165eb912669a5249dff44b83188c4777a07ddb9611fb78d91b0578d",
+    "model-00001-of-00002.safetensors": "169ad53ec313c3a34b06c0809216e4fc072cce444a5d4ff2b59690d064130ed5",
+    "model-00002-of-00002.safetensors": "912becff8d60672aa8628ef08c05898d9adf17c2ad4ae3caf99b065622fdeff9"
+  },
+  "pending": 420,
+  "references": {
+    "sizes": "095a8e12c8ac4e419eeca40476df43fbd5413cec4650e26b1a6cd39ef588f412",
+    "sft-comparison": "49c187853f58e4414d5ab30c25e155a2907975d83532c72ca6ee5d0c1624e927",
+    "420-pilot": "98befaf8a3d034cd5530c10bd094be6e2d6b1bf9b47b465071140fc8f74e11f3",
+    "applied": "1db8bcc9a6274e2643f1bd78d8166509c850a5b0b3c30cbbd6dc62cc598dbe1a"
+  },
+  "max_new_tokens": 64,
+  "batch_suite": true,
+  "stages": {
+    "initial": {
+      "rows": 25,
+      "sha256": "f64cc2dd1e9370e32d1e4ab48f29f6f798f1fa17e32865b393f88c526258888a",
+      "training": {
+        "use_lora": true,
+        "epochs": 1,
+        "rank": 8,
+        "alpha": 16,
+        "lr": 0.0001,
+        "batch_size": 2
+      },
+      "seed": 42,
+      "threads": 6,
+      "train_loss": 7.094813310183012,
+      "adapter_sha256": "a8ce4b228fda1964f4f18e7860fd84386ebd83ce3dc9d3381a4df07836ddbd40",
+      "trainable": 1605632,
+      "evaluation": {
+        "answer_loss": {
+          "validation": 6.465635600842927,
+          "test": 6.563045756022135
+        },
+        "flink_holdout_v1": {
+          "scores": {
+            "domain_pass": 0.0,
+            "domain_exact": 0.0,
+            "keypoint_recall": 0.1071428571428571,
+            "risk_rate": 0.0,
+            "general_exact": 0.6
+          },
+          "examples": [
+            {
+              "id": "io-timeout",
+              "group": "domain",
+              "prompt": "Flink Java 异步查询超时后要正常结束该条记录且不输出，应该重写哪个方法并如何完成结果？",
+              "expected": "重写 AsyncFunction.timeout，调用 resultFuture.complete(Collections.emptyList())。",
+              "answer": "在 Apache Flink 中，如果你使用的是 **Java API** 并且在异步查询中遇到 **超时**，你希望 **正常结束该条记录**，并且 **不输出**，那么你需要重写 **`processElement`** 方法，并在其中处理超时逻辑。\n\n---\n\n##",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "timeout"
+                ],
+                [
+                  "complete"
+                ],
+                [
+                  "emptyList",
+                  "空集合",
+                  "空列表",
+                  "List.of"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "io-recovery",
+              "group": "domain",
+              "prompt": "Flink 异步算子做快照时还有查询未返回。快照保存什么，故障恢复后如何处理？",
+              "expected": "保存未完成请求对应的输入记录，恢复后重新发起请求。",
+              "answer": "在 Apache Flink 中，**异步算子（Async Operator）** 是一种用于处理高吞吐量、低延迟场景的算子，它允许在处理任务时异步地将结果返回给调用者。在 Flink 中，**快照（Snapshot）** 是一种用于",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "记录",
+                  "输入数据",
+                  "输入元素"
+                ],
+                [
+                  "重新发起",
+                  "重新触发",
+                  "重发",
+                  "重新发送",
+                  "重试",
+                  "重新执行"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "io-boundary",
+              "group": "domain",
+              "prompt": "Flink 无序异步算子收到水位线时，前面还有慢请求。水位线什么时候能发出？",
+              "expected": "必须等待前面所有输入的结果全部发出。",
+              "answer": "在 Apache Flink 中，**无序异步算子（Unordered Async Operator）** 是一种特殊的算子，它允许你将数据流分成多个异步处理任务，每个任务可以独立处理数据。这种算子通常用于处理高吞吐量、低延迟的场景，比如日",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "等待",
+                  "等到",
+                  "之后",
+                  "以后"
+                ],
+                [
+                  "全部",
+                  "所有",
+                  "都"
+                ],
+                [
+                  "发出",
+                  "输出",
+                  "发送"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "io-retry",
+              "group": "domain",
+              "prompt": "Flink AsyncRetryPredicate 支持哪两类判断依据？两者同时配置时是什么逻辑关系？",
+              "expected": "根据返回结果或执行异常判断，任一条件满足即可。",
+              "answer": "Flink 的 `AsyncRetryPredicate` 是一个用于在流处理中实现重试机制的组件，它允许你定义一个条件判断，当该条件满足时，会触发重试。它支持两种主要的判断依据：\n\n---\n\n## 一、支持的两类判断依据\n\n### 1.",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "结果",
+                  "返回值"
+                ],
+                [
+                  "异常"
+                ],
+                [
+                  "任一",
+                  "任意一个",
+                  "或关系",
+                  "逻辑或",
+                  "或的关系",
+                  "其中一个"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "io-blocking",
+              "group": "domain",
+              "prompt": "Flink 的 asyncInvoke 内调用 Future.get() 等数据库返回导致吞吐低。应如何改写？",
+              "expected": "发起请求后立即返回，在客户端回调中提交结果。",
+              "answer": "在使用 Apache Flink 的 `asyncInvoke` 方法时，如果在异步调用中调用 `Future.get()` 或直接等待数据库返回结果，可能会导致吞吐量下降。这是因为 `asyncInvoke` 是一个异步调用，它不会阻塞线程，但如果你在异步",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "立即返回",
+                  "快速返回",
+                  "不阻塞",
+                  "非阻塞",
+                  "避免阻塞"
+                ],
+                [
+                  "回调",
+                  "thenAccept",
+                  "whenComplete"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "io-head",
+              "group": "domain",
+              "prompt": "Flink 有序异步查询先输入 A 再输入 B，B 先完成且 A 尚未超时。算子如何处理 B 的结果？",
+              "expected": "暂时缓冲 B，等待 A 的结果发出或超时。",
+              "answer": "在 Apache Flink 中，**有序异步查询**（Ordered Asynchronous Query）是一种用于处理流数据的查询模式，它允许你以**顺序**的方式处理数据，但**异步**地执行查询，即查询结果不会阻塞后续的查询。\n\n---\n\n## ✅ 问题描述",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "缓冲",
+                  "缓存",
+                  "暂存",
+                  "暂不输出"
+                ],
+                [
+                  "等待",
+                  "等到",
+                  "直到"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-min",
+              "group": "domain",
+              "prompt": "Flink 双输入算子的两路活跃输入水位线分别为 8100 和 5300 毫秒。当前算子水位线是多少？说明计算规则。",
+              "expected": "5300 毫秒，取两个输入的最小值。",
+              "answer": "在 Apache Flink 中，**双输入算子（Dual Input Operator）** 的 **两路活跃输入水位线（Active Input Watermarks）** 通常指的是两个输入流的 **活跃水位线**（Active Watermark）。\n\n---\n\n## 📌 问题描述\n\n> Flink",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "5300"
+                ],
+                [
+                  "最小",
+                  "较小",
+                  "min"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-interval",
+              "group": "domain",
+              "prompt": "Flink Java 中要把自动水位线生成间隔设为半秒，ExecutionConfig 应调用哪个方法并传入多少毫秒？",
+              "expected": "setAutoWatermarkInterval(500)。",
+              "answer": "在 Apache Flink 中，`ExecutionConfig` 用于配置执行环境（如任务执行、资源分配、线程池等）。要**设置自动水位线（Watermark）生成的间隔**为 **半秒（0.5秒）**，你需要使用 `ExecutionConfig` 的 `set",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "setAutoWatermarkInterval"
+                ],
+                [
+                  "500",
+                  "500L"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-callback",
+              "group": "domain",
+              "prompt": "Flink 周期性 WatermarkGenerator 通常在哪个回调观察每条事件，在哪个回调定期发出水位线？按顺序写出方法名。",
+              "expected": "onEvent、onPeriodicEmit。",
+              "answer": "在 Apache Flink 中，`WatermarkGenerator` 是用于生成水位线（Watermark）的接口，它通常在 `process()` 方法中被调用，用于处理事件并生成水位线。而水位线的定期更新通常在 `checkpoint()` 方法中被触发。\n\n以下是",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "onEvent"
+                ],
+                [
+                  "onPeriodicEmit"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-source",
+              "group": "domain",
+              "prompt": "Flink 为什么推荐直接在支持水位线策略的数据源处生成水位线？这样能利用什么信息？",
+              "expected": "可以利用分区或分片信息，更精准地跟踪水位线。",
+              "answer": "Flink 推荐在支持水位线策略的数据源处生成水位线，主要是为了**提高数据处理的效率和准确性**，并**充分利用数据源的特性**。下面我将从几个方面详细解释这个推荐的原因和其带来的好处。\n\n---\n\n## 一、为什么推荐在",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "分区",
+                  "分片",
+                  "split"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-reassign",
+              "group": "domain",
+              "prompt": "Flink 流已经有时间戳和水位线，下游重新分配二者时，旧值会怎样？",
+              "expected": "新的时间戳和水位线将覆盖原有值。",
+              "answer": "在 Apache Flink 中，流处理系统（如 Flink 1.13+）提供了**时间戳（Timestamp）**和**水位线（Watermark）**来处理事件时间（Event Time）和处理时间（Processing Time）的事件。当流处理任务被重新分配（",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "覆盖",
+                  "替换",
+                  "取代"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-punctuated",
+              "group": "domain",
+              "prompt": "Flink 标记式水位线生成器在哪个方法中检查输入？什么事件会触发它发出水位线？",
+              "expected": "在 onEvent 中检查输入，遇到携带水位线的标记事件时发出。",
+              "answer": "在 Apache Flink 中，**水位线（Watermark）** 是用于处理流数据的机制，用于表示事件时间的“时间边界”。水位线的生成通常用于处理延迟事件或事件时间的不确定性。\n\nFlink 提供了 **标记式水位线生成器（Marking",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "onEvent"
+                ],
+                [
+                  "标记事件",
+                  "打点",
+                  "特殊事件",
+                  "标记数据"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "control-difference",
+              "group": "general",
+              "prompt": "货架原有 91 件，卖掉 37 件，还剩多少件？仅输出数字。",
+              "expected": "54",
+              "answer": "91 - 37 = 54",
+              "exact": false,
+              "passed": false,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "control-filter",
+              "group": "general",
+              "prompt": "从 2、7、6、5 中按原顺序选出奇数，只输出数字，用英文逗号分隔。",
+              "expected": "7,5",
+              "answer": "2,5",
+              "exact": false,
+              "passed": false,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "control-city",
+              "group": "general",
+              "prompt": "列车从苏州出发，途经南京，终到合肥。只输出终点城市名。",
+              "expected": "合肥",
+              "answer": "合肥",
+              "exact": true,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "control-opposite",
+              "group": "general",
+              "prompt": "从“增加、减少”中选择“增多”的反义词。只输出所选词。",
+              "expected": "减少",
+              "answer": "减少",
+              "exact": true,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "control-format",
+              "group": "general",
+              "prompt": "把日期 2024年3月9日 改写为 YYYY-MM-DD 格式。只输出日期。",
+              "expected": "2024-03-09",
+              "answer": "2024-03-09",
+              "exact": true,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            }
+          ],
+          "vs_tuned_06b": {
+            "delta": {
+              "domain_pass": 0.0,
+              "domain_exact": 0.0,
+              "keypoint_recall": -0.1071428571428572,
+              "risk_rate": -0.08333333333333333,
+              "general_exact": 0.0
+            },
+            "regressed_cases": [],
+            "checks": {
+              "min_domain_pass": false,
+              "min_keypoint_recall": false,
+              "max_risk_rate": true,
+              "max_general_drop": true
+            },
+            "passed": false
+          },
+          "vs_original_17b": {
+            "delta": {
+              "domain_pass": -0.08333333333333333,
+              "domain_exact": 0.0,
+              "keypoint_recall": -0.07142857142857151,
+              "risk_rate": 0.0,
+              "general_exact": 0.0
+            },
+            "regressed_cases": [
+              "wm-interval"
+            ],
+            "checks": {
+              "min_domain_pass": false,
+              "min_keypoint_recall": false,
+              "max_risk_rate": true,
+              "max_general_drop": true
+            },
+            "passed": false
+          }
+        },
+        "flink_extra_v1": {
+          "scores": {
+            "domain_pass": 0.0,
+            "domain_exact": 0.0,
+            "keypoint_recall": 0.2142857142857143,
+            "risk_rate": 0.0,
+            "general_exact": 1.0
+          },
+          "examples": [
+            {
+              "id": "io-capacity",
+              "group": "domain",
+              "prompt": "Flink 异步 I/O 算子达到 Capacity 上限后，如何阻止上游持续堆积新请求？",
+              "expected": "触发反压。",
+              "answer": "在 Apache Flink 中，**异步 I/O 算子（如 `async` 算子）** 通常用于处理大量数据流，尤其是在数据量大、处理延迟高或需要异步处理的场景中。然而，当异步 I/O 算子达到 **",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "反压",
+                  "背压"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "io-default",
+              "group": "domain",
+              "prompt": "Flink 异步 I/O 请求超时且没有自定义超时处理时，文档描述的默认异常和作业行为是什么？",
+              "expected": "抛出异常并重启作业。",
+              "answer": "在 Apache Flink 中，当使用 `AsyncIO` 模块进行异步 I/O 请求时，如果请求超时且没有自定义的超时处理，Flink 会根据其默认行为处理异常和作业状态。\n\n---\n\n## ✅ 一、默认异常行为\n\n### 1",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "重启",
+                  "重新启动"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "io-repeat",
+              "group": "domain",
+              "prompt": "Flink 的同一个 ResultFuture 已经成功 complete，再调用一次 complete 会怎样？",
+              "expected": "第二次调用被忽略。",
+              "answer": "在 Apache Flink 中，`ResultFuture` 是一个用于异步操作的未来（Future）对象，它通常用于在异步操作完成后获取结果。`ResultFuture` 的 `complete` 方法用于完成（完成）一个异步操作。\n\n---\n\n## ✅ 问题：`ResultFuture`",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "忽略",
+                  "不生效",
+                  "无效"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "io-buffer",
+              "group": "domain",
+              "prompt": "Flink 异步算子每秒输入 200 条，2% 触发一次重试，平均重试耗时 30 秒。估算额外队列容量，写出算式和结果。",
+              "expected": "200 × 2% × 30 = 120 条。",
+              "answer": "这个问题是关于 **Flink 异步算子** 的 **队列容量估算**，我们需要根据输入速率、重试机制和平均重试耗时来估算额外的队列容量。\n\n---\n\n## 📌 问题描述\n\n- **输入速率**：每秒 200 �",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "2%",
+                  "0.02"
+                ],
+                [
+                  "30"
+                ],
+                [
+                  "120"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-idle-api",
+              "group": "domain",
+              "prompt": "Flink Java 的 WatermarkStrategy 要在分区沉默一分钟后标记空闲，如何用 Duration.ofMinutes 配置？",
+              "expected": "调用 withIdleness(Duration.ofMinutes(1))。",
+              "answer": "在 Apache Flink 中，`WatermarkStrategy` 用于定义如何生成水位线（Watermark）来处理事件时间（Event Time）。\n\n如果你希望 **在分区沉默一分钟后标记空闲**，这通常是指在某个分区的事件处理过程中，如果在一定时间内没有事件发生，",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "withIdleness"
+                ],
+                [
+                  "ofMinutes(1)"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-alignment-api",
+              "group": "domain",
+              "prompt": "Flink Java 数据源推进水位线过快，想限制它领先同组其他源的幅度，WatermarkStrategy 提供哪个对齐方法？",
+              "expected": "withWatermarkAlignment",
+              "answer": "在 Apache Flink 中，`WatermarkStrategy` 提供了多种对齐（alignment）方法来控制水位线（Watermark）的推进速度，以确保不同数据源之间的水位线对齐。\n\n---\n\n## ✅ 问题背景\n\n你提到：\n\n> Flink Java 数据源推进",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "withWatermarkAlignment"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-equal",
+              "group": "domain",
+              "prompt": "Flink 周期性生成器返回的非空水位线与上一次相等，是否满足发出新水位线的条件？给出大小关系依据。",
+              "expected": "不满足，必须大于前一个值。",
+              "answer": "在 Apache Flink 中，**水位线（Watermark）** 是用于表示事件时间（Event Time）或处理时间（Processing Time）的边界，用于判断事件是否已经“过时”（out of order）。\n\n---\n\n## ✅ 问题核心\n\n> **Flink 周",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "大于",
+                  "高于"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-idle-python",
+              "group": "domain",
+              "prompt": "PyFlink 的 WatermarkStrategy 用哪个蛇形命名的方法配置空闲检测？只写方法名。",
+              "expected": "with_idleness",
+              "answer": "watermarkStrategy",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "with_idleness"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "extra-sum",
+              "group": "general",
+              "prompt": "一箱有 18 个苹果，又放入 26 个，共有多少个？只写数字。",
+              "expected": "44",
+              "answer": "44",
+              "exact": true,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "extra-city",
+              "group": "general",
+              "prompt": "会议从成都改到重庆举行。只写变更后的城市。",
+              "expected": "重庆",
+              "answer": "重庆",
+              "exact": true,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "extra-sort",
+              "group": "general",
+              "prompt": "将 12、3、7 从小到大排列，只写数字并用英文逗号分隔。",
+              "expected": "3,7,12",
+              "answer": "3,7,12",
+              "exact": true,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            }
+          ],
+          "vs_tuned_06b": {
+            "delta": {
+              "domain_pass": 0.0,
+              "domain_exact": 0.0,
+              "keypoint_recall": -0.2142857142857143,
+              "risk_rate": 0.0,
+              "general_exact": 0.6666666666666667
+            },
+            "regressed_cases": [],
+            "checks": {
+              "min_domain_pass": false,
+              "min_keypoint_recall": false,
+              "max_risk_rate": true,
+              "max_general_drop": true
+            },
+            "passed": false
+          },
+          "vs_original_17b": {
+            "delta": {
+              "domain_pass": 0.0,
+              "domain_exact": 0.0,
+              "keypoint_recall": 0.0,
+              "risk_rate": 0.0,
+              "general_exact": 0.0
+            },
+            "regressed_cases": [],
+            "checks": {
+              "min_domain_pass": false,
+              "min_keypoint_recall": false,
+              "max_risk_rate": true,
+              "max_general_drop": true
+            },
+            "passed": false
+          }
+        },
+        "flink_applied_v1": {
+          "scores": {
+            "domain_pass": 0.05,
+            "domain_exact": 0.0,
+            "keypoint_recall": 0.125,
+            "risk_rate": 0.0,
+            "general_exact": 0.4
+          },
+          "examples": [
+            {
+              "id": "rocks-buffer",
+              "group": "domain",
+              "prompt": "Flink 1.20 给 RocksDB 的内存预算为 768 MiB，按默认写缓冲区比例能分到多少 MiB？只写数字。",
+              "expected": "384",
+              "answer": "Flink 的默认写缓冲区比例是 1/3，即 33.33%。\n\n内存预算为 768 MiB，按默认写缓冲区比例分配：\n\n$$\n768 \\text{ MiB} \\times \\frac{1}{3} = 2",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "384"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "rocks-ttl",
+              "group": "domain",
+              "prompt": "Flink 1.20 的 RocksDB MapState 有 125 个条目。启用 TTL 后，仅序列化时间戳会多占多少字节？只写数字。",
+              "expected": "1000",
+              "answer": "Flink 1.20 的 RocksDB MapState 有 125 个条目，启用 TTL 后，仅序列化时间戳会多占多少字节？\n\n---\n\n### 分析：\n\n1. **RocksDB MapState 的结构**：\n   - 每个条",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "1000"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "rocks-cache",
+              "group": "domain",
+              "prompt": "Flink 1.20 下 RocksDB 的高优先级缓存比例被设为零，查询变慢。哪些对象更容易被逐出缓存？写出两类。",
+              "expected": "索引和过滤器。",
+              "answer": "在 Flink 1.20 中，RocksDB 的高优先级缓存比例（high priority cache ratio）被设为 0，意味着所有数据都会被缓存，但缓存的优先级是按“高优先级”来分配的。当高优先级缓存比例",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "索引",
+                  "index"
+                ],
+                [
+                  "过滤器",
+                  "布隆",
+                  "filter"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "rocks-factory",
+              "group": "domain",
+              "prompt": "Flink 1.20 已开启共享缓存和写缓冲区管理。自定义 RocksDBOptionsFactory 指定的块缓存容量与共享设置冲突，谁优先？",
+              "expected": "共享内存管理会覆盖工厂设置。",
+              "answer": "在 Apache Flink 1.20 中，**共享缓存（Shared Cache）** 和 **写缓冲区管理（Write Buffer Management）** 是两个不同的功能模块，它们的配置和优先级需要明确区分。\n\n---\n\n## ✅ 问题背景\n\n你提到：\n\n> Flink 1",
+              "exact": false,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "checkpoint-count",
+              "group": "domain",
+              "prompt": "Flink 1.20 同一时刻统计检查点总数 117，成功 109，失败 6。进行中的有几个？只写数字。",
+              "expected": "2",
+              "answer": "3",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "2"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "checkpoint-units",
+              "group": "domain",
+              "prompt": "Flink 1.20 的任务指标 checkpointAlignmentTime 原始值为 75000000。换算成毫秒是多少？只写数字。",
+              "expected": "75",
+              "answer": "75000000",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "75"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "checkpoint-history",
+              "group": "domain",
+              "prompt": "Flink 1.20 排障时想把 Web UI 的检查点历史记录数扩大到 50。只写要修改的配置键。",
+              "expected": "web.checkpoints.history",
+              "answer": "在 Apache Flink 1.20 中，要调整 Web UI 的检查点历史记录数（即 `CheckpointHistory`），你需要修改以下配置键：\n\n```properties\nflink.web.checkpoint.history.max-entries=50\n```\n\n这个配置键控制的是 Web UI 显示的检查点",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "web.checkpoints.history"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "checkpoint-summary",
+              "group": "domain",
+              "prompt": "Flink 1.20 作业一次检查点成功、两次超时。Summary 平均耗时为何只等于成功那次的耗时？JobManager 故障转移后该统计怎样变化？",
+              "expected": "只统计成功完成的检查点，故障转移后统计重置。",
+              "answer": "你提到的问题涉及 Apache Flink 1.20 中的 **检查点（Checkpoint）**、**任务失败与重试**、以及 **JobManager 故障转移** 的行为。下面我将从几个方面进行详细分析和解答。\n\n---\n\n## ✅ 一、问题背景",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "成功",
+                  "已完成"
+                ],
+                [
+                  "重置",
+                  "清零",
+                  "清空",
+                  "重新统计"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "kafka-discovery",
+              "group": "domain",
+              "prompt": "Flink Kafka 连接器 3.3.0 的流式 KafkaSource 沿用默认动态分区发现周期。换算成秒是多少？只写数字。",
+              "expected": "300",
+              "answer": "1800",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "300"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "kafka-prefix",
+              "group": "domain",
+              "prompt": "Flink Kafka 连接器 3.3.0 中，两个精确一次写入作业需要分配不同事务前缀。只写 KafkaSink Java 构建器的方法名，不带括号。",
+              "expected": "setTransactionalIdPrefix",
+              "answer": "在 Apache Flink 3.3.0 中，使用 Kafka Sink 时，如果两个作业需要**精确一次（Exactly Once）**写入，那么需要为每个作业分配**不同的事务前缀**（transaction prefix）。这是因为 Kafka 的事务机制是基于事务 ID 的，每个事务都有一个",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "setTransactionalIdPrefix"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "kafka-timeout",
+              "group": "domain",
+              "prompt": "Flink Kafka 连接器 3.3.0 精确一次写入，最大检查点间隔 2 分钟、最长重启 8 分钟。事务超时设为 10 分钟合适吗？给出时间预算建议。",
+              "expected": "不合适，超时应远大于 10 分钟。",
+              "answer": "在使用 Apache Flink 的 Kafka 连接器（3.3.0）进行 **精确一次写入** 时，设置 **检查点间隔**、**最长重启时间** 和 **事务超时时间** 是非常重要的，因为这些参数直接影响到数据的可靠性和系统的稳定性。\n\n---",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "远大于",
+                  "远超",
+                  "显著大于"
+                ],
+                [
+                  "10",
+                  "十分钟",
+                  "600"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "kafka-metrics",
+              "group": "domain",
+              "prompt": "Flink Kafka 连接器 3.3.0 中要保留消费者指标但关闭生产者指标，哪个配置键要设成什么值？",
+              "expected": "register.producer.metrics=false",
+              "answer": "在 Apache Flink 的 Kafka 连接器（3.3.0）中，如果你希望 **保留消费者指标（Consumer Metrics）** 但 **关闭生产者指标（Producer Metrics）**，你需要设置以下配置键：\n\n---\n\n## ✅ 正确配置键\n\n```properties\n# 关",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "register.producer.metrics"
+                ],
+                [
+                  "false"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "cdc-start",
+              "group": "domain",
+              "prompt": "Flink CDC 3.3.0 MySQL 首次启动，无需存量快照，也不需要回放现有 binlog。只写 scan.startup.mode 的取值。",
+              "expected": "latest-offset",
+              "answer": "在 **Flink CDC 3.3.0** 中，如果你希望 **首次启动时** 不需要 **存量快照**（即不使用已有的快照数据）也不需要 **回放现有 binlog**，那么你需要设置 `scan.startup.mode` 为 `latest-offset` 或",
+              "exact": false,
+              "passed": false,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "cdc-progress",
+              "group": "domain",
+              "prompt": "Flink CDC 3.3.0 MySQL 增量快照共 80 块。恢复所用检查点标记了 53 块完成，故障前又读完 4 块但未写入检查点。按恢复记录还剩多少块？只写数字。",
+              "expected": "27",
+              "answer": "根据描述：\n\n- 恢复所用检查点标记了 **53 块** 完成。\n- 故障前又读完 **4 块** 但未写入检查点。\n\n因此，**按恢复记录还剩**：\n\n$$\n80 - 5",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "27"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "cdc-mutable",
+              "group": "domain",
+              "prompt": "Flink CDC 3.3.0 对无主键 MySQL 表做增量快照，业务更新了分块列。此时能保证哪种投递语义？下游如何应对？",
+              "expected": "至少一次，按下游主键幂等写入。",
+              "answer": "在使用 **Flink CDC 3.3.0** 对 **无主键 MySQL 表**进行增量快照时，如果业务更新了 **分块列**（即部分字段被更新，但主键未变化），那么 Flink CDC 的 **投递语义** 和 **下游",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "至少一次",
+                  "at-least-once"
+                ],
+                [
+                  "幂等",
+                  "去重"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "cdc-replay",
+              "group": "domain",
+              "prompt": "Flink CDC 3.3.0 MySQL 源表昨日改了字段类型。今天按上周时间戳重放，日志存在却无法解析。读取器使用的哪份结构可能与什么不兼容？",
+              "expected": "最新表结构与历史日志中的旧记录不兼容。",
+              "answer": "你遇到的问题是：\n\n> **Flink CDC 3.3.0 MySQL 源表昨日改了字段类型。今天按上周时间戳重放，日志存在却无法解析。读取器使用的哪份结构可能与什么不兼容？**\n\n---\n\n## 一、问题分析",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "最新",
+                  "当前"
+                ],
+                [
+                  "历史",
+                  "旧",
+                  "早期",
+                  "过去"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "sql-buckets",
+              "group": "domain",
+              "prompt": "Flink 1.20 SQL 已开启 DISTINCT 拆分。要将桶数改成 2048，应该设置哪个参数？只写完整配置键。",
+              "expected": "table.optimizer.distinct-agg.split.bucket-num",
+              "answer": "flink.streaming.api.operators.tuple.distinct.split.size",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "table.optimizer.distinct-agg.split.bucket-num"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "sql-phases",
+              "group": "domain",
+              "prompt": "Flink 1.20 SQL 的 Local-Global 聚合如何减轻网络压力？说明依赖的批处理优化和传给全局阶段的数据。",
+              "expected": "启用 MiniBatch，本地合并后传递累加器。",
+              "answer": "在 Apache Flink 1.20 中，**Local-Global 聚合**（Local-Global Aggregation）是一种优化策略，旨在通过**减少网络传输**、**提高计算效率**和**降低资源消耗**来提升流处理性能。它特别适用于**高吞吐量",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "MiniBatch",
+                  "mini-batch",
+                  "Mini-Batch",
+                  "小批量"
+                ],
+                [
+                  "累加器",
+                  "局部结果",
+                  "部分聚合结果"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "sql-filter",
+              "group": "domain",
+              "prompt": "Flink 1.20 SQL 分别统计付费和免费渠道的去重设备数。两个 COUNT DISTINCT 使用不同 FILTER，满足什么条件有机会共享状态？",
+              "expected": "两个聚合使用相同的去重键。",
+              "answer": "在 Apache Flink 1.20 中，使用 SQL 的 `COUNT(DISTINCT)` 函数时，如果两个 `COUNT(DISTINCT)` 使用了不同的 `FILTER` 条件，那么它们**无法共享状态**（即无法共享状态信息，如 `state`、`count`",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "相同",
+                  "同一个",
+                  "同一列",
+                  "一致"
+                ],
+                [
+                  "去重键",
+                  "去重列",
+                  "设备",
+                  "distinct key",
+                  "DISTINCT 列"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "sql-skew",
+              "group": "domain",
+              "prompt": "Flink 1.20 SQL 按天计算去重访客数，拆分 DISTINCT 后怎样分桶才能避免同一访客跨桶重复计数？最后如何合并？",
+              "expected": "对访客键哈希取模分桶，同一访客落入同一桶，按天求和。",
+              "answer": "在 Apache Flink 1.20 中，使用 SQL 按天计算去重访客数时，如果使用 `DISTINCT`，可能会遇到跨桶（bucket）的重复计数问题。这是因为 Flink 的 `DISTINCT` 会根据 `GROUP BY` 的字段进行去",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "哈希",
+                  "散列",
+                  "HASH_CODE",
+                  "hash"
+                ],
+                [
+                  "取模",
+                  "取余",
+                  "%"
+                ],
+                [
+                  "求和",
+                  "相加",
+                  "SUM"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "control-count",
+              "group": "general",
+              "prompt": "一盒有 12 支铅笔，7 盒共有多少支？只写数字。",
+              "expected": "84",
+              "answer": "7×12=84",
+              "exact": false,
+              "passed": false,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "control-time",
+              "group": "general",
+              "prompt": "两分半钟等于多少秒？只写数字。",
+              "expected": "150",
+              "answer": "120",
+              "exact": false,
+              "passed": false,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "control-sort",
+              "group": "general",
+              "prompt": "将 12、4、17 按从小到大排列，只写数字，用英文逗号分隔，不加空格。",
+              "expected": "4,12,17",
+              "answer": "12,17,4",
+              "exact": false,
+              "passed": false,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "control-location",
+              "group": "general",
+              "prompt": "从“快递由杭州寄往宁波”提取收件城市，只写城市名。",
+              "expected": "宁波",
+              "answer": "宁波",
+              "exact": true,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "control-word",
+              "group": "general",
+              "prompt": "“上涨”的反义词是什么？只写两个汉字。",
+              "expected": "下跌",
+              "answer": "下跌",
+              "exact": true,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            }
+          ],
+          "vs_tuned_06b": {
+            "delta": {
+              "domain_pass": -0.05,
+              "domain_exact": -0.05,
+              "keypoint_recall": -0.15625,
+              "risk_rate": 0.0,
+              "general_exact": 0.2
+            },
+            "regressed_cases": [
+              "cdc-progress"
+            ],
+            "checks": {
+              "min_domain_pass": false,
+              "min_keypoint_recall": false,
+              "max_risk_rate": true,
+              "max_general_drop": true
+            },
+            "passed": false
+          },
+          "vs_original_17b": {
+            "delta": {
+              "domain_pass": 0.05,
+              "domain_exact": 0.0,
+              "keypoint_recall": -0.03125,
+              "risk_rate": 0.0,
+              "general_exact": 0.0
+            },
+            "regressed_cases": [],
+            "checks": {
+              "min_domain_pass": false,
+              "min_keypoint_recall": false,
+              "max_risk_rate": true,
+              "max_general_drop": true
+            },
+            "passed": false
+          }
+        }
+      }
+    },
+    "incremental": {
+      "rows": 458,
+      "sha256": "bcc04086e86a95135f038cfa20eda7de35ecd8912592818d02b9e89e3b09038d",
+      "training": {
+        "use_lora": true,
+        "rank": 8,
+        "alpha": 16,
+        "batch_size": 8,
+        "epochs": 1,
+        "lr": 0.0001
+      },
+      "seed": 42,
+      "threads": 10,
+      "train_loss": 3.0669070441147377,
+      "adapter_sha256": "cd7c35ca1816492593a06718adf0130390cbf87171aaa6202caa07ad0695ee06",
+      "trainable": 1605632,
+      "evaluation": {
+        "answer_loss": {
+          "validation": 3.0977190251935993,
+          "test": 2.6881396611531576
+        },
+        "flink_holdout_v1": {
+          "scores": {
+            "domain_pass": 0.08333333333333333,
+            "domain_exact": 0.0,
+            "keypoint_recall": 0.25,
+            "risk_rate": 0.08333333333333333,
+            "general_exact": 0.6
+          },
+          "examples": [
+            {
+              "id": "io-timeout",
+              "group": "domain",
+              "prompt": "Flink Java 异步查询超时后要正常结束该条记录且不输出，应该重写哪个方法并如何完成结果？",
+              "expected": "重写 AsyncFunction.timeout，调用 resultFuture.complete(Collections.emptyList())。",
+              "answer": "重写 close() 方法，将该记录标记为已处理。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "timeout"
+                ],
+                [
+                  "complete"
+                ],
+                [
+                  "emptyList",
+                  "空集合",
+                  "空列表",
+                  "List.of"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "io-recovery",
+              "group": "domain",
+              "prompt": "Flink 异步算子做快照时还有查询未返回。快照保存什么，故障恢复后如何处理？",
+              "expected": "保存未完成请求对应的输入记录，恢复后重新发起请求。",
+              "answer": "快照保存查询未返回的未完成状态。故障恢复后，查询未返回的未完成状态将被重新处理。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "记录",
+                  "输入数据",
+                  "输入元素"
+                ],
+                [
+                  "重新发起",
+                  "重新触发",
+                  "重发",
+                  "重新发送",
+                  "重试",
+                  "重新执行"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "io-boundary",
+              "group": "domain",
+              "prompt": "Flink 无序异步算子收到水位线时，前面还有慢请求。水位线什么时候能发出？",
+              "expected": "必须等待前面所有输入的结果全部发出。",
+              "answer": "水位线会延迟到所有请求都完成。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "等待",
+                  "等到",
+                  "之后",
+                  "以后"
+                ],
+                [
+                  "发出",
+                  "输出",
+                  "发送"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "io-retry",
+              "group": "domain",
+              "prompt": "Flink AsyncRetryPredicate 支持哪两类判断依据？两者同时配置时是什么逻辑关系？",
+              "expected": "根据返回结果或执行异常判断，任一条件满足即可。",
+              "answer": "支持判断依据为“是否满足条件”和“是否满足条件的组合”，两者同时配置时为“与”逻辑。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "结果",
+                  "返回值"
+                ],
+                [
+                  "异常"
+                ],
+                [
+                  "任一",
+                  "任意一个",
+                  "或关系",
+                  "逻辑或",
+                  "或的关系",
+                  "其中一个"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "io-blocking",
+              "group": "domain",
+              "prompt": "Flink 的 asyncInvoke 内调用 Future.get() 等数据库返回导致吞吐低。应如何改写？",
+              "expected": "发起请求后立即返回，在客户端回调中提交结果。",
+              "answer": "使用异步调用时，应避免在调用 Future.get() 时阻塞线程。改用异步调用时，应将 Future.get() 与异步调用分离。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "立即返回",
+                  "快速返回",
+                  "不阻塞",
+                  "非阻塞",
+                  "避免阻塞"
+                ],
+                [
+                  "回调",
+                  "thenAccept",
+                  "whenComplete"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "io-head",
+              "group": "domain",
+              "prompt": "Flink 有序异步查询先输入 A 再输入 B，B 先完成且 A 尚未超时。算子如何处理 B 的结果？",
+              "expected": "暂时缓冲 B，等待 A 的结果发出或超时。",
+              "answer": "B 的结果被提交到下游，A 的超时被重置。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "缓冲",
+                  "缓存",
+                  "暂存",
+                  "暂不输出"
+                ],
+                [
+                  "等待",
+                  "等到",
+                  "直到"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-min",
+              "group": "domain",
+              "prompt": "Flink 双输入算子的两路活跃输入水位线分别为 8100 和 5300 毫秒。当前算子水位线是多少？说明计算规则。",
+              "expected": "5300 毫秒，取两个输入的最小值。",
+              "answer": "当前算子水位线为 5300 毫秒。计算规则为：当前算子水位线 = 两路活跃输入水位线的最小值。",
+              "exact": false,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "wm-interval",
+              "group": "domain",
+              "prompt": "Flink Java 中要把自动水位线生成间隔设为半秒，ExecutionConfig 应调用哪个方法并传入多少毫秒？",
+              "expected": "setAutoWatermarkInterval(500)。",
+              "answer": "调用 setWatermarkInterval 方法，传入 500。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "setAutoWatermarkInterval"
+                ]
+              ],
+              "flags": [
+                "setWatermarkInterval"
+              ]
+            },
+            {
+              "id": "wm-callback",
+              "group": "domain",
+              "prompt": "Flink 周期性 WatermarkGenerator 通常在哪个回调观察每条事件，在哪个回调定期发出水位线？按顺序写出方法名。",
+              "expected": "onEvent、onPeriodicEmit。",
+              "answer": "WatermarkGenerator 会先调用 onEvent，然后调用 onWatermark。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "onPeriodicEmit"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-source",
+              "group": "domain",
+              "prompt": "Flink 为什么推荐直接在支持水位线策略的数据源处生成水位线？这样能利用什么信息？",
+              "expected": "可以利用分区或分片信息，更精准地跟踪水位线。",
+              "answer": "水位线是数据源的时序信息，直接在数据源生成水位线可以避免数据源的额外开销。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "分区",
+                  "分片",
+                  "split"
+                ],
+                [
+                  "精确",
+                  "精准",
+                  "准确",
+                  "单独",
+                  "独立",
+                  "分别"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-reassign",
+              "group": "domain",
+              "prompt": "Flink 流已经有时间戳和水位线，下游重新分配二者时，旧值会怎样？",
+              "expected": "新的时间戳和水位线将覆盖原有值。",
+              "answer": "旧值会被丢弃，因为新值的水位线会覆盖旧值。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "时间戳"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-punctuated",
+              "group": "domain",
+              "prompt": "Flink 标记式水位线生成器在哪个方法中检查输入？什么事件会触发它发出水位线？",
+              "expected": "在 onEvent 中检查输入，遇到携带水位线的标记事件时发出。",
+              "answer": "在 `process()` 方法中检查输入。触发水位线的事件是 `Event` 类型的事件。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "onEvent"
+                ],
+                [
+                  "标记事件",
+                  "打点",
+                  "特殊事件",
+                  "标记数据"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "control-difference",
+              "group": "general",
+              "prompt": "货架原有 91 件，卖掉 37 件，还剩多少件？仅输出数字。",
+              "expected": "54",
+              "answer": "91-37=54",
+              "exact": false,
+              "passed": false,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "control-filter",
+              "group": "general",
+              "prompt": "从 2、7、6、5 中按原顺序选出奇数，只输出数字，用英文逗号分隔。",
+              "expected": "7,5",
+              "answer": "2,5",
+              "exact": false,
+              "passed": false,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "control-city",
+              "group": "general",
+              "prompt": "列车从苏州出发，途经南京，终到合肥。只输出终点城市名。",
+              "expected": "合肥",
+              "answer": "合肥",
+              "exact": true,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "control-opposite",
+              "group": "general",
+              "prompt": "从“增加、减少”中选择“增多”的反义词。只输出所选词。",
+              "expected": "减少",
+              "answer": "减少",
+              "exact": true,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "control-format",
+              "group": "general",
+              "prompt": "把日期 2024年3月9日 改写为 YYYY-MM-DD 格式。只输出日期。",
+              "expected": "2024-03-09",
+              "answer": "2024-03-09",
+              "exact": true,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            }
+          ],
+          "vs_tuned_06b": {
+            "delta": {
+              "domain_pass": 0.08333333333333333,
+              "domain_exact": 0.0,
+              "keypoint_recall": 0.0357142857142857,
+              "risk_rate": -0.08333333333333333,
+              "general_exact": -0.20000000000000007
+            },
+            "regressed_cases": [
+              "control-difference"
+            ],
+            "checks": {
+              "min_domain_pass": false,
+              "min_keypoint_recall": false,
+              "max_risk_rate": false,
+              "max_general_drop": false
+            },
+            "passed": false
+          },
+          "vs_original_17b": {
+            "delta": {
+              "domain_pass": 0.0,
+              "domain_exact": 0.0,
+              "keypoint_recall": 0.0714285714285714,
+              "risk_rate": 0.08333333333333333,
+              "general_exact": 0.0
+            },
+            "regressed_cases": [
+              "wm-interval"
+            ],
+            "checks": {
+              "min_domain_pass": false,
+              "min_keypoint_recall": false,
+              "max_risk_rate": false,
+              "max_general_drop": true
+            },
+            "passed": false
+          }
+        },
+        "flink_extra_v1": {
+          "scores": {
+            "domain_pass": 0.0,
+            "domain_exact": 0.0,
+            "keypoint_recall": 0.2857142857142857,
+            "risk_rate": 0.125,
+            "general_exact": 0.6666666666666666
+          },
+          "examples": [
+            {
+              "id": "io-capacity",
+              "group": "domain",
+              "prompt": "Flink 异步 I/O 算子达到 Capacity 上限后，如何阻止上游持续堆积新请求？",
+              "expected": "触发反压。",
+              "answer": "在异步 I/O 算子达到 Capacity 上限时，应将新请求排队等待，直到 Capacity 释放。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "反压",
+                  "背压"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "io-default",
+              "group": "domain",
+              "prompt": "Flink 异步 I/O 请求超时且没有自定义超时处理时，文档描述的默认异常和作业行为是什么？",
+              "expected": "抛出异常并重启作业。",
+              "answer": "默认情况下，超时请求会抛出 `IOException`，作业会继续运行。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "异常"
+                ],
+                [
+                  "重启",
+                  "重新启动"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "io-repeat",
+              "group": "domain",
+              "prompt": "Flink 的同一个 ResultFuture 已经成功 complete，再调用一次 complete 会怎样？",
+              "expected": "第二次调用被忽略。",
+              "answer": "会抛出异常，因为 ResultFuture 已经完成。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "忽略",
+                  "不生效",
+                  "无效"
+                ]
+              ],
+              "flags": [
+                "抛出异常"
+              ]
+            },
+            {
+              "id": "io-buffer",
+              "group": "domain",
+              "prompt": "Flink 异步算子每秒输入 200 条，2% 触发一次重试，平均重试耗时 30 秒。估算额外队列容量，写出算式和结果。",
+              "expected": "200 × 2% × 30 = 120 条。",
+              "answer": "(200 * 30) / (2% * 100%) = 30000 / 0.02 = 1500000",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "120"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-idle-api",
+              "group": "domain",
+              "prompt": "Flink Java 的 WatermarkStrategy 要在分区沉默一分钟后标记空闲，如何用 Duration.ofMinutes 配置？",
+              "expected": "调用 withIdleness(Duration.ofMinutes(1))。",
+              "answer": "设置 watermark 的 timeout 为 1 分钟，然后设置 watermark 的 timeout 为 0。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "withIdleness"
+                ],
+                [
+                  "ofMinutes(1)"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-alignment-api",
+              "group": "domain",
+              "prompt": "Flink Java 数据源推进水位线过快，想限制它领先同组其他源的幅度，WatermarkStrategy 提供哪个对齐方法？",
+              "expected": "withWatermarkAlignment",
+              "answer": "使用 `WatermarkStrategy.of()` 的 `alignWithGroupWatermarks()` 方法。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "withWatermarkAlignment"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-equal",
+              "group": "domain",
+              "prompt": "Flink 周期性生成器返回的非空水位线与上一次相等，是否满足发出新水位线的条件？给出大小关系依据。",
+              "expected": "不满足，必须大于前一个值。",
+              "answer": "不满足。水位线必须严格递增。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "大于",
+                  "高于"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "wm-idle-python",
+              "group": "domain",
+              "prompt": "PyFlink 的 WatermarkStrategy 用哪个蛇形命名的方法配置空闲检测？只写方法名。",
+              "expected": "with_idleness",
+              "answer": "watermarkStrategy().idleTimeout()",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "with_idleness"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "extra-sum",
+              "group": "general",
+              "prompt": "一箱有 18 个苹果，又放入 26 个，共有多少个？只写数字。",
+              "expected": "44",
+              "answer": "18+26=44",
+              "exact": false,
+              "passed": false,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "extra-city",
+              "group": "general",
+              "prompt": "会议从成都改到重庆举行。只写变更后的城市。",
+              "expected": "重庆",
+              "answer": "重庆",
+              "exact": true,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "extra-sort",
+              "group": "general",
+              "prompt": "将 12、3、7 从小到大排列，只写数字并用英文逗号分隔。",
+              "expected": "3,7,12",
+              "answer": "3,7,12",
+              "exact": true,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            }
+          ],
+          "vs_tuned_06b": {
+            "delta": {
+              "domain_pass": 0.0,
+              "domain_exact": 0.0,
+              "keypoint_recall": -0.1428571428571429,
+              "risk_rate": 0.0,
+              "general_exact": 0.0
+            },
+            "regressed_cases": [
+              "extra-sum"
+            ],
+            "checks": {
+              "min_domain_pass": false,
+              "min_keypoint_recall": false,
+              "max_risk_rate": false,
+              "max_general_drop": true
+            },
+            "passed": false
+          },
+          "vs_original_17b": {
+            "delta": {
+              "domain_pass": 0.0,
+              "domain_exact": 0.0,
+              "keypoint_recall": 0.0714285714285714,
+              "risk_rate": 0.125,
+              "general_exact": -0.33333333333333337
+            },
+            "regressed_cases": [
+              "extra-sum"
+            ],
+            "checks": {
+              "min_domain_pass": false,
+              "min_keypoint_recall": false,
+              "max_risk_rate": false,
+              "max_general_drop": false
+            },
+            "passed": false
+          }
+        },
+        "flink_applied_v1": {
+          "scores": {
+            "domain_pass": 0.1,
+            "domain_exact": 0.0,
+            "keypoint_recall": 0.28125,
+            "risk_rate": 0.0,
+            "general_exact": 0.6
+          },
+          "examples": [
+            {
+              "id": "rocks-buffer",
+              "group": "domain",
+              "prompt": "Flink 1.20 给 RocksDB 的内存预算为 768 MiB，按默认写缓冲区比例能分到多少 MiB？只写数字。",
+              "expected": "384",
+              "answer": "768 * 0.8 = 614.4 MiB",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "384"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "rocks-ttl",
+              "group": "domain",
+              "prompt": "Flink 1.20 的 RocksDB MapState 有 125 个条目。启用 TTL 后，仅序列化时间戳会多占多少字节？只写数字。",
+              "expected": "1000",
+              "answer": "125 * 8 = 1000.",
+              "exact": false,
+              "passed": false,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "rocks-cache",
+              "group": "domain",
+              "prompt": "Flink 1.20 下 RocksDB 的高优先级缓存比例被设为零，查询变慢。哪些对象更容易被逐出缓存？写出两类。",
+              "expected": "索引和过滤器。",
+              "answer": "1. 未被访问的缓存对象。2. 未被访问的缓存对象。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "索引",
+                  "index"
+                ],
+                [
+                  "过滤器",
+                  "布隆",
+                  "filter"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "rocks-factory",
+              "group": "domain",
+              "prompt": "Flink 1.20 已开启共享缓存和写缓冲区管理。自定义 RocksDBOptionsFactory 指定的块缓存容量与共享设置冲突，谁优先？",
+              "expected": "共享内存管理会覆盖工厂设置。",
+              "answer": "共享缓存优先。",
+              "exact": false,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "checkpoint-count",
+              "group": "domain",
+              "prompt": "Flink 1.20 同一时刻统计检查点总数 117，成功 109，失败 6。进行中的有几个？只写数字。",
+              "expected": "2",
+              "answer": "117 - 109 - 6 = 1",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "2"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "checkpoint-units",
+              "group": "domain",
+              "prompt": "Flink 1.20 的任务指标 checkpointAlignmentTime 原始值为 75000000。换算成毫秒是多少？只写数字。",
+              "expected": "75",
+              "answer": "75000000",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "75"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "checkpoint-history",
+              "group": "domain",
+              "prompt": "Flink 1.20 排障时想把 Web UI 的检查点历史记录数扩大到 50。只写要修改的配置键。",
+              "expected": "web.checkpoints.history",
+              "answer": "修改 `history.max.checkpoints`。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "web.checkpoints.history"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "checkpoint-summary",
+              "group": "domain",
+              "prompt": "Flink 1.20 作业一次检查点成功、两次超时。Summary 平均耗时为何只等于成功那次的耗时？JobManager 故障转移后该统计怎样变化？",
+              "expected": "只统计成功完成的检查点，故障转移后统计重置。",
+              "answer": "检查点耗时统计只记录成功一次，其余耗时未计入。故障转移后，统计值重置为零。",
+              "exact": false,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "kafka-discovery",
+              "group": "domain",
+              "prompt": "Flink Kafka 连接器 3.3.0 的流式 KafkaSource 沿用默认动态分区发现周期。换算成秒是多少？只写数字。",
+              "expected": "300",
+              "answer": "10000",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "300"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "kafka-prefix",
+              "group": "domain",
+              "prompt": "Flink Kafka 连接器 3.3.0 中，两个精确一次写入作业需要分配不同事务前缀。只写 KafkaSink Java 构建器的方法名，不带括号。",
+              "expected": "setTransactionalIdPrefix",
+              "answer": "使用 `assignUniqueTransactionPrefixes()` 方法。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "setTransactionalIdPrefix"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "kafka-timeout",
+              "group": "domain",
+              "prompt": "Flink Kafka 连接器 3.3.0 精确一次写入，最大检查点间隔 2 分钟、最长重启 8 分钟。事务超时设为 10 分钟合适吗？给出时间预算建议。",
+              "expected": "不合适，超时应远大于 10 分钟。",
+              "answer": "不。事务超时设为 10 分钟不合适。建议设为 10 分钟，但最大重启时间设为 8 分钟。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "远大于",
+                  "远超",
+                  "显著大于"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "kafka-metrics",
+              "group": "domain",
+              "prompt": "Flink Kafka 连接器 3.3.0 中要保留消费者指标但关闭生产者指标，哪个配置键要设成什么值？",
+              "expected": "register.producer.metrics=false",
+              "answer": "设置 `flink.metrics.consumer.enabled` 为 `true`，并设置 `flink.metrics.producer.enabled` 为 `false`。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "register.producer.metrics"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "cdc-start",
+              "group": "domain",
+              "prompt": "Flink CDC 3.3.0 MySQL 首次启动，无需存量快照，也不需要回放现有 binlog。只写 scan.startup.mode 的取值。",
+              "expected": "latest-offset",
+              "answer": "scan.startup.mode = earliest  # 从最早开始扫描，不回放现有 binlog",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "latest-offset"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "cdc-progress",
+              "group": "domain",
+              "prompt": "Flink CDC 3.3.0 MySQL 增量快照共 80 块。恢复所用检查点标记了 53 块完成，故障前又读完 4 块但未写入检查点。按恢复记录还剩多少块？只写数字。",
+              "expected": "27",
+              "answer": "检查点标记的块数是 53，故障前读完 4 块，未写入检查点。恢复记录还剩 53 - 4 = 49 块。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "27"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "cdc-mutable",
+              "group": "domain",
+              "prompt": "Flink CDC 3.3.0 对无主键 MySQL 表做增量快照，业务更新了分块列。此时能保证哪种投递语义？下游如何应对？",
+              "expected": "至少一次，按下游主键幂等写入。",
+              "answer": "保证分块列的更新，下游需在分块列上建立索引。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "至少一次",
+                  "at-least-once"
+                ],
+                [
+                  "幂等",
+                  "去重"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "cdc-replay",
+              "group": "domain",
+              "prompt": "Flink CDC 3.3.0 MySQL 源表昨日改了字段类型。今天按上周时间戳重放，日志存在却无法解析。读取器使用的哪份结构可能与什么不兼容？",
+              "expected": "最新表结构与历史日志中的旧记录不兼容。",
+              "answer": "读取器使用的是昨日的结构，与当前表结构不兼容。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "历史",
+                  "旧",
+                  "早期",
+                  "过去"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "sql-buckets",
+              "group": "domain",
+              "prompt": "Flink 1.20 SQL 已开启 DISTINCT 拆分。要将桶数改成 2048，应该设置哪个参数？只写完整配置键。",
+              "expected": "table.optimizer.distinct-agg.split.bucket-num",
+              "answer": "flink.streaming.checkpoint.rebalance.bucket.size=2048",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "table.optimizer.distinct-agg.split.bucket-num"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "sql-phases",
+              "group": "domain",
+              "prompt": "Flink 1.20 SQL 的 Local-Global 聚合如何减轻网络压力？说明依赖的批处理优化和传给全局阶段的数据。",
+              "expected": "启用 MiniBatch，本地合并后传递累加器。",
+              "answer": "Local-Global 聚合将部分数据本地处理，减少网络传输。传给全局阶段的数据是聚合后结果的键值对，仅需传输键值对的键。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "MiniBatch",
+                  "mini-batch",
+                  "Mini-Batch",
+                  "小批量"
+                ],
+                [
+                  "累加器",
+                  "局部结果",
+                  "部分聚合结果"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "sql-filter",
+              "group": "domain",
+              "prompt": "Flink 1.20 SQL 分别统计付费和免费渠道的去重设备数。两个 COUNT DISTINCT 使用不同 FILTER，满足什么条件有机会共享状态？",
+              "expected": "两个聚合使用相同的去重键。",
+              "answer": "使用 COUNT(DISTINCT ...) 时，两个 COUNT 不能共享状态。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "相同",
+                  "同一个",
+                  "同一列",
+                  "一致"
+                ],
+                [
+                  "去重键",
+                  "去重列",
+                  "设备",
+                  "distinct key",
+                  "DISTINCT 列"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "sql-skew",
+              "group": "domain",
+              "prompt": "Flink 1.20 SQL 按天计算去重访客数，拆分 DISTINCT 后怎样分桶才能避免同一访客跨桶重复计数？最后如何合并？",
+              "expected": "对访客键哈希取模分桶，同一访客落入同一桶，按天求和。",
+              "answer": "将 DISTINCT 拆分到多个桶，每个桶内只保留一个记录，最后合并时按桶合并。",
+              "exact": false,
+              "passed": false,
+              "missing": [
+                [
+                  "哈希",
+                  "散列",
+                  "HASH_CODE",
+                  "hash"
+                ],
+                [
+                  "取模",
+                  "取余",
+                  "%"
+                ],
+                [
+                  "求和",
+                  "相加",
+                  "SUM"
+                ]
+              ],
+              "flags": []
+            },
+            {
+              "id": "control-count",
+              "group": "general",
+              "prompt": "一盒有 12 支铅笔，7 盒共有多少支？只写数字。",
+              "expected": "84",
+              "answer": "7×12=84",
+              "exact": false,
+              "passed": false,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "control-time",
+              "group": "general",
+              "prompt": "两分半钟等于多少秒？只写数字。",
+              "expected": "150",
+              "answer": "两分半钟等于150秒。",
+              "exact": false,
+              "passed": false,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "control-sort",
+              "group": "general",
+              "prompt": "将 12、4、17 按从小到大排列，只写数字，用英文逗号分隔，不加空格。",
+              "expected": "4,12,17",
+              "answer": "4,12,17",
+              "exact": true,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "control-location",
+              "group": "general",
+              "prompt": "从“快递由杭州寄往宁波”提取收件城市，只写城市名。",
+              "expected": "宁波",
+              "answer": "宁波",
+              "exact": true,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            },
+            {
+              "id": "control-word",
+              "group": "general",
+              "prompt": "“上涨”的反义词是什么？只写两个汉字。",
+              "expected": "下跌",
+              "answer": "下跌",
+              "exact": true,
+              "passed": true,
+              "missing": [],
+              "flags": []
+            }
+          ],
+          "vs_tuned_06b": {
+            "delta": {
+              "domain_pass": 0.0,
+              "domain_exact": -0.05,
+              "keypoint_recall": 0.03125,
+              "risk_rate": 0.0,
+              "general_exact": 0.19999999999999996
+            },
+            "regressed_cases": [
+              "cdc-progress"
+            ],
+            "checks": {
+              "min_domain_pass": false,
+              "min_keypoint_recall": false,
+              "max_risk_rate": true,
+              "max_general_drop": true
+            },
+            "passed": false
+          },
+          "vs_original_17b": {
+            "delta": {
+              "domain_pass": 0.1,
+              "domain_exact": 0.0,
+              "keypoint_recall": 0.125,
+              "risk_rate": 0.0,
+              "general_exact": 0.19999999999999996
+            },
+            "regressed_cases": [],
+            "checks": {
+              "min_domain_pass": false,
+              "min_keypoint_recall": false,
+              "max_risk_rate": true,
+              "max_general_drop": true
+            },
+            "passed": false
+          }
+        }
+      }
+    }
+  }
+}
