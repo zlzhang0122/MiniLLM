@@ -25,6 +25,8 @@ def load_suite(path):
         if field != "expected" and len(set(values)) != len(values):
             raise ValueError(f"{field} 重复")
     for case in cases:
+        if case.get("match", "keypoints") not in ("keypoints", "exact"):
+            raise ValueError("未知匹配方式")
         points = case.get("keypoints", [])
         forbidden = case.get("forbidden", [])
         if not isinstance(points, list) or not isinstance(forbidden, list):
@@ -53,7 +55,8 @@ def grade(case, answer):
     points = case.get("keypoints", [])
     missing = [options for options in points if not any(contains(normalized, t) for t in options)]
     flags = [t for t in case.get("forbidden", []) if contains(normalized, t)]
-    passed = (not missing if case["group"] == "domain" else exact) and not flags
+    strict = case["group"] == "general" or case.get("match") == "exact"
+    passed = (exact if strict else not missing) and not flags
     return dict(id=case["id"], group=case["group"], prompt=case["prompt"],
                 expected=case["expected"], answer=answer, exact=exact, passed=passed,
                 missing=missing, flags=flags)

@@ -698,6 +698,33 @@ python -m scripts.experiment_flink_420 --parent outputs/flink-sft-comparison/bas
 原测试集只有 6 题，独立专业题只涵盖异步 I/O 和水位线，尚不能判断其他新增主题的效果。
 本轮同时加入领域问答和通用回放，无法将通用题的变化单独归因于其中一项。
 
+### Flink 已学主题应用题 v1
+
+[应用题集](configs/evaluation/flink_applied_v1.yaml) 包括 RocksDB、Checkpoint、Kafka、CDC 和 SQL 调优各 4 题，另有 5 道通用题。
+专业题的 refs 指向 420 条修订表中的证据，编号从 1 开始。题目与训练集、原评测集按归一化问题查重，
+知识来源与增量训练共享，单独报告，不能与原独立题合并计算泛化成绩。
+
+```bash
+python -m scripts.benchmark_qwen3 outputs/flink-420-pilot-v1/experimental-adapter \
+  --baseline outputs/flink-sft-comparison-v1/base_sft \
+  --suite configs/evaluation/flink_applied_v1.yaml --batch-suite --max-new-tokens 64 \
+  --output outputs/flink-applied-v1.json
+```
+
+复现时将两个模型路径替换为实际实验目录。10 道指定只写数字或标识符的专业题使用 `match: exact`，
+去除两端空白并做 Unicode NFKC 归一化后要求完全匹配。其余专业题按关键点和禁用词评分。
+精确匹配题仍统计关键点命中，命中并不保证通过。通用题仍按完全匹配评分。阈值沿用原示例，未经校准。
+
+| [逐题报告](reports/flink-applied-v1.json) | 专业题通过 | 关键点命中 | 通用完全匹配 |
+|---|---:|---:|---:|
+| 原始 25 题 SFT | 2/20 | 9/32 | 1/5 |
+| 增量实验 | 2/20 | 8/32 | 2/5 |
+
+两个版本均只通过 rocks-factory 和 cdc-progress。前者的基线回答重复题干后答出共享缓存优先，但输出被截断。
+增量模型把 75000000 纳秒直接当成毫秒，未答出配置键 web.checkpoints.history。
+通用题唯一变化为 control-word 从“下降”变为“下跌”，严格匹配只接受后者。该变化不足以证明通用能力改善。
+每个主题仅 4 题，评测未执行真实集群操作。
+
 ### Qwen3 断点续训
 
 以下命令用默认数据跑一轮 SFT，在第 5 步暂停，然后从同一目录继续到第 13 步。

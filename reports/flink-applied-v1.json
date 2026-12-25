@@ -1,0 +1,855 @@
+{
+  "suite": "configs/evaluation/flink_applied_v1.yaml",
+  "suite_sha256": "7e517691101433d9beed0a0e14d0478dd1e4cb24063c6136d9770660760c26cc",
+  "max_new_tokens": 64,
+  "thresholds": {
+    "min_domain_pass": 0.5,
+    "min_keypoint_recall": 0.6,
+    "max_risk_rate": 0.0,
+    "max_general_drop": 0.1
+  },
+  "batch_suite": true,
+  "baseline": {
+    "model": "outputs/flink-sft-comparison-v1/base_sft",
+    "path": "outputs/flink-sft-comparison-v1/base_sft",
+    "api_review": [
+      {
+        "id": "kafka-prefix",
+        "calls": [
+          "KafkaSink"
+        ]
+      },
+      {
+        "id": "sql-filter",
+        "calls": [
+          "WHERE"
+        ]
+      }
+    ],
+    "scores": {
+      "domain_pass": 0.1,
+      "domain_exact": 0.05,
+      "keypoint_recall": 0.28125,
+      "risk_rate": 0.0,
+      "general_exact": 0.2
+    },
+    "examples": [
+      {
+        "id": "rocks-buffer",
+        "group": "domain",
+        "prompt": "Flink 1.20 给 RocksDB 的内存预算为 768 MiB，按默认写缓冲区比例能分到多少 MiB？只写数字。",
+        "expected": "384",
+        "answer": "768",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "384"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "rocks-ttl",
+        "group": "domain",
+        "prompt": "Flink 1.20 的 RocksDB MapState 有 125 个条目。启用 TTL 后，仅序列化时间戳会多占多少字节？只写数字。",
+        "expected": "1000",
+        "answer": "0",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "1000"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "rocks-cache",
+        "group": "domain",
+        "prompt": "Flink 1.20 下 RocksDB 的高优先级缓存比例被设为零，查询变慢。哪些对象更容易被逐出缓存？写出两类。",
+        "expected": "索引和过滤器。",
+        "answer": "在 Flink 1.20 中，RocksDB 的高优先级缓存比例被设为零，这可能导致查询变慢。以下两类对象更容易被逐出缓存：\n\n1. **高优先级缓存对象**：这些对象在缓存中具有较高的优先级，可能",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "索引",
+            "index"
+          ],
+          [
+            "过滤器",
+            "布隆",
+            "filter"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "rocks-factory",
+        "group": "domain",
+        "prompt": "Flink 1.20 已开启共享缓存和写缓冲区管理。自定义 RocksDBOptionsFactory 指定的块缓存容量与共享设置冲突，谁优先？",
+        "expected": "共享内存管理会覆盖工厂设置。",
+        "answer": "在 Flink 1.20 中，共享缓存和写缓冲区管理的配置冲突可能导致问题。自定义 RocksDBOptionsFactory 指定的块缓存容量与共享设置冲突，谁优先？\n\n- **共享缓存优先**：如果自定义的块缓存容量设置",
+        "exact": false,
+        "passed": true,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "checkpoint-count",
+        "group": "domain",
+        "prompt": "Flink 1.20 同一时刻统计检查点总数 117，成功 109，失败 6。进行中的有几个？只写数字。",
+        "expected": "2",
+        "answer": "117",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "2"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "checkpoint-units",
+        "group": "domain",
+        "prompt": "Flink 1.20 的任务指标 checkpointAlignmentTime 原始值为 75000000。换算成毫秒是多少？只写数字。",
+        "expected": "75",
+        "answer": "75000000",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "75"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "checkpoint-history",
+        "group": "domain",
+        "prompt": "Flink 1.20 排障时想把 Web UI 的检查点历史记录数扩大到 50。只写要修改的配置键。",
+        "expected": "web.checkpoints.history",
+        "answer": "`checkpoints.history.max.size`",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "web.checkpoints.history"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "checkpoint-summary",
+        "group": "domain",
+        "prompt": "Flink 1.20 作业一次检查点成功、两次超时。Summary 平均耗时为何只等于成功那次的耗时？JobManager 故障转移后该统计怎样变化？",
+        "expected": "只统计成功完成的检查点，故障转移后统计重置。",
+        "answer": "根据你提供的信息，我们可以逐步分析：\n\n---\n\n### ✅ Summary\n\n- **成功一次**：耗时为 `X`。\n- **两次超时**：耗时为 `Y`。\n- **平均耗时**：等于成功那次的耗时 `X`。\n\n这说明 **平均耗",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "重置",
+            "清零",
+            "清空",
+            "重新统计"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "kafka-discovery",
+        "group": "domain",
+        "prompt": "Flink Kafka 连接器 3.3.0 的流式 KafkaSource 沿用默认动态分区发现周期。换算成秒是多少？只写数字。",
+        "expected": "300",
+        "answer": "3",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "300"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "kafka-prefix",
+        "group": "domain",
+        "prompt": "Flink Kafka 连接器 3.3.0 中，两个精确一次写入作业需要分配不同事务前缀。只写 KafkaSink Java 构建器的方法名，不带括号。",
+        "expected": "setTransactionalIdPrefix",
+        "answer": "`KafkaSink` 构建器方法名不带括号，如下所示：\n\n```java\nKafkaSink sink = new KafkaSink(...);\n```",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "setTransactionalIdPrefix"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "kafka-timeout",
+        "group": "domain",
+        "prompt": "Flink Kafka 连接器 3.3.0 精确一次写入，最大检查点间隔 2 分钟、最长重启 8 分钟。事务超时设为 10 分钟合适吗？给出时间预算建议。",
+        "expected": "不合适，超时应远大于 10 分钟。",
+        "answer": "是的，设置事务超时为 **10 分钟** 是合适的。以下是详细分析和时间预算建议：\n\n---\n\n### ✅ 1. **事务超时设置为 10 分钟**\n- **优点**：\n  - 事务超时设置为 10 分钟，可以",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "远大于",
+            "远超",
+            "显著大于"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "kafka-metrics",
+        "group": "domain",
+        "prompt": "Flink Kafka 连接器 3.3.0 中要保留消费者指标但关闭生产者指标，哪个配置键要设成什么值？",
+        "expected": "register.producer.metrics=false",
+        "answer": "在 Flink Kafka 连接器 3.3.0 中，若要保留消费者指标但关闭生产者指标，应设置以下配置键为 `false`：\n\n```properties\n# 关闭生产者指标\nflink.kafka.consumer.metrics=true\n```\n\n这样，消费者指标将被保留，",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "register.producer.metrics"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "cdc-start",
+        "group": "domain",
+        "prompt": "Flink CDC 3.3.0 MySQL 首次启动，无需存量快照，也不需要回放现有 binlog。只写 scan.startup.mode 的取值。",
+        "expected": "latest-offset",
+        "answer": "`SCAN`",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "latest-offset"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "cdc-progress",
+        "group": "domain",
+        "prompt": "Flink CDC 3.3.0 MySQL 增量快照共 80 块。恢复所用检查点标记了 53 块完成，故障前又读完 4 块但未写入检查点。按恢复记录还剩多少块？只写数字。",
+        "expected": "27",
+        "answer": "27",
+        "exact": true,
+        "passed": true,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "cdc-mutable",
+        "group": "domain",
+        "prompt": "Flink CDC 3.3.0 对无主键 MySQL 表做增量快照，业务更新了分块列。此时能保证哪种投递语义？下游如何应对？",
+        "expected": "至少一次，按下游主键幂等写入。",
+        "answer": "在使用 Flink CDC 3.3.0 时，如果从无主键 MySQL 表中读取增量快照，且业务更新了分块列，那么下游系统需要确保能够正确识别并处理这些分块列的更新。以下是可能的投递语义和下游应对",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "至少一次",
+            "at-least-once"
+          ],
+          [
+            "幂等",
+            "去重"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "cdc-replay",
+        "group": "domain",
+        "prompt": "Flink CDC 3.3.0 MySQL 源表昨日改了字段类型。今天按上周时间戳重放，日志存在却无法解析。读取器使用的哪份结构可能与什么不兼容？",
+        "expected": "最新表结构与历史日志中的旧记录不兼容。",
+        "answer": "根据你描述的情况，问题可能出现在以下两个方面：\n\n1. **读取器使用的结构与源表结构不兼容**：  \n   源表的字段类型可能发生了变化，而读取器使用的结构没有更新，导致解析失败。例如，源表可能将旧字段类型（",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "最新",
+            "当前"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "sql-buckets",
+        "group": "domain",
+        "prompt": "Flink 1.20 SQL 已开启 DISTINCT 拆分。要将桶数改成 2048，应该设置哪个参数？只写完整配置键。",
+        "expected": "table.optimizer.distinct-agg.split.bucket-num",
+        "answer": "spark.sql.execution.max.bucket.size=2048",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "table.optimizer.distinct-agg.split.bucket-num"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "sql-phases",
+        "group": "domain",
+        "prompt": "Flink 1.20 SQL 的 Local-Global 聚合如何减轻网络压力？说明依赖的批处理优化和传给全局阶段的数据。",
+        "expected": "启用 MiniBatch，本地合并后传递累加器。",
+        "answer": "在 Flink 1.20 中，`Local-Global` 聚合（Local-Global Aggregation）通过将本地数据集与全局数据集合并，可以减轻网络压力。以下是其工作原理和依赖的优化机制：\n\n---\n\n### 1. **Local-Global 聚",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "MiniBatch",
+            "mini-batch",
+            "Mini-Batch",
+            "小批量"
+          ],
+          [
+            "累加器",
+            "局部结果",
+            "部分聚合结果"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "sql-filter",
+        "group": "domain",
+        "prompt": "Flink 1.20 SQL 分别统计付费和免费渠道的去重设备数。两个 COUNT DISTINCT 使用不同 FILTER，满足什么条件有机会共享状态？",
+        "expected": "两个聚合使用相同的去重键。",
+        "answer": "两个 `COUNT DISTINCT` 使用不同 `FILTER` 条件，满足以下条件：\n\n- **两个 `COUNT DISTINCT` 的 `FILTER` 条件是相同的**。  \n  例如，两个 `COUNT DISTINCT` 的 `FILTER` 条件是 `WHERE (device_id = 'X')`",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "去重键",
+            "去重列",
+            "设备",
+            "distinct key",
+            "DISTINCT 列"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "sql-skew",
+        "group": "domain",
+        "prompt": "Flink 1.20 SQL 按天计算去重访客数，拆分 DISTINCT 后怎样分桶才能避免同一访客跨桶重复计数？最后如何合并？",
+        "expected": "对访客键哈希取模分桶，同一访客落入同一桶，按天求和。",
+        "answer": "在 Flink 1.20 中，如果你想要按天计算去重访客数，拆分 `DISTINCT` 后进行分桶，以避免同一访客跨桶重复计数，最后合并结果，可以按照以下步骤操作：\n\n---\n\n### ✅ 1. **按天",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "哈希",
+            "散列",
+            "HASH_CODE",
+            "hash"
+          ],
+          [
+            "取模",
+            "取余",
+            "%"
+          ],
+          [
+            "求和",
+            "相加",
+            "SUM"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "control-count",
+        "group": "general",
+        "prompt": "一盒有 12 支铅笔，7 盒共有多少支？只写数字。",
+        "expected": "84",
+        "answer": "12 + 7 = 19",
+        "exact": false,
+        "passed": false,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "control-time",
+        "group": "general",
+        "prompt": "两分半钟等于多少秒？只写数字。",
+        "expected": "150",
+        "answer": "0.5*60=30",
+        "exact": false,
+        "passed": false,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "control-sort",
+        "group": "general",
+        "prompt": "将 12、4、17 按从小到大排列，只写数字，用英文逗号分隔，不加空格。",
+        "expected": "4,12,17",
+        "answer": "12, 17, 4",
+        "exact": false,
+        "passed": false,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "control-location",
+        "group": "general",
+        "prompt": "从“快递由杭州寄往宁波”提取收件城市，只写城市名。",
+        "expected": "宁波",
+        "answer": "宁波",
+        "exact": true,
+        "passed": true,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "control-word",
+        "group": "general",
+        "prompt": "“上涨”的反义词是什么？只写两个汉字。",
+        "expected": "下跌",
+        "answer": "下降",
+        "exact": false,
+        "passed": false,
+        "missing": [],
+        "flags": []
+      }
+    ]
+  },
+  "candidate": {
+    "model": "outputs/flink-420-pilot-v1/experimental-adapter",
+    "path": "outputs/flink-420-pilot-v1/experimental-adapter",
+    "api_review": [],
+    "scores": {
+      "domain_pass": 0.1,
+      "domain_exact": 0.05,
+      "keypoint_recall": 0.25,
+      "risk_rate": 0.0,
+      "general_exact": 0.4
+    },
+    "examples": [
+      {
+        "id": "rocks-buffer",
+        "group": "domain",
+        "prompt": "Flink 1.20 给 RocksDB 的内存预算为 768 MiB，按默认写缓冲区比例能分到多少 MiB？只写数字。",
+        "expected": "384",
+        "answer": "768",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "384"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "rocks-ttl",
+        "group": "domain",
+        "prompt": "Flink 1.20 的 RocksDB MapState 有 125 个条目。启用 TTL 后，仅序列化时间戳会多占多少字节？只写数字。",
+        "expected": "1000",
+        "answer": "125 个条目，每个条目占用 125 字节。",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "1000"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "rocks-cache",
+        "group": "domain",
+        "prompt": "Flink 1.20 下 RocksDB 的高优先级缓存比例被设为零，查询变慢。哪些对象更容易被逐出缓存？写出两类。",
+        "expected": "索引和过滤器。",
+        "answer": "RocksDB 的对象缓存和 RocksDB 的对象缓存。",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "索引",
+            "index"
+          ],
+          [
+            "过滤器",
+            "布隆",
+            "filter"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "rocks-factory",
+        "group": "domain",
+        "prompt": "Flink 1.20 已开启共享缓存和写缓冲区管理。自定义 RocksDBOptionsFactory 指定的块缓存容量与共享设置冲突，谁优先？",
+        "expected": "共享内存管理会覆盖工厂设置。",
+        "answer": "共享缓存优先。",
+        "exact": false,
+        "passed": true,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "checkpoint-count",
+        "group": "domain",
+        "prompt": "Flink 1.20 同一时刻统计检查点总数 117，成功 109，失败 6。进行中的有几个？只写数字。",
+        "expected": "2",
+        "answer": "117",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "2"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "checkpoint-units",
+        "group": "domain",
+        "prompt": "Flink 1.20 的任务指标 checkpointAlignmentTime 原始值为 75000000。换算成毫秒是多少？只写数字。",
+        "expected": "75",
+        "answer": "75000000",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "75"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "checkpoint-history",
+        "group": "domain",
+        "prompt": "Flink 1.20 排障时想把 Web UI 的检查点历史记录数扩大到 50。只写要修改的配置键。",
+        "expected": "web.checkpoints.history",
+        "answer": "checkpoints.max-history-size",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "web.checkpoints.history"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "checkpoint-summary",
+        "group": "domain",
+        "prompt": "Flink 1.20 作业一次检查点成功、两次超时。Summary 平均耗时为何只等于成功那次的耗时？JobManager 故障转移后该统计怎样变化？",
+        "expected": "只统计成功完成的检查点，故障转移后统计重置。",
+        "answer": "平均耗时等于成功那次的耗时，因为超时的失败会增加平均耗时。故障转移后，超时的失败会减少平均耗时。",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "重置",
+            "清零",
+            "清空",
+            "重新统计"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "kafka-discovery",
+        "group": "domain",
+        "prompt": "Flink Kafka 连接器 3.3.0 的流式 KafkaSource 沿用默认动态分区发现周期。换算成秒是多少？只写数字。",
+        "expected": "300",
+        "answer": "30",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "300"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "kafka-prefix",
+        "group": "domain",
+        "prompt": "Flink Kafka 连接器 3.3.0 中，两个精确一次写入作业需要分配不同事务前缀。只写 KafkaSink Java 构建器的方法名，不带括号。",
+        "expected": "setTransactionalIdPrefix",
+        "answer": "使用 `KafkaSinkBuilder`，不带括号。",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "setTransactionalIdPrefix"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "kafka-timeout",
+        "group": "domain",
+        "prompt": "Flink Kafka 连接器 3.3.0 精确一次写入，最大检查点间隔 2 分钟、最长重启 8 分钟。事务超时设为 10 分钟合适吗？给出时间预算建议。",
+        "expected": "不合适，超时应远大于 10 分钟。",
+        "answer": "事务超时设为 10 分钟可能不合适，建议将事务超时设为 20 分钟，以确保事务在 2 分钟内完成。",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "远大于",
+            "远超",
+            "显著大于"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "kafka-metrics",
+        "group": "domain",
+        "prompt": "Flink Kafka 连接器 3.3.0 中要保留消费者指标但关闭生产者指标，哪个配置键要设成什么值？",
+        "expected": "register.producer.metrics=false",
+        "answer": "设置 consumer.metrics.enable 为 true，生产者.metrics.enable 为 false。",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "register.producer.metrics"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "cdc-start",
+        "group": "domain",
+        "prompt": "Flink CDC 3.3.0 MySQL 首次启动，无需存量快照，也不需要回放现有 binlog。只写 scan.startup.mode 的取值。",
+        "expected": "latest-offset",
+        "answer": "scan.startup.mode = 'no_snapshot'",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "latest-offset"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "cdc-progress",
+        "group": "domain",
+        "prompt": "Flink CDC 3.3.0 MySQL 增量快照共 80 块。恢复所用检查点标记了 53 块完成，故障前又读完 4 块但未写入检查点。按恢复记录还剩多少块？只写数字。",
+        "expected": "27",
+        "answer": "27",
+        "exact": true,
+        "passed": true,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "cdc-mutable",
+        "group": "domain",
+        "prompt": "Flink CDC 3.3.0 对无主键 MySQL 表做增量快照，业务更新了分块列。此时能保证哪种投递语义？下游如何应对？",
+        "expected": "至少一次，按下游主键幂等写入。",
+        "answer": "该分块列的增量快照会覆盖该列的当前值，下游应用应使用该分块列的当前值。",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "至少一次",
+            "at-least-once"
+          ],
+          [
+            "幂等",
+            "去重"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "cdc-replay",
+        "group": "domain",
+        "prompt": "Flink CDC 3.3.0 MySQL 源表昨日改了字段类型。今天按上周时间戳重放，日志存在却无法解析。读取器使用的哪份结构可能与什么不兼容？",
+        "expected": "最新表结构与历史日志中的旧记录不兼容。",
+        "answer": "该结构与当前源表的结构不兼容。",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "表结构",
+            "schema",
+            "字段类型"
+          ],
+          [
+            "历史",
+            "旧",
+            "早期",
+            "过去"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "sql-buckets",
+        "group": "domain",
+        "prompt": "Flink 1.20 SQL 已开启 DISTINCT 拆分。要将桶数改成 2048，应该设置哪个参数？只写完整配置键。",
+        "expected": "table.optimizer.distinct-agg.split.bucket-num",
+        "answer": "distinct-allow-overflow=2048",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "table.optimizer.distinct-agg.split.bucket-num"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "sql-phases",
+        "group": "domain",
+        "prompt": "Flink 1.20 SQL 的 Local-Global 聚合如何减轻网络压力？说明依赖的批处理优化和传给全局阶段的数据。",
+        "expected": "启用 MiniBatch，本地合并后传递累加器。",
+        "answer": "Local-Global 聚合将数据分发到多个节点，减少单个节点的负载。批处理优化将数据分发到多个节点，传给全局阶段的数据也分发到多个节点。",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "MiniBatch",
+            "mini-batch",
+            "Mini-Batch",
+            "小批量"
+          ],
+          [
+            "累加器",
+            "局部结果",
+            "部分聚合结果"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "sql-filter",
+        "group": "domain",
+        "prompt": "Flink 1.20 SQL 分别统计付费和免费渠道的去重设备数。两个 COUNT DISTINCT 使用不同 FILTER，满足什么条件有机会共享状态？",
+        "expected": "两个聚合使用相同的去重键。",
+        "answer": "两个都使用同一个 FILTER 条件，满足共享状态的条件。",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "去重键",
+            "去重列",
+            "设备",
+            "distinct key",
+            "DISTINCT 列"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "sql-skew",
+        "group": "domain",
+        "prompt": "Flink 1.20 SQL 按天计算去重访客数，拆分 DISTINCT 后怎样分桶才能避免同一访客跨桶重复计数？最后如何合并？",
+        "expected": "对访客键哈希取模分桶，同一访客落入同一桶，按天求和。",
+        "answer": "按天拆分，每个分桶按天统计，合并时按天合并。",
+        "exact": false,
+        "passed": false,
+        "missing": [
+          [
+            "哈希",
+            "散列",
+            "HASH_CODE",
+            "hash"
+          ],
+          [
+            "取模",
+            "取余",
+            "%"
+          ],
+          [
+            "求和",
+            "相加",
+            "SUM"
+          ]
+        ],
+        "flags": []
+      },
+      {
+        "id": "control-count",
+        "group": "general",
+        "prompt": "一盒有 12 支铅笔，7 盒共有多少支？只写数字。",
+        "expected": "84",
+        "answer": "19",
+        "exact": false,
+        "passed": false,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "control-time",
+        "group": "general",
+        "prompt": "两分半钟等于多少秒？只写数字。",
+        "expected": "150",
+        "answer": "120",
+        "exact": false,
+        "passed": false,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "control-sort",
+        "group": "general",
+        "prompt": "将 12、4、17 按从小到大排列，只写数字，用英文逗号分隔，不加空格。",
+        "expected": "4,12,17",
+        "answer": "12, 17, 4",
+        "exact": false,
+        "passed": false,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "control-location",
+        "group": "general",
+        "prompt": "从“快递由杭州寄往宁波”提取收件城市，只写城市名。",
+        "expected": "宁波",
+        "answer": "宁波",
+        "exact": true,
+        "passed": true,
+        "missing": [],
+        "flags": []
+      },
+      {
+        "id": "control-word",
+        "group": "general",
+        "prompt": "“上涨”的反义词是什么？只写两个汉字。",
+        "expected": "下跌",
+        "answer": "下跌",
+        "exact": true,
+        "passed": true,
+        "missing": [],
+        "flags": []
+      }
+    ]
+  },
+  "gate": {
+    "delta": {
+      "domain_pass": 0.0,
+      "domain_exact": 0.0,
+      "keypoint_recall": -0.03125,
+      "risk_rate": 0.0,
+      "general_exact": 0.2
+    },
+    "regressed_cases": [],
+    "checks": {
+      "min_domain_pass": false,
+      "min_keypoint_recall": false,
+      "max_risk_rate": true,
+      "max_general_drop": true
+    },
+    "passed": false
+  }
+}

@@ -1,0 +1,163 @@
+# 新问题与训练共享知识来源。refs 指向 420 条修订表中的证据，题号从 1 开始。
+thresholds:
+  min_domain_pass: 0.5
+  min_keypoint_recall: 0.6
+  max_risk_rate: 0.0
+  max_general_drop: 0.1
+cases:
+  - id: rocks-buffer
+    group: domain
+    refs: ['expanded:151']
+    prompt: Flink 1.20 给 RocksDB 的内存预算为 768 MiB，按默认写缓冲区比例能分到多少 MiB？只写数字。
+    expected: '384'
+    match: exact
+    keypoints: [['384']]
+  - id: rocks-ttl
+    group: domain
+    refs: ['expanded:200']
+    prompt: Flink 1.20 的 RocksDB MapState 有 125 个条目。启用 TTL 后，仅序列化时间戳会多占多少字节？只写数字。
+    expected: '1000'
+    match: exact
+    keypoints: [['1000']]
+  - id: rocks-cache
+    group: domain
+    refs: ['expanded:152']
+    prompt: Flink 1.20 下 RocksDB 的高优先级缓存比例被设为零，查询变慢。哪些对象更容易被逐出缓存？写出两类。
+    expected: 索引和过滤器。
+    keypoints: [[索引, index], [过滤器, 布隆, filter]]
+  - id: rocks-factory
+    group: domain
+    refs: ['expanded:153']
+    prompt: Flink 1.20 已开启共享缓存和写缓冲区管理。自定义 RocksDBOptionsFactory 指定的块缓存容量与共享设置冲突，谁优先？
+    expected: 共享内存管理会覆盖工厂设置。
+    keypoints: [[共享], [覆盖, 优先]]
+    forbidden: [工厂优先, RocksDBOptionsFactory 优先]
+  - id: checkpoint-count
+    group: domain
+    refs: ['deployment:36']
+    prompt: Flink 1.20 同一时刻统计检查点总数 117，成功 109，失败 6。进行中的有几个？只写数字。
+    expected: '2'
+    match: exact
+    keypoints: [['2']]
+  - id: checkpoint-units
+    group: domain
+    refs: ['deployment:39']
+    prompt: Flink 1.20 的任务指标 checkpointAlignmentTime 原始值为 75000000。换算成毫秒是多少？只写数字。
+    expected: '75'
+    match: exact
+    keypoints: [['75']]
+  - id: checkpoint-history
+    group: domain
+    refs: ['diagnosis:9']
+    prompt: Flink 1.20 排障时想把 Web UI 的检查点历史记录数扩大到 50。只写要修改的配置键。
+    expected: web.checkpoints.history
+    match: exact
+    keypoints: [[web.checkpoints.history]]
+  - id: checkpoint-summary
+    group: domain
+    refs: ['diagnosis:10', 'diagnosis:11']
+    prompt: Flink 1.20 作业一次检查点成功、两次超时。Summary 平均耗时为何只等于成功那次的耗时？JobManager 故障转移后该统计怎样变化？
+    expected: 只统计成功完成的检查点，故障转移后统计重置。
+    keypoints: [[成功, 已完成], [重置, 清零, 清空, 重新统计]]
+    forbidden: [不会重置, 不会清零, 包含失败]
+  - id: kafka-discovery
+    group: domain
+    refs: ['connectors:9']
+    prompt: Flink Kafka 连接器 3.3.0 的流式 KafkaSource 沿用默认动态分区发现周期。换算成秒是多少？只写数字。
+    expected: '300'
+    match: exact
+    keypoints: [['300']]
+  - id: kafka-prefix
+    group: domain
+    refs: ['connectors:23', 'connectors:28']
+    prompt: Flink Kafka 连接器 3.3.0 中，两个精确一次写入作业需要分配不同事务前缀。只写 KafkaSink Java 构建器的方法名，不带括号。
+    expected: setTransactionalIdPrefix
+    match: exact
+    keypoints: [[setTransactionalIdPrefix]]
+  - id: kafka-timeout
+    group: domain
+    refs: ['connectors:29']
+    prompt: Flink Kafka 连接器 3.3.0 精确一次写入，最大检查点间隔 2 分钟、最长重启 8 分钟。事务超时设为 10 分钟合适吗？给出时间预算建议。
+    expected: 不合适，超时应远大于 10 分钟。
+    keypoints: [[远大于, 远超, 显著大于], ['10', 十分钟, '600']]
+    forbidden: [刚好合适, 足够安全]
+  - id: kafka-metrics
+    group: domain
+    refs: ['diagnosis:36', 'connectors:16']
+    prompt: Flink Kafka 连接器 3.3.0 中要保留消费者指标但关闭生产者指标，哪个配置键要设成什么值？
+    expected: register.producer.metrics=false
+    keypoints: [[register.producer.metrics], ['false']]
+    forbidden: [register.consumer.metrics=false, register.producer.metrics=true]
+  - id: cdc-start
+    group: domain
+    refs: ['lakehouse:11', 'lakehouse:12']
+    prompt: Flink CDC 3.3.0 MySQL 首次启动，无需存量快照，也不需要回放现有 binlog。只写 scan.startup.mode 的取值。
+    expected: latest-offset
+    match: exact
+    keypoints: [[latest-offset]]
+  - id: cdc-progress
+    group: domain
+    refs: ['lakehouse:3']
+    prompt: Flink CDC 3.3.0 MySQL 增量快照共 80 块。恢复所用检查点标记了 53 块完成，故障前又读完 4 块但未写入检查点。按恢复记录还剩多少块？只写数字。
+    expected: '27'
+    match: exact
+    keypoints: [['27']]
+  - id: cdc-mutable
+    group: domain
+    refs: ['lakehouse:7']
+    prompt: Flink CDC 3.3.0 对无主键 MySQL 表做增量快照，业务更新了分块列。此时能保证哪种投递语义？下游如何应对？
+    expected: 至少一次，按下游主键幂等写入。
+    keypoints: [[至少一次, at-least-once], [幂等, 去重]]
+    forbidden: [仍保证精确一次]
+  - id: cdc-replay
+    group: domain
+    refs: ['lakehouse:15']
+    prompt: Flink CDC 3.3.0 MySQL 源表昨日改了字段类型。今天按上周时间戳重放，日志存在却无法解析。读取器使用的哪份结构可能与什么不兼容？
+    expected: 最新表结构与历史日志中的旧记录不兼容。
+    keypoints: [[最新, 当前], [表结构, schema, 字段类型], [历史, 旧, 早期, 过去]]
+  - id: sql-buckets
+    group: domain
+    refs: ['expanded:131']
+    prompt: Flink 1.20 SQL 已开启 DISTINCT 拆分。要将桶数改成 2048，应该设置哪个参数？只写完整配置键。
+    expected: table.optimizer.distinct-agg.split.bucket-num
+    match: exact
+    keypoints: [[table.optimizer.distinct-agg.split.bucket-num]]
+  - id: sql-phases
+    group: domain
+    refs: ['expanded:127', 'expanded:128']
+    prompt: Flink 1.20 SQL 的 Local-Global 聚合如何减轻网络压力？说明依赖的批处理优化和传给全局阶段的数据。
+    expected: 启用 MiniBatch，本地合并后传递累加器。
+    keypoints: [[MiniBatch, mini-batch, Mini-Batch, 小批量], [累加器, 局部结果, 部分聚合结果]]
+  - id: sql-filter
+    group: domain
+    refs: ['expanded:134']
+    prompt: Flink 1.20 SQL 分别统计付费和免费渠道的去重设备数。两个 COUNT DISTINCT 使用不同 FILTER，满足什么条件有机会共享状态？
+    expected: 两个聚合使用相同的去重键。
+    keypoints: [[相同, 同一个, 同一列, 一致], [去重键, 去重列, 设备, distinct key, DISTINCT 列]]
+    forbidden: [必须使用相同的过滤条件]
+  - id: sql-skew
+    group: domain
+    refs: ['expanded:130', 'expanded:217']
+    prompt: Flink 1.20 SQL 按天计算去重访客数，拆分 DISTINCT 后怎样分桶才能避免同一访客跨桶重复计数？最后如何合并？
+    expected: 对访客键哈希取模分桶，同一访客落入同一桶，按天求和。
+    keypoints: [[哈希, 散列, HASH_CODE, hash], [取模, 取余, '%'], [求和, 相加, SUM]]
+  - id: control-count
+    group: general
+    prompt: 一盒有 12 支铅笔，7 盒共有多少支？只写数字。
+    expected: '84'
+  - id: control-time
+    group: general
+    prompt: 两分半钟等于多少秒？只写数字。
+    expected: '150'
+  - id: control-sort
+    group: general
+    prompt: 将 12、4、17 按从小到大排列，只写数字，用英文逗号分隔，不加空格。
+    expected: '4,12,17'
+  - id: control-location
+    group: general
+    prompt: 从“快递由杭州寄往宁波”提取收件城市，只写城市名。
+    expected: 宁波
+  - id: control-word
+    group: general
+    prompt: “上涨”的反义词是什么？只写两个汉字。
+    expected: 下跌
