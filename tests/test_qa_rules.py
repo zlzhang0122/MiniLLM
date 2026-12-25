@@ -14,6 +14,29 @@ class RuleTests(unittest.TestCase):
         expected = json.loads(Path("reports/flink-overlap-v1.json").read_text(encoding="utf-8"))
         self.assertEqual(overlap_report(), expected)
 
+    def test_revised_review_tables(self):
+        from minillm.data.review import FIELDS, read_table
+        from scripts.prepare_flink_review import BATCHES, prepare
+
+        original = {ident: (q, a) for ident, q, a in candidates()}
+        edits = json.loads(Path("reports/flink-revisions-v1.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(edits), 8)
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "review"
+            prepare(output)
+            for name in BATCHES:
+                for number, row in enumerate(read_table(output / f"{name}.tsv", FIELDS), 1):
+                    ident = f"{name}:{number}"
+                    prompt, answer = original.pop(ident)
+                    self.assertEqual(row["prompt"], prompt)
+                    self.assertEqual(row["response"], edits.get(ident, {}).get("after", answer))
+                    self.assertEqual((row["status"], row["reviewer"]), ("pending", ""))
+            self.assertFalse(original)
+            report = json.loads((output / "overlap.json").read_text(encoding="utf-8"))
+            self.assertEqual((report["candidates"], len(report["matches"])), (420, 29))
+            with self.assertRaises(FileExistsError):
+                prepare(output)
+
     def test_overlap_pairs(self):
         refs = [("v1", "如何恢复状态？", "甲"), ("v2", "如何恢复状态？", "乙")]
         rows = [("a", "Flink 1.20 中，如何恢复状态？", "丙"), ("b", "不同问题", "丙")]

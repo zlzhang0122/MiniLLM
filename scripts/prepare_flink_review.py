@@ -1,0 +1,62 @@
+"""Rebuild the five Flink review tables with evidence and pending AI revisions."""
+
+import argparse
+import csv
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from minillm.data.corpus import build_corpus
+from minillm.data.review import FIELDS, draft, read_table
+from scripts.check_flink_qa import check
+from scripts.flink_overlap import BASE, numbered, overlaps, references
+
+BATCHES = ("expanded", "connectors", "lakehouse", "diagnosis", "deployment")
+
+
+def prepare(output):
+    edits = json.loads(Path("reports/flink-revisions-v1.json").read_text(encoding="utf-8"))
+    output.mkdir(parents=True, exist_ok=False)
+    revised = []
+    with TemporaryDirectory() as tmp:
+        for name in BATCHES:
+            corpus = output / name
+            build_corpus(f"configs/data/flink-{name}.yaml", corpus)
+            raw = Path(tmp) / f"{name}.tsv"
+            if name == "expanded":
+                rows = list(read_table(Path("reports/flink-semantic-v1.tsv"), FIELDS))
+                extra = [BASE / f"{part}.tsv" for part in ("operations", "lifecycle", "architecture")]
+                draft(corpus, BASE / "streaming.tsv", raw, also=extra)
+            else:
+                rows = []
+                draft(corpus, BASE / raw.name, raw)
+            rows.extend(read_table(raw, FIELDS))
+            for number, row in enumerate(rows, 1):
+                ident = f"{name}:{number}"
+                if row["status"] != "pending" or row["reviewer"]:
+                    raise ValueError(f"{ident} 已有审核记录")
+                if ident in edits:
+                    edit = edits.pop(ident)
+                    if row["prompt"] != edit["prompt"] or row["response"] != edit["before"]:
+                        raise ValueError(f"{ident} 原稿已变化")
+                    row["response"] = edit["after"]
+            revised.extend(numbered(name, rows))
+            table = output / raw.name
+            with table.open("x", encoding="utf-8", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=FIELDS, delimiter="\t", lineterminator="\n")
+                writer.writeheader()
+                writer.writerows(rows)
+            result = check(corpus, table, BASE)
+            if result["flagged"]:
+                raise ValueError(f"{name} 存在待核对项 {result['counts']}")
+    if edits:
+        raise ValueError(f"未匹配的修订 {list(edits)}")
+    refs = list(references())
+    report = dict(candidates=len(revised), references=len(refs), matches=overlaps(revised, refs))
+    (output / "overlap.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    prepare(parser.parse_args().output)

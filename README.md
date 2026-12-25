@@ -245,6 +245,37 @@ python -m scripts.check_flink_qa check outputs/flink-deployment outputs/flink-de
 第 3 题的 kubernetes.cluster-id 与第 15 题由 YARN 部署管理的 high-availability.cluster-id。
 所有候选仍待人工审核，分别使用对应的语料和审核表导出获批项。
 
+### 生成 420 条候选的修订审核表
+
+从仓库根目录运行，指定一个尚不存在的目录，避免覆盖人工审核进度。
+
+```bash
+python -m scripts.prepare_flink_review --output outputs/flink-review-420
+```
+
+命令重建 expanded、connectors、lakehouse、diagnosis、deployment 五份语料和对应的同名 TSV，
+校验训练证据、来源和问答规则，并生成修订后的相似度报告 `overlap.json`。
+人工审核请使用新目录里的 TSV。沿用下文按原始候选生成的表会缺少[本次修订](reports/flink-revisions-v1.json)。
+例如审核完 expanded.tsv 后，可按如下命令导出已获批的记录。
+
+```bash
+python -m minillm.data.review export outputs/flink-review-420/expanded outputs/flink-review-420/expanded.tsv --existing data/bigdata --output outputs/flink-expanded-approved
+```
+
+本轮 AI 逐项对照了下节 30 对相似问答涉及的 43 条候选与本地证据，保留所有问题，修订 8 条回答。
+未在集群复现，全部 420 条仍待人工审核。
+
+| 审核表和题号 | 修订重点 |
+|---|---|
+| expanded 77、139 | 补充大量状态下调节写缓冲区的前提，限定键比较的适用范围 |
+| expanded 169、170 | 分清写入快照与故障恢复时状态句柄的传递方向 |
+| expanded 197、198 | 写全 TTL 更新策略枚举，区分读取是否延长有效期 |
+| diagnosis 36 | 区分生产者与消费者的指标注册开关 |
+| deployment 10 | 补充 ZooKeeper 默认服务名及改名后客户端的配置要求 |
+
+修订后 29 对达到筛查阈值，仅 expanded 第 77、4 题不再触发。两题分别考查写缓冲区和定时器，
+原先共有的配置项前缀拉高了相似度。相似对数不能作为答案质量指标。
+
 ### 420 条候选的相似问答复核
 
 在仓库根目录运行以下命令，输出文件须为新路径。脚本按五张审核表的顺序读取候选，

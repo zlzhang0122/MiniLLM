@@ -1,0 +1,42 @@
+{
+  "expanded:77": {
+    "prompt": "Flink 使用 RocksDB 时频繁刷新 MemTable，写入成了瓶颈且无法增加内存，可尝试调整哪个参数？",
+    "before": "可增大 state.backend.rocksdb.memory.write-buffer-ratio，提高分给写缓冲区的内存比例。",
+    "after": "如果应用维护大量状态，可尝试调高 state.backend.rocksdb.memory.write-buffer-ratio，把更多现有内存分给写缓冲区。"
+  },
+  "expanded:139": {
+    "prompt": "Flink 切换到 EmbeddedRocksDBStateBackend 后排查键比较问题，应只检查 Java 的 equals 和 hashCode 吗？",
+    "before": "还要检查键的序列化结果。RocksDB 按序列化后的字节序比较键，不使用 Java 的 equals 或 hashCode。",
+    "after": "还要检查键序列化后的字节。这里讨论的是 RocksDB 内部的键比较，它比较序列化后的字节，不调用 Java 的 equals 或 hashCode。"
+  },
+  "expanded:169": {
+    "prompt": "Flink 任务把状态快照写入分布式存储后，向 JobManager 发送完整状态还是存储位置？",
+    "before": "发送描述状态存储位置的句柄。JobManager 收集所有任务的句柄并组装成检查点对象。",
+    "after": "任务成功写入快照后，向 JobManager 发送指向存储位置的状态句柄。JobManager 收集各任务的句柄并组装成检查点对象。"
+  },
+  "expanded:170": {
+    "prompt": "Flink 故障后任务调度到新节点，JobManager 怎样让新任务找到分布式存储里的状态？",
+    "before": "JobManager 打开最近的检查点对象，把对应的状态句柄发给任务，任务据此从分布式存储恢复状态。",
+    "after": "JobManager 从最新的检查点对象中取出对应的状态句柄，发给重新调度的任务。任务根据句柄从分布式存储恢复状态。"
+  },
+  "expanded:197": {
+    "prompt": "Flink 希望查询缓存时不延长生命周期，只在创建或写入时刷新 TTL，应选哪种更新策略？",
+    "before": "选 OnCreateAndWrite，读取不会刷新 TTL。",
+    "after": "选 StateTtlConfig.UpdateType.OnCreateAndWrite。仅创建和写入时更新有效期，读取不会延长有效期。"
+  },
+  "expanded:198": {
+    "prompt": "Flink 热点数据只读不写，希望每次读取都能刷新 TTL，应选哪种更新策略？",
+    "before": "选 OnReadAndWrite，读取也会更新有效期。",
+    "after": "选 StateTtlConfig.UpdateType.OnReadAndWrite。读取也会刷新有效期，因此即使没有新的写入，读取也能延长有效期。"
+  },
+  "diagnosis:36": {
+    "prompt": "Flink Kafka 连接器 3.3.0 中，还能看到 Kafka Consumer 指标但 Producer 指标全部消失，应先核对什么？",
+    "before": "检查 Sink 的 register.producer.metrics 是否设为 false。消费者指标由另一项设置控制。",
+    "after": "先检查 Kafka Sink 的 register.producer.metrics 是否设为 false。Source 的消费者指标由 register.consumer.metrics 单独控制，能看到消费者指标不能证明生产者指标已开启。"
+  },
+  "deployment:10": {
+    "prompt": "Flink 1.20 中，ZooKeeper 改用自定义 Kerberos 服务名后认证失败，Flink 侧应核对什么？",
+    "before": "核对 zookeeper.sasl.service-name，使它匹配服务端实际使用的名称。",
+    "after": "核对客户端的 zookeeper.sasl.service-name。默认服务名是 zookeeper，服务端改名后，客户端也应配置相同的服务名。"
+  }
+}
