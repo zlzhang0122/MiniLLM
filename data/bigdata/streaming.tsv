@@ -1,0 +1,32 @@
+quote	prompt	response
+Window join 作用在两个流中有相同 key 且处于相同窗口的元素上。这些窗口可以通	Flink 同一订单的支付和发货事件落在不同滚动窗口，DataStream window join 能仅凭订单号相同关联它们吗？	不能。两条记录需要键相同，并且属于同一个窗口。
+两个流中的元素在组合之后，会被传递给用户定义的 JoinFunction 或 FlatJoi	Flink DataStream 窗口关联已经配好左右两侧的记录，业务代码能用哪些函数生成输出？	可以用 JoinFunction 或 FlatJoinFunction 处理配对后的记录并输出结果。
+- 完成 join 的元素会将他们的 timestamp 设为对应窗口中允许的最大 time	Flink DataStream 窗口关联的窗口范围是 [5, 10)，输出记录的时间戳是多少？	是 9，即该窗口允许的最大时间戳。
+当使用滑动 window join 时，所有 key 相同且处于同一个滑动窗口的元素将被组合	Flink 滑动窗口关联中，一条点击记录在前一个窗口匹配到了曝光，在下一个窗口也一定能匹配吗？	不一定。每个滑动窗口独立配对，当前窗口内没有同键的对侧记录就没有该条输出。
+使用会话 window join 时，所有 key 相同且组合后符合会话要求的元素将被组合成	Flink 会话窗口关联时，一个会话只有浏览事件，没有另一条流的下单事件，会输出带空订单的浏览记录吗？	不会。会话窗口关联采用内连接语义，只有单侧数据的会话没有输出。
+Interval join 组合元素的条件为：两个流（我们暂时称为 A 和 B）中 key	Flink DataStream interval join 中，付款时间在订单的允许范围内却没有关联成功，还要核对什么？	核对两条记录的键是否相同。时间落在范围内和键相同两个条件必须同时满足。
+这里的 a 和 b 为 A 和 B 中共享相同 key 的元素。上界和下界可正可负，只要下界	Flink interval join 想只匹配基准事件之前的一段时间，可以把上下界都设为负数吗？	可以。上下界都可取负值，但下界必须小于或等于上界。
+当一对元素被传递给 ProcessJoinFunction，他们的 timestamp 会从	Flink interval join 配对的两条事件时间不同，ProcessJoinFunction 读到的关联时间戳取哪一侧？	取两条记录时间戳中的较大值，可以通过 ProcessJoinFunction.Context 访问。
+Interval join 目前仅支持 event time。	Flink 1.20 的 DataStream interval join 能直接基于处理时间做关联吗？	不能。该版本的 interval join 仅支持事件时间。
+上例中，我们 join 了橙色和绿色两个流，join 的条件是：以 -2 毫秒为下界、+1	Flink interval join 想保留下界、排除恰好落在上界的记录，应设置哪个边界选项？	默认包含两端。只调用 upperBoundExclusive() 排除上界，保留下界的默认行为。
+动态表 是 Flink 的支持流数据的 Table API 和 SQL 的核心概念。与表示批	Flink 在无界订单流上执行连续查询，为什么结果表已经有行了还会继续发生变化？	连续查询会持续处理输入动态表的变化，并据此更新结果动态表。
+需要注意的是，连续查询的结果在语义上总是等价于以批处理模式在输入表快照上执行的相同查询的结果	Flink 想用批处理核对某一时刻的连续查询结果，应该在哪份数据上执行同一查询？	在该时刻的输入表快照上执行。批查询结果在语义上应与对应的连续查询结果一致。
+- 状态大小： 连续查询在无界流上计算，通常应该运行数周或数月。因此，连续查询处理的数据总量	Flink 按用户持续累计网页访问量，输入日志可以逐条处理，为什么算子还要保存每个用户的计数？	新日志到来时需要更新该用户之前输出的计数，因此要保留每个用户的累计值。
+- 计算更新： 有些查询需要重新计算和更新大量已输出的结果行，即使只添加或更新一条输入记录。	Flink 按最后点击时间给全部用户排名，为什么一条新点击可能引发大量结果更新？	该用户的最后点击时间发生变化，排名可能前移，受影响的其他用户也需要更新排名。
+Append-only 流： 仅通过 INSERT 操作修改的动态表可以通过输出插入的行转换	Flink 动态表的变更日志只含 INSERT，下游只接收追加记录，可以怎样输出？	使用 Append-only 流，直接输出每次插入的行。
+Retract 流： retract 流包含两种类型的 message： add messa	Flink 下游消费 Retract 流，同一订单的金额被更新时会收到什么消息？	先收到撤回旧行的 retract 消息，再收到添加新行的 add 消息。
+Upsert 流: upsert 流包含两种类型的 message： upsert mess	Flink 订单号只在商家内唯一，动态表能用商家和订单号的组合键输出 Upsert 流吗？	可以，前提是组合键能唯一标识一行。消费端也需要知道该键，才能正确应用变更。
+Upsert 流: upsert 流包含两种类型的 message： upsert mess	Flink 同一行更新频繁，Upsert 流相对 Retract 流能怎样减少更新消息？	Upsert 用一条消息表示一次更新，消费端按唯一键应用新值，省去单独撤回旧行的消息。
+默认情况下，对于无界聚合算子来说，mini-batch 优化是被禁用的。开启这项优化，需要设	Flink 无界分组聚合默认会开启 MiniBatch 吗？启用时要配置哪些选项？	默认关闭。设置 table.exec.mini-batch.enabled 为 true，并配置 table.exec.mini-batch.allow-latency 和 table.exec.mini-batch.size。
+MiniBatch optimization is always enabled for W	Flink 1.20 的 Window TVF 聚合关闭全局 MiniBatch 后还会缓存记录吗？缓存在哪里？	仍会缓存。Window TVF 聚合始终启用 MiniBatch，记录缓存在托管内存中，不占用 JVM 堆作为该缓冲区。
+Local-Global 聚合是为解决数据倾斜问题提出的，通过将一组聚合分为两个阶段，首先在	Flink 热门商品的销售额汇总出现数据倾斜，Local-Global 聚合将计算分成哪两步？	上游先进行本地聚合，下游再对局部结果进行全局聚合。
+数据流中的记录可能会倾斜，因此某些聚合算子的实例必须比其他实例处理更多的记录，这会产生热点问	Flink Local-Global 聚合为什么能减少热门键的网络传输和状态访问？	同键输入在本地先合并到累加器中，全局阶段只接收聚合后的累加器。本地累积依赖已启用的 MiniBatch 优化。
+如果 distinct key （即 user_id）的值分布稀疏，则 COUNT DIST	Flink 按天统计去重用户数，用户 ID 几乎不重复，为什么开启 Local-Global 后全局聚合仍是瓶颈？	本地去重能消除的记录很少，累加器仍包含几乎全部原始数据。同一天的大量累加器仍集中到同一任务处理。
+这个优化的想法是将不同的聚合（例如 COUNT(DISTINCT col)）分为两个级别。第	Flink 拆分 COUNT DISTINCT 后，不同桶的去重计数直接相加为什么不会重复计算同一个用户？	在同一分组中，相同用户键经过相同的哈希取模会落入同一桶，只在该桶去重计数，最后按原分组键汇总各桶计数。
+这个优化的想法是将不同的聚合（例如 COUNT(DISTINCT col)）分为两个级别。第	Flink SQL 拆分 DISTINCT 聚合的默认桶数是多少，用什么参数调整？	默认 1024，可通过 table.optimizer.distinct-agg.split.bucket-num 调整。
+注意：上面是可以从这个优化中受益的最简单的示例。除此之外，Flink 还支持拆分更复杂的聚合	Flink 一条查询同时包含不同列的 DISTINCT 聚合和普通 SUM，是否一定无法使用 DISTINCT 拆分优化？	不一定。拆分优化支持多个不同去重键的 DISTINCT 聚合，也可以与普通 SUM 等聚合一起使用。
+注意 当前，拆分优化不支持包含用户定义的 AggregateFunction 聚合。	Flink 1.20 的查询含有用户自定义 AggregateFunction，可以直接使用 DISTINCT 拆分优化吗？	不可以。该版本的拆分优化不支持包含用户自定义 AggregateFunction 的聚合。
+Flink SQL 优化器可以识别相同的 distinct key 上的不同过滤器参数。例如	Flink 按设备渠道分别统计去重访客数，多个 COUNT DISTINCT 都对 user_id 做不同的 FILTER，能共享状态吗？	可以。优化器能识别同一去重键上的不同过滤条件，用共享状态减少状态访问和存储开销。
+默认情况下，regular join 算子是逐条处理输入的记录，即：（1）根据当前输入记录的	Flink 多级 regular join 使用 RocksDB 后吞吐下降，逐条处理模式会带来哪些开销？	每条输入都要关联对侧状态并写入或撤回本侧状态，增加状态后端开销。级联关联还可能放大中间结果。
+MiniBatch join 主要解决 regular join 存在的中间结果放大和 St	Flink MiniBatch join 缓冲区尚未装满，为什么也会触发关联计算？	达到时间阈值或缓存容量阈值都会触发计算，满足其中任一条件即可。
+1) 在缓存中折叠数据，以此减少 join 的次数。 2) 尽最大可能在处理数据时抑制冗余数	Flink MiniBatch join 如何减少重复关联和冗余输出？	在缓存中折叠数据以减少关联次数，并在处理时尽量抑制冗余结果下发。

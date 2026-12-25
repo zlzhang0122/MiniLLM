@@ -1,0 +1,236 @@
+{
+  "review_sha256": "41e751290e11648ef543978c52a307123b1a457db0eeadd417c8192493e0c075",
+  "corpus_sha256": "84e192da1dd6b9a22779e20a721b1c412789890293ffcf45d323023dcecb5973",
+  "rows": 31,
+  "flagged": 0,
+  "counts": {},
+  "results": [
+    {
+      "number": 1,
+      "prompt": "Flink 同一订单的支付和发货事件落在不同滚动窗口，DataStream window join 能仅凭订单号相同关联它们吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 2,
+      "prompt": "Flink DataStream 窗口关联已经配好左右两侧的记录，业务代码能用哪些函数生成输出？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 3,
+      "prompt": "Flink DataStream 窗口关联的窗口范围是 [5, 10)，输出记录的时间戳是多少？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 4,
+      "prompt": "Flink 滑动窗口关联中，一条点击记录在前一个窗口匹配到了曝光，在下一个窗口也一定能匹配吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 5,
+      "prompt": "Flink 会话窗口关联时，一个会话只有浏览事件，没有另一条流的下单事件，会输出带空订单的浏览记录吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 6,
+      "prompt": "Flink DataStream interval join 中，付款时间在订单的允许范围内却没有关联成功，还要核对什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 7,
+      "prompt": "Flink interval join 想只匹配基准事件之前的一段时间，可以把上下界都设为负数吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 8,
+      "prompt": "Flink interval join 配对的两条事件时间不同，ProcessJoinFunction 读到的关联时间戳取哪一侧？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 9,
+      "prompt": "Flink 1.20 的 DataStream interval join 能直接基于处理时间做关联吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 10,
+      "prompt": "Flink interval join 想保留下界、排除恰好落在上界的记录，应设置哪个边界选项？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 11,
+      "prompt": "Flink 在无界订单流上执行连续查询，为什么结果表已经有行了还会继续发生变化？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 12,
+      "prompt": "Flink 想用批处理核对某一时刻的连续查询结果，应该在哪份数据上执行同一查询？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 13,
+      "prompt": "Flink 按用户持续累计网页访问量，输入日志可以逐条处理，为什么算子还要保存每个用户的计数？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 14,
+      "prompt": "Flink 按最后点击时间给全部用户排名，为什么一条新点击可能引发大量结果更新？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 15,
+      "prompt": "Flink 动态表的变更日志只含 INSERT，下游只接收追加记录，可以怎样输出？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 16,
+      "prompt": "Flink 下游消费 Retract 流，同一订单的金额被更新时会收到什么消息？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 17,
+      "prompt": "Flink 订单号只在商家内唯一，动态表能用商家和订单号的组合键输出 Upsert 流吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 18,
+      "prompt": "Flink 同一行更新频繁，Upsert 流相对 Retract 流能怎样减少更新消息？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 19,
+      "prompt": "Flink 无界分组聚合默认会开启 MiniBatch 吗？启用时要配置哪些选项？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 20,
+      "prompt": "Flink 1.20 的 Window TVF 聚合关闭全局 MiniBatch 后还会缓存记录吗？缓存在哪里？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 21,
+      "prompt": "Flink 热门商品的销售额汇总出现数据倾斜，Local-Global 聚合将计算分成哪两步？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 22,
+      "prompt": "Flink Local-Global 聚合为什么能减少热门键的网络传输和状态访问？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 23,
+      "prompt": "Flink 按天统计去重用户数，用户 ID 几乎不重复，为什么开启 Local-Global 后全局聚合仍是瓶颈？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 24,
+      "prompt": "Flink 拆分 COUNT DISTINCT 后，不同桶的去重计数直接相加为什么不会重复计算同一个用户？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 25,
+      "prompt": "Flink SQL 拆分 DISTINCT 聚合的默认桶数是多少，用什么参数调整？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 26,
+      "prompt": "Flink 一条查询同时包含不同列的 DISTINCT 聚合和普通 SUM，是否一定无法使用 DISTINCT 拆分优化？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 27,
+      "prompt": "Flink 1.20 的查询含有用户自定义 AggregateFunction，可以直接使用 DISTINCT 拆分优化吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 28,
+      "prompt": "Flink 按设备渠道分别统计去重访客数，多个 COUNT DISTINCT 都对 user_id 做不同的 FILTER，能共享状态吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 29,
+      "prompt": "Flink 多级 regular join 使用 RocksDB 后吞吐下降，逐条处理模式会带来哪些开销？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 30,
+      "prompt": "Flink MiniBatch join 缓冲区尚未装满，为什么也会触发关联计算？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 31,
+      "prompt": "Flink MiniBatch join 如何减少重复关联和冗余输出？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    }
+  ],
+  "shared_evidence": [
+    [
+      17,
+      18
+    ],
+    [
+      24,
+      25
+    ]
+  ]
+}

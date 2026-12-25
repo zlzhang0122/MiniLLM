@@ -225,6 +225,23 @@ python -m scripts.check_flink_qa check outputs/flink-expanded outputs/flink-comb
 52/53 考查吞吐和延迟，61/62 考查过滤时机和列引用限制，98/99 考查指标定义和通道阻塞，
 104/105 考查并发开销和手动保存点。若另行划分数据集，同源题应放在同一分组。
 
+### 合并双流关联、动态表和 SQL 调优问答
+
+[新增候选表](data/bigdata/streaming.tsv) 包含 10 条窗口与区间关联题、8 条动态表题和 13 条 SQL 调优题。
+[本批检查报告](reports/flink-streaming-v1.json) 中第 17、18 题分别考查 Upsert 的组合键和更新消息，
+第 24、25 题分别考查分桶去重的正确性和桶数设置。
+
+以下命令使用新输出路径，保留上一轮 7 处修订并追加 31 条候选。
+
+```bash
+python -m minillm.data.review draft outputs/flink-expanded data/bigdata/streaming.tsv --output outputs/flink-streaming-v1.tsv
+( set -C; cat reports/flink-semantic-v1.tsv > outputs/flink-137.tsv && tail -n +2 outputs/flink-streaming-v1.tsv >> outputs/flink-137.tsv )
+python -m scripts.check_flink_qa check outputs/flink-expanded outputs/flink-137.tsv --shared-evidence --output outputs/flink-137.json
+```
+
+137 条均待人工审核。测试按归一化问题与现有 SFT 三个分区以及 flink、flink_holdout_v1、
+flink_extra_v1 三套评测题查重，仍需人工检查近义题。审核后从合并表导出，避免重复导入旧批次。
+
 ### 用本地 Qwen3 批量生成 Flink 待审题
 
 先构建上节扩展语料。指定本地基座或适配器目录，从清洗后的训练段落中出题。

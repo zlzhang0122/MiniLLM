@@ -52,6 +52,33 @@ class RuleTests(unittest.TestCase):
                     changed.append(number)
             self.assertEqual(changed, [3, 13, 16, 17, 28, 76, 97])
 
+    def test_streaming_candidates(self):
+        from minillm.data.builder import key
+        from minillm.data.review import FIELDS, draft, known_prompts, read_table
+        from minillm.evaluation.suite import load_suite
+
+        base = Path("data/bigdata")
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus"
+            batch = Path(tmp) / "streaming.tsv"
+            build_corpus("configs/data/flink-expanded.yaml", corpus)
+            self.assertEqual(draft(corpus, base / "streaming.tsv", batch), 31)
+            report = check(corpus, batch, base, shared_evidence=True)
+            self.assertEqual(report, json.loads(Path("reports/flink-streaming-v1.json").read_text()))
+            original = Path("reports/flink-semantic-v1.tsv")
+            combined = Path(tmp) / "combined.tsv"
+            combined.write_text(original.read_text() + batch.read_text().split("\n", 1)[1])
+            self.assertEqual(check(corpus, combined, base)["flagged"], 0)
+            rows = list(read_table(combined, FIELDS))
+            self.assertEqual(len(rows), 137)
+            self.assertTrue(all(r["status"] == "pending" and not r["reviewer"] for r in rows))
+            prompts = {key(r["prompt"]) for r in rows}
+            self.assertEqual(len(prompts), len(rows))
+            self.assertFalse(prompts & known_prompts(base))
+            for name in ("flink", "flink_holdout_v1", "flink_extra_v1"):
+                cases = load_suite(Path("configs/evaluation") / f"{name}.yaml")["cases"]
+                self.assertFalse(prompts & {key(case["prompt"]) for case in cases}, name)
+
     def test_api_and_intervals(self):
         evidence = "调用 setInterval(n)，单位是毫秒。"
         prompt = "如何设置 1.5 秒的定时器？"
