@@ -15,7 +15,13 @@ BATCHES = ("expanded", "connectors", "lakehouse", "diagnosis", "deployment")
 
 
 def prepare(output):
-    edits = json.loads(Path("reports/flink-revisions-v1.json").read_text(encoding="utf-8"))
+    edits = {}
+    for version in ("v1", "v2"):
+        path = Path(f"reports/flink-revisions-{version}.json")
+        batch = json.loads(path.read_text(encoding="utf-8"))
+        if edits.keys() & batch.keys():
+            raise ValueError(f"{path} 与此前修订题号重复")
+        edits.update(batch)
     output.mkdir(parents=True, exist_ok=False)
     revised = []
     with TemporaryDirectory() as tmp:

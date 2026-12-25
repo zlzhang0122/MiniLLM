@@ -1,0 +1,102 @@
+{
+  "expanded:140": {
+    "prompt": "Flink RocksDB 的 ListState 一直追加成功，为什么积累到特别大后下一次读取却可能失败？",
+    "before": "合并操作可能让累积值超过 RocksDB JNI 单个值的字节数组大小限制。追加时未报错，读取合并值时仍可能失败。",
+    "after": "RocksDB 的 JNI 接口用字节数组传递值。ListState 追加时可以累积超过 2^31 字节的数据，但下一次读取合并后的值时会超出单个值的大小限制。"
+  },
+  "expanded:157": {
+    "prompt": "Flink TaskManager 内存充足、业务堆需求不高，RocksDB 受内存限制时优先尝试哪项调整？",
+    "before": "先尝试增加托管内存额度，例如提高托管内存比例，再评估性能是否改善。",
+    "after": "在托管内存按比例分配时，可先提高托管内存比例，再评估 RocksDB 性能是否改善。"
+  },
+  "expanded:189": {
+    "prompt": "Flink 事件时间窗口首次输出后才收到一条迟到订单，什么情况下仍可能重新计算？",
+    "before": "订单须在允许迟到期限内到达，并且触发器支持再次触发，例如 EventTimeTrigger。",
+    "after": "默认允许迟到时间为 0。若设置了正的允许迟到时间，订单到达时水位线尚未到达窗口清理时刻，且触发器支持再次触发（如 EventTimeTrigger），就可能重新计算。"
+  },
+  "expanded:217": {
+    "prompt": "Flink 按天统计去重用户时，拆分聚合怎样让同一天的热点分散到不同任务，再得到按天的结果？",
+    "before": "先按日期和用户键哈希得到的桶号共同分区，在桶内去重计数。再按日期重新分区，把各桶计数求和。",
+    "after": "先用用户键的哈希值对桶数取模得到桶号，再按日期和桶号共同分区，在各桶内去重计数。最后按日期重新分区，汇总各桶计数。"
+  },
+  "expanded:228": {
+    "prompt": "Flink 作业的所有任务都允许在同一组内共享 slot，估算所需 slot 数要把各算子并行度相加吗？",
+    "before": "在这种共享条件下按作业中的最大并行度估算即可，无需累加各算子并行度。",
+    "after": "在同一共享组内，取各算子实际并行度中的最大值估算所需 slot 数，无需把各算子的并行度相加。"
+  },
+  "expanded:246": {
+    "prompt": "Flink 扩缩容时每个新实例都需要之前所有实例的完整列表状态，应该使用哪种重分配策略？",
+    "before": "使用 Union redistribution。各实例的列表拼接后，每个恢复的实例都能获得完整数据。",
+    "after": "使用 Union redistribution。每个恢复的实例都会拿到拼接后的完整列表。条目很多时应避免这种方式，因为检查点元数据要为每个条目保存偏移量。"
+  },
+  "connectors:5": {
+    "prompt": "Flink Kafka 连接器 3.3.0 中，KafkaSource 使用 setUnbounded 并传入停止位点，是否就一定不会退出？",
+    "before": "仍会退出。流模式下也能指定停止位点，所有分区达到目标后数据源会结束。",
+    "after": "不一定。setUnbounded 指定停止位点后，KafkaSource 仍以流模式运行，但所有分区达到各自的停止位点时，数据源就会退出。"
+  },
+  "connectors:9": {
+    "prompt": "Flink Kafka 连接器 3.3.0 中，KafkaSource 默认多久检查一次新分区？把间隔设为零还会继续检查吗？",
+    "before": "默认每 5 分钟检查一次。设为零或负数会关闭检查。",
+    "after": "流模式下默认每 5 分钟检查一次。将检查间隔设为零或负数会关闭动态分区检查。"
+  },
+  "connectors:11": {
+    "prompt": "Flink Kafka 连接器 3.3.0 中，KafkaSource 并行度高于分区数，部分子任务没数据导致水位线停滞，如何处理？",
+    "before": "可以降低数据源并行度，或在水位线策略中添加空闲超时。多出的子任务不会自动标记为空闲。",
+    "after": "多出的子任务不会自动标记为空闲。可以降低数据源并行度，或用 WatermarkStrategy.withIdleness 设置空闲超时，避免空闲分区阻塞下游水位线。"
+  },
+  "lakehouse:3": {
+    "prompt": "Flink CDC 3.3.0 MySQL Source 中，大表初始化到一半任务失败，已完成的块需要全部重扫吗？",
+    "before": "不必。可从检查点恢复已完成块的进度，继续读取剩余部分。",
+    "after": "使用增量快照且有可恢复的检查点时，不必全部重扫。检查点记录了各块的完成状态，恢复后可跳过其中已标记完成的块。"
+  },
+  "lakehouse:11": {
+    "prompt": "Flink CDC 3.3.0 MySQL Source 中，首次启动只想读取启动之后的变化，应该用 initial 还是 latest-offset？",
+    "before": "用 latest-offset，从 binlog 尾部跟踪新变化。默认的 initial 会先读取存量快照。",
+    "after": "将 scan.startup.mode 设为 latest-offset，跳过存量快照，从启动时的 binlog 尾部读取后续变更。默认的 initial 会先读快照再接续 binlog。"
+  },
+  "lakehouse:22": {
+    "prompt": "Flink CDC 3.3 Paimon Pipeline 中，源表没有主键，能直接依靠这个 Sink 保证精确一次写入吗？",
+    "before": "不能。该连接器要求源表有主键，依靠至少一次投递和主键表实现幂等写入。",
+    "after": "不能。该连接器要求源表有主键。即使具备主键，它也是通过至少一次投递和主键表实现幂等写入，不能据此宣称提供精确一次投递。"
+  },
+  "lakehouse:26": {
+    "prompt": "Iceberg 1.7.1 Flink 写入中，只想对当前写入开启 UPSERT，不想修改整张表的写入行为，应选哪个参数？",
+    "before": "用本次写入的 upsert-enabled 选项。write.upsert.enabled 是表级设置。",
+    "after": "使用本次写入的 upsert-enabled 选项，仍需满足表格式和标识字段要求。write.upsert.enabled 是表级设置。"
+  },
+  "diagnosis:12": {
+    "prompt": "Flink 1.20 中，提高检查点连续失败容忍次数，能让单次超时的检查点继续执行吗？",
+    "before": "不能。超时仍会使本次检查点被放弃。容忍次数控制的是连续失败何时触发作业故障转移。",
+    "after": "不能。超时仍会导致本次检查点被放弃。容忍阈值只决定符合计数条件的连续失败何时触发作业故障转移。"
+  },
+  "diagnosis:13": {
+    "prompt": "Flink 1.20 中，设置了检查点失败容忍次数，为什么第一次 TaskManager 快照错误就触发故障转移？",
+    "before": "先区分同步与异步阶段。同步快照失败会直接触发故障转移，异步失败才适用这项容忍机制。",
+    "after": "先确认 TaskManager 的快照在哪个阶段失败。同步阶段失败会直接触发故障转移，异步阶段失败则计入容忍范围。该机制还覆盖检查点超时和 JobManager 的 IOException。"
+  },
+  "diagnosis:31": {
+    "prompt": "Flink 1.20 中，busyTimeMsPerSecond 长期显示约 500 毫秒，能确认负载始终平稳吗？",
+    "before": "不能。两秒平均值会掩盖短时波动，交替满载和空闲也可能得到相同读数。",
+    "after": "不能。该指标每两秒更新一次，反映最近两秒的平均值。持续半负载与一秒满载、一秒空闲都可能显示约 500 毫秒。"
+  },
+  "deployment:8": {
+    "prompt": "Flink 1.20 中，ZooKeeper 的 path.root 和 cluster-id 各自划分什么范围？",
+    "before": "path.root 指定公共根路径，cluster-id 区分该路径下各集群的协调数据。",
+    "after": "high-availability.zookeeper.path.root 指定公共根路径，high-availability.cluster-id 区分该路径下各集群的协调数据。"
+  },
+  "deployment:13": {
+    "prompt": "Flink 1.20 中，希望 YARN 容器申请的虚拟核数与 slot 数不同，改哪个配置，集群侧还要确认什么？",
+    "before": "设置 yarn.containers.vcores 覆盖默认值，并确认 YARN 开启了 CPU 调度。",
+    "after": "每个 TaskManager 默认上报与 slot 数相同的虚拟核数。用 yarn.containers.vcores 覆盖该值，并确认 YARN 已开启 CPU 调度。"
+  },
+  "deployment:35": {
+    "prompt": "Flink 1.20 中，作业恢复运行后，想保留历次 RESTARTING 的总耗时，用 Time 还是 TimeTotal？",
+    "before": "使用对应状态的 TimeTotal。Time 在离开该状态后会归零。",
+    "after": "使用对应状态的 TimeTotal，按毫秒累计历次处于该状态的时长。Time 只反映本次持续时间，离开该状态后归零。"
+  },
+  "deployment:39": {
+    "prompt": "Flink 1.20 中，面板上 checkpointAlignmentTime 数值比 lastCheckpointDuration 大很多，比较前需要做什么？",
+    "before": "先把纳秒和毫秒换成相同单位，再确认比较的是任务级对齐时间与作业级完成耗时。",
+    "after": "任务级 checkpointAlignmentTime 的单位是纳秒，作业级 lastCheckpointDuration 的单位是毫秒。先统一单位，再区分任务的屏障对齐耗时和整个检查点的完成耗时。"
+  }
+}

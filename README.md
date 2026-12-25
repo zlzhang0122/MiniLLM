@@ -255,15 +255,29 @@ python -m scripts.prepare_flink_review --output outputs/flink-review-420
 
 命令重建 expanded、connectors、lakehouse、diagnosis、deployment 五份语料和对应的同名 TSV，
 校验训练证据、来源和问答规则，并生成修订后的相似度报告 `overlap.json`。
-人工审核请使用新目录里的 TSV。沿用下文按原始候选生成的表会缺少[本次修订](reports/flink-revisions-v1.json)。
+人工审核请使用新目录里的 TSV。新表包含[相似题修订](reports/flink-revisions-v1.json)和[其余候选修订](reports/flink-revisions-v2.json)。
 例如审核完 expanded.tsv 后，可按如下命令导出已获批的记录。
 
 ```bash
 python -m minillm.data.review export outputs/flink-review-420/expanded outputs/flink-review-420/expanded.tsv --existing data/bigdata --output outputs/flink-expanded-approved
 ```
 
-本轮 AI 逐项对照了下节 30 对相似问答涉及的 43 条候选与本地证据，保留所有问题，修订 8 条回答。
-未在集群复现，全部 420 条仍待人工审核。
+[AI 复核覆盖清单](reports/flink-review-coverage.json) 按表记录题号范围（从 1 开始，含两端）和修订表的 SHA-256。
+首批 106 条与相似题复核的 43 条重合 5 条，去重后覆盖 144 条。
+本次逐题对照其余 276 条的本地证据，修订 20 条回答。累计覆盖 420 条，未经集群实测，全部仍待人工审核。
+
+| 审核表 | 本次补查 | 本次修订题号 | 核对重点 |
+|---|---:|---|---|
+| expanded | 129 | 140、157、189、217、228、246 | RocksDB 限制、迟到数据、分桶、slot 估算和列表状态 |
+| connectors | 35 | 5、9、11 | 读取停止条件、分区发现和水位线空闲超时 |
+| lakehouse | 40 | 3、11、22、26 | 快照恢复、启动模式、幂等写入与 UPSERT 前提 |
+| diagnosis | 36 | 12、13、31 | 检查点失败计数与忙碌时间采样 |
+| deployment | 36 | 8、13、35、39 | ZooKeeper 配置、YARN 虚拟核和监控指标单位 |
+
+最新表有 30 对达到下节的相似度阈值。相比上轮增加 connectors 第 4、5 题。
+两题都涉及停止位点，分别考查 setBounded 和 setUnbounded，建议放在同一分区。
+
+上一轮对照下节初筛的 43 条候选与本地证据，保留所有问题，修订了以下 8 条回答。
 
 | 审核表和题号 | 修订重点 |
 |---|---|
@@ -273,7 +287,7 @@ python -m minillm.data.review export outputs/flink-review-420/expanded outputs/f
 | diagnosis 36 | 区分生产者与消费者的指标注册开关 |
 | deployment 10 | 补充 ZooKeeper 默认服务名及改名后客户端的配置要求 |
 
-修订后 29 对达到筛查阈值，仅 expanded 第 77、4 题不再触发。两题分别考查写缓冲区和定时器，
+上一轮修订后 29 对达到筛查阈值，仅 expanded 第 77、4 题不再触发。两题分别考查写缓冲区和定时器，
 原先共有的配置项前缀拉高了相似度。相似对数不能作为答案质量指标。
 
 ### 420 条候选的相似问答复核

@@ -15,17 +15,23 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(overlap_report(), expected)
 
     def test_revised_review_tables(self):
+        from minillm.data.incremental import file_digest
         from minillm.data.review import FIELDS, read_table
         from scripts.prepare_flink_review import BATCHES, prepare
 
         original = {ident: (q, a) for ident, q, a in candidates()}
         edits = json.loads(Path("reports/flink-revisions-v1.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(edits), 8)
+        additions = json.loads(Path("reports/flink-revisions-v2.json").read_text(encoding="utf-8"))
+        coverage = json.loads(Path("reports/flink-review-coverage.json").read_text(encoding="utf-8"))
+        self.assertEqual((len(edits), len(additions)), (8, 20))
+        edits.update(additions)
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "review"
             prepare(output)
             for name in BATCHES:
-                for number, row in enumerate(read_table(output / f"{name}.tsv", FIELDS), 1):
+                table = output / f"{name}.tsv"
+                self.assertEqual(file_digest(table), coverage[name]["table_sha256"])
+                for number, row in enumerate(read_table(table, FIELDS), 1):
                     ident = f"{name}:{number}"
                     prompt, answer = original.pop(ident)
                     self.assertEqual(row["prompt"], prompt)
@@ -33,9 +39,28 @@ class RuleTests(unittest.TestCase):
                     self.assertEqual((row["status"], row["reviewer"]), ("pending", ""))
             self.assertFalse(original)
             report = json.loads((output / "overlap.json").read_text(encoding="utf-8"))
-            self.assertEqual((report["candidates"], len(report["matches"])), (420, 29))
+            self.assertEqual((report["candidates"], len(report["matches"])), (420, 30))
             with self.assertRaises(FileExistsError):
                 prepare(output)
+
+    def test_review_coverage(self):
+        coverage = json.loads(Path("reports/flink-review-coverage.json").read_text(encoding="utf-8"))
+        matches = json.loads(Path("reports/flink-overlap-v1.json").read_text(encoding="utf-8"))["matches"]
+
+        def reviewed(stage):
+            return {f"{batch}:{number}" for batch, record in coverage.items()
+                    for start, end in record[stage] for number in range(start, end + 1)}
+
+        all_ids = {ident for ident, _, _ in candidates()}
+        first = reviewed("first_review")
+        flagged = reviewed("overlap_review")
+        additional = reviewed("additional_review")
+        self.assertEqual(first, {f"expanded:{i}" for i in range(1, 107)})
+        self.assertEqual(flagged, all_ids & {m[k] for m in matches for k in ("candidate", "other")})
+        self.assertEqual(additional, all_ids - first - flagged)
+        self.assertEqual(len(additional), 276)
+        edits = json.loads(Path("reports/flink-revisions-v2.json").read_text(encoding="utf-8"))
+        self.assertTrue(edits.keys() <= additional)
 
     def test_overlap_pairs(self):
         refs = [("v1", "如何恢复状态？", "甲"), ("v2", "如何恢复状态？", "乙")]
