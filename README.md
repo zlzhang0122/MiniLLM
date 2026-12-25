@@ -225,6 +225,27 @@ python -m scripts.check_flink_qa check outputs/flink-expanded outputs/flink-comb
 52/53 考查吞吐和延迟，61/62 考查过滤时机和列引用限制，98/99 考查指标定义和通道阻塞，
 104/105 考查并发开销和手动保存点。若另行划分数据集，同源题应放在同一分组。
 
+### 当前完整待审表（260 条）
+
+[架构与执行计划候选表](data/bigdata/architecture.tsv) 新增 39 条，覆盖集群与资源调度（13 条）、
+算子链与分区（7 条）、状态初始化与重分配（7 条）、DataStream 与序列化（6 条）、
+拓扑定位与 SQL 执行计划（6 条）。[本批报告](reports/flink-architecture-v1.json) 中第 16、17 题
+分别处理全局禁用链接与局部新建算子链，第 25、26 题分别讨论 Union 重分配和元数据开销。
+
+有扩展语料后可直接重建全部候选，无需逐节运行后面的历史批次命令。
+使用新输出路径。前 106 条取自 AI 复核稿，若已有本地人工审核结果，请单独保留。
+
+```bash
+python -m minillm.data.review draft outputs/flink-expanded data/bigdata/streaming.tsv \
+  --also data/bigdata/operations.tsv --also data/bigdata/lifecycle.tsv \
+  --also data/bigdata/architecture.tsv --output outputs/flink-additions-154.tsv
+( set -C; cat reports/flink-semantic-v1.tsv > outputs/flink-260.tsv && tail -n +2 outputs/flink-additions-154.tsv >> outputs/flink-260.tsv )
+python -m scripts.check_flink_qa check outputs/flink-expanded outputs/flink-260.tsv --shared-evidence --output outputs/flink-260.json
+```
+
+全部候选仍为 pending。人工复核时请将第 10、223 题放在一起，核对 ResourceManager 的一般职责与
+standalone 模式下的资源限制。只从审核后的最新表导出获批项。
+
 ### 合并双流关联、动态表和 SQL 调优问答
 
 [新增候选表](data/bigdata/streaming.tsv) 包含 10 条窗口与区间关联题、8 条动态表题和 13 条 SQL 调优题。

@@ -1,0 +1,292 @@
+{
+  "review_sha256": "5664bc4c993a99bff223d0109159d42d99f3555c78e095f5498087bea0e3126f",
+  "corpus_sha256": "84e192da1dd6b9a22779e20a721b1c412789890293ffcf45d323023dcecb5973",
+  "rows": 39,
+  "flagged": 0,
+  "counts": {},
+  "results": [
+    {
+      "number": 1,
+      "prompt": "Flink 客户端提交数据流后可以断开连接吗？想持续收到进度报告应选哪种模式？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 2,
+      "prompt": "Flink standalone 集群的可用 slot 已经耗尽，ResourceManager 能自行拉起新的 TaskManager 吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 3,
+      "prompt": "Flink 高可用部署中启动多个 JobManager，是否由它们同时担任 leader 分摊调度工作？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 4,
+      "prompt": "Flink 排查任务之间的数据交换问题，除了执行任务，TaskManager 还承担哪些数据处理职责？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 5,
+      "prompt": "Flink 一个 TaskManager 配有三个 slot，每个 slot 都能独占三分之一的 CPU 吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 6,
+      "prompt": "Flink 把多个 slot 放在同一个 TaskManager 里，同一 JVM 中的任务能共享哪些资源来减少开销？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 7,
+      "prompt": "Flink 作业的所有任务都允许在同一组内共享 slot，估算所需 slot 数要把各算子并行度相加吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 8,
+      "prompt": "Flink Session 集群中最后一个作业结束后，为什么 JobManager 仍在运行？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 9,
+      "prompt": "Flink Session 集群里一台 TaskManager 崩溃，为什么多个作业可能同时失败？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 10,
+      "prompt": "Flink 交互式分析频繁提交短查询，复用 Session 集群能节省哪部分等待时间？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 11,
+      "prompt": "Flink 专用 Job 集群的 TaskManager 在什么时候分配，作业结束后集群会保留给下一次提交吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 12,
+      "prompt": "Flink Application 集群中应用的 main() 在哪里执行？谁负责调用它生成 JobGraph？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 13,
+      "prompt": "Flink Application 集群中的 ResourceManager 和 Dispatcher 会服务于多个独立应用吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 14,
+      "prompt": "Flink 把相邻算子的子任务链接成一个 task，为什么可能同时降低延迟并提高吞吐？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 15,
+      "prompt": "Flink 两个连续的 map 满足链接条件，为什么在执行图中没有各自独立的执行线程？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 16,
+      "prompt": "Flink 排查算子链对性能的影响，想在整个作业禁用链接，应调用什么方法？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 17,
+      "prompt": "Flink 想让某个 map 开始一条新算子链，startNewChain() 应接在输入流还是 map 转换之后？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 18,
+      "prompt": "Flink 希望两个算子不共用同一个 slot，需要怎样设置它们的 slot 共享组？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 19,
+      "prompt": "Flink 使用 rescale 分发，上游并行度为 2、下游为 6，每个上游实例都向全部下游发送数据吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 20,
+      "prompt": "Flink 使用 rescale 时上下游并行度互不整除，为什么下游各实例接入的上游数量可能不同？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 21,
+      "prompt": "Flink 实现 CheckpointedFunction 时，能把 initializeState() 里的逻辑都当作首次启动初始化吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 22,
+      "prompt": "Flink 初始化算子状态后，用什么方法判断是否需要执行从快照恢复的逻辑？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 23,
+      "prompt": "Flink 算子列表状态只保存了一个很大的可序列化对象，扩容时能自动把对象内部各字段分给不同实例吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 24,
+      "prompt": "Flink 算子并行度从 1 扩到 2，原有两个列表状态元素，采用 Even-split 时每个实例会拿到什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 25,
+      "prompt": "Flink 扩缩容时每个新实例都需要之前所有实例的完整列表状态，应该使用哪种重分配策略？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 26,
+      "prompt": "Flink Union 列表状态保存了海量小条目，为什么检查点可能遇到 RPC 帧大小限制或内存不足？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 27,
+      "prompt": "Flink 算子状态的 getListState 和 getUnionListState 在恢复时采用的分配算法有何区别？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 28,
+      "prompt": "Flink 同一个 DataStream 和自身做 union，输出会自动去重吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 29,
+      "prompt": "Flink 订单流与规则流的数据类型不同，希望保留各自类型并共享处理状态，适合用哪个转换？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 30,
+      "prompt": "Flink 批执行模式下缓存的算子结果丢失，后续作业再使用该结果时会怎样？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 31,
+      "prompt": "Flink Java DataStream 中没有匹配原生序列化器的普通对象通常交给谁序列化？还可以选什么方案？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 32,
+      "prompt": "Flink 排查 Java 类为何没被识别为 POJO 时，父类中的私有实例字段也需要检查吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 33,
+      "prompt": "Flink DataStream 应用本地运行正常，分布式提交时遇到序列化或类加载问题，应先核对哪两点？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 34,
+      "prompt": "Flink 复杂作业的指标很难对应到拓扑节点，哪个配置可以给节点名加上拓扑顺序前缀？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 35,
+      "prompt": "Flink SQL 生成的算子名称只有类型和编号，怎样让名称显示详细描述？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 36,
+      "prompt": "Flink 查看 SQL 执行计划时，希望比较各物理节点的估算成本，应指定哪项 ExplainDetail？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 37,
+      "prompt": "Flink 分析 SQL 更新流时，希望逐个查看物理节点的变更日志模式，应指定什么选项？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 38,
+      "prompt": "Flink 希望 SQL 优化器分析优化后的物理计划并给出数据风险预警或调优建议，应选哪种详情？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 39,
+      "prompt": "Flink SQL 执行计划末尾显示 No available advice，是执行计划生成失败了吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    }
+  ],
+  "shared_evidence": [
+    [
+      16,
+      17
+    ],
+    [
+      25,
+      26
+    ]
+  ]
+}

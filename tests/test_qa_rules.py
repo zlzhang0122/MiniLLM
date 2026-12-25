@@ -64,7 +64,8 @@ class RuleTests(unittest.TestCase):
             original = Path("reports/flink-semantic-v1.tsv")
             combined = Path(tmp) / "combined.tsv"
             combined.write_text(original.read_text())
-            for name, count in (("streaming", 31), ("operations", 40), ("lifecycle", 44)):
+            batches = (("streaming", 31), ("operations", 40), ("lifecycle", 44), ("architecture", 39))
+            for name, count in batches:
                 with self.subTest(batch=name):
                     batch = Path(tmp) / f"{name}.tsv"
                     self.assertEqual(draft(corpus, base / batch.name, batch), count)
@@ -75,7 +76,7 @@ class RuleTests(unittest.TestCase):
                         stream.write(batch.read_text().split("\n", 1)[1])
             self.assertEqual(check(corpus, combined, base)["flagged"], 0)
             rows = list(read_table(combined, FIELDS))
-            self.assertEqual(len(rows), 221)
+            self.assertEqual(len(rows), 260)
             self.assertTrue(all(r["status"] == "pending" and not r["reviewer"] for r in rows))
             prompts = {key(r["prompt"]) for r in rows}
             self.assertEqual(len(prompts), len(rows))
