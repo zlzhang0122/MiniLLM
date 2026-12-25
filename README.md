@@ -245,6 +245,27 @@ python -m scripts.check_flink_qa check outputs/flink-deployment outputs/flink-de
 第 3 题的 kubernetes.cluster-id 与第 15 题由 YARN 部署管理的 high-availability.cluster-id。
 所有候选仍待人工审核，分别使用对应的语料和审核表导出获批项。
 
+### 420 条候选的相似问答复核
+
+在仓库根目录运行以下命令，输出文件须为新路径。脚本按五张审核表的顺序读取候选，
+前 106 题使用 AI 复核稿。报告中的 `expanded:151` 表示合并后 260 条表的第 151 题，题号从 1 开始，不计表头。
+
+```bash
+python -m scripts.flink_overlap --output outputs/flink-overlap-v1.json
+```
+
+[相似问答报告](reports/flink-overlap-v1.json) 比较了候选之间的问答，以及候选与原 SFT 三个分区、
+三套评测题共 75 条参考问答。去掉常见题目前缀后，分别计算归一化问题和答案的相邻字符对集合的 Dice 系数。
+问题得分至少 0.50、答案至少 0.55 或两者之和至少 0.75，满足任一条件就列出。按两项之和降序排列。
+
+共标出 30 对，其中候选内部 25 对，涉及 SFT 训练题 5 对。验证、测试和评测题均未达到阈值。
+阈值用于安排复核顺序，无法排除措辞差异较大的同义题。脚本不修改审核状态，也不自动删题。
+
+- expanded 第 197、198 题对读取是否延长 TTL 有相反要求，建议成对保留并放在同一数据分区。
+- expanded 第 77、151 题共用写缓冲区参数，分别考查调优方向和默认值。
+- expanded 第 9、195 题与原训练第 11、19 题分别涉及相同的分区和聚合知识。若保留，建议只用于训练。
+- deployment 第 10 题和 diagnosis 第 39 题都涉及 Kerberos 服务名，审核时注意区分 ZooKeeper 和 Kafka 的配置键。
+
 ### 生产故障诊断（40 条）
 
 新增 [40 条排障问答](data/bigdata/diagnosis.tsv)，包括检查点监控和失败处理 14 条、内存与 OOM 13 条、

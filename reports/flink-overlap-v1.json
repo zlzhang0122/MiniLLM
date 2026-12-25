@@ -1,0 +1,306 @@
+{
+  "candidates": 420,
+  "references": 75,
+  "matches": [
+    {
+      "candidate": "expanded:198",
+      "other": "expanded:197",
+      "question": 0.472,
+      "answer": 0.565,
+      "prompts": [
+        "Flink 热点数据只读不写，希望每次读取都能刷新 TTL，应选哪种更新策略？",
+        "Flink 希望查询缓存时不延长生命周期，只在创建或写入时刷新 TTL，应选哪种更新策略？"
+      ]
+    },
+    {
+      "candidate": "expanded:151",
+      "other": "expanded:77",
+      "question": 0.282,
+      "answer": 0.75,
+      "prompts": [
+        "Flink RocksDB 托管内存中，默认分给写缓冲区的比例是多少？",
+        "Flink 使用 RocksDB 时频繁刷新 MemTable，写入成了瓶颈且无法增加内存，可尝试调整哪个参数？"
+      ]
+    },
+    {
+      "candidate": "expanded:186",
+      "other": "expanded:185",
+      "question": 0.286,
+      "answer": 0.61,
+      "prompts": [
+        "Flink 窗口第一次触发后还要基于已有内容继续计算，Trigger 应返回 FIRE 还是 FIRE_AND_PURGE？",
+        "Flink 自定义 Trigger 想清空当前窗口里的记录，又不想先输出计算结果，应该返回什么？"
+      ]
+    },
+    {
+      "candidate": "connectors:8",
+      "other": "connectors:7",
+      "question": 0.286,
+      "answer": 0.609,
+      "prompts": [
+        "Flink Kafka 连接器 3.3.0 中，Kafka 主题扩容后希望流作业不用重启就能发现新分区，应该检查哪个设置？",
+        "Flink Kafka 连接器 3.3.0 中，批量读取 Kafka 时，明明设置了正的分区检查间隔，为什么没继续发现新分区？"
+      ]
+    },
+    {
+      "candidate": "expanded:170",
+      "other": "expanded:169",
+      "question": 0.469,
+      "answer": 0.42,
+      "prompts": [
+        "Flink 故障后任务调度到新节点，JobManager 怎样让新任务找到分布式存储里的状态？",
+        "Flink 任务把状态快照写入分布式存储后，向 JobManager 发送完整状态还是存储位置？"
+      ]
+    },
+    {
+      "candidate": "deployment:10",
+      "other": "diagnosis:39",
+      "question": 0.411,
+      "answer": 0.453,
+      "prompts": [
+        "Flink 1.20 中，ZooKeeper 改用自定义 Kerberos 服务名后认证失败，Flink 侧应核对什么？",
+        "Flink Kafka 连接器 3.3.0 中，Kafka broker 修改 Kerberos 服务名称后连接器认证失败，客户端应核对哪个值？"
+      ]
+    },
+    {
+      "candidate": "expanded:151",
+      "other": "expanded:4",
+      "question": 0.345,
+      "answer": 0.511,
+      "prompts": [
+        "Flink RocksDB 托管内存中，默认分给写缓冲区的比例是多少？",
+        "Flink 使用 RocksDB 状态后端时，怎样把定时器放到堆上？"
+      ]
+    },
+    {
+      "candidate": "diagnosis:36",
+      "other": "connectors:16",
+      "question": 0.382,
+      "answer": 0.46,
+      "prompts": [
+        "Flink Kafka 连接器 3.3.0 中，还能看到 Kafka Consumer 指标但 Producer 指标全部消失，应先核对什么？",
+        "Flink Kafka 连接器 3.3.0 中，Kafka Consumer 指标默认会注册到 Flink 吗？想关闭时修改哪项？"
+      ]
+    },
+    {
+      "candidate": "expanded:154",
+      "other": "expanded:151",
+      "question": 0.347,
+      "answer": 0.471,
+      "prompts": [
+        "Flink 希望保留 RocksDB 共享缓存机制，但按任务槽固定预算，不随托管内存变化，应该看什么配置？",
+        "Flink RocksDB 托管内存中，默认分给写缓冲区的比例是多少？"
+      ]
+    },
+    {
+      "candidate": "expanded:9",
+      "other": "sft/train:11",
+      "question": 0.4,
+      "answer": 0.417,
+      "prompts": [
+        "Flink 的 keyBy 如何分区？相同键的记录会去哪里？",
+        "Flink 的键控状态为什么要先执行 keyBy？"
+      ]
+    },
+    {
+      "candidate": "expanded:230",
+      "other": "expanded:81",
+      "question": 0.42,
+      "answer": 0.394,
+      "prompts": [
+        "Flink Session 集群里一台 TaskManager 崩溃，为什么多个作业可能同时失败？",
+        "Flink 作业的一台 TaskManager 丢失后，其上各任务的本地恢复副本还能用吗？"
+      ]
+    },
+    {
+      "candidate": "expanded:77",
+      "other": "expanded:4",
+      "question": 0.342,
+      "answer": 0.449,
+      "prompts": [
+        "Flink 使用 RocksDB 时频繁刷新 MemTable，写入成了瓶颈且无法增加内存，可尝试调整哪个参数？",
+        "Flink 使用 RocksDB 状态后端时，怎样把定时器放到堆上？"
+      ]
+    },
+    {
+      "candidate": "diagnosis:19",
+      "other": "diagnosis:16",
+      "question": 0.4,
+      "answer": 0.39,
+      "prompts": [
+        "Flink 1.20 中，TaskManager 报 OutOfMemoryError: Metaspace，是不是应该优先扩大任务堆？",
+        "Flink 1.20 中，JobManager 报 Java heap space，调大 TaskManager 任务堆为什么可能毫无效果？"
+      ]
+    },
+    {
+      "candidate": "expanded:225",
+      "other": "expanded:81",
+      "question": 0.366,
+      "answer": 0.417,
+      "prompts": [
+        "Flink 排查任务之间的数据交换问题，除了执行任务，TaskManager 还承担哪些数据处理职责？",
+        "Flink 作业的一台 TaskManager 丢失后，其上各任务的本地恢复副本还能用吗？"
+      ]
+    },
+    {
+      "candidate": "deployment:4",
+      "other": "deployment:3",
+      "question": 0.23,
+      "answer": 0.552,
+      "prompts": [
+        "Flink 1.20 中，使用 Kubernetes HA 后是否就可以省去存放 JobManager 恢复元数据的文件系统？",
+        "Flink 1.20 中，已经把 high-availability.type 设成 kubernetes，启动前还应确认哪两个必填项？"
+      ]
+    },
+    {
+      "candidate": "deployment:6",
+      "other": "deployment:4",
+      "question": 0.219,
+      "answer": 0.558,
+      "prompts": [
+        "Flink 1.20 中，启用 ZooKeeper HA 后，应把 ZooKeeper 当作完整恢复元数据的存储位置吗？",
+        "Flink 1.20 中，使用 Kubernetes HA 后是否就可以省去存放 JobManager 恢复元数据的文件系统？"
+      ]
+    },
+    {
+      "candidate": "expanded:225",
+      "other": "expanded:160",
+      "question": 0.333,
+      "answer": 0.44,
+      "prompts": [
+        "Flink 排查任务之间的数据交换问题，除了执行任务，TaskManager 还承担哪些数据处理职责？",
+        "Flink 启用 Changelog 做容量评估时，TaskManager 为什么可能需要额外内存？"
+      ]
+    },
+    {
+      "candidate": "expanded:4",
+      "other": "sft/train:13",
+      "question": 0.311,
+      "answer": 0.442,
+      "prompts": [
+        "Flink 使用 RocksDB 状态后端时，怎样把定时器放到堆上？",
+        "Flink 哪个状态后端支持增量检查点？"
+      ]
+    },
+    {
+      "candidate": "expanded:144",
+      "other": "expanded:3",
+      "question": 0.571,
+      "answer": 0.177,
+      "prompts": [
+        "Flink 网络带宽受限时，从 RocksDB 增量快照恢复为什么可能比从全量快照恢复更慢？",
+        "Flink 使用 RocksDB 增量快照为什么可能缩短快照耗时？"
+      ]
+    },
+    {
+      "candidate": "expanded:195",
+      "other": "sft/train:19",
+      "question": 0.192,
+      "answer": 0.552,
+      "prompts": [
+        "Flink 大窗口只要累计金额，无需逐条回看明细，怎样减少缓存全部订单的开销？",
+        "Flink 窗口增量聚合可以使用哪些函数？"
+      ]
+    },
+    {
+      "candidate": "connectors:25",
+      "other": "connectors:24",
+      "question": 0.511,
+      "answer": 0.169,
+      "prompts": [
+        "Flink Kafka 连接器 3.3.0 中，KafkaSink 使用 DeliveryGuarantee.NONE 时可能遇到哪两类交付问题？",
+        "Flink Kafka 连接器 3.3.0 中，只打开 Flink 检查点，没有设置 KafkaSink 的 DeliveryGuarantee，默认就会精确一次写入吗？"
+      ]
+    },
+    {
+      "candidate": "expanded:230",
+      "other": "expanded:229",
+      "question": 0.561,
+      "answer": 0.071,
+      "prompts": [
+        "Flink Session 集群里一台 TaskManager 崩溃，为什么多个作业可能同时失败？",
+        "Flink Session 集群中最后一个作业结束后，为什么 JobManager 仍在运行？"
+      ]
+    },
+    {
+      "candidate": "expanded:138",
+      "other": "sft/train:12",
+      "question": 0.59,
+      "answer": 0.041,
+      "prompts": [
+        "Flink 使用 HashMapStateBackend 时，把可变对象写入状态后还能放心复用它吗？",
+        "Flink 的 HashMapStateBackend 将工作状态存储在哪里？"
+      ]
+    },
+    {
+      "candidate": "expanded:168",
+      "other": "expanded:3",
+      "question": 0.542,
+      "answer": 0.071,
+      "prompts": [
+        "Flink 调整快照压缩开关后，为什么 RocksDB 增量快照没有随之变化？",
+        "Flink 使用 RocksDB 增量快照为什么可能缩短快照耗时？"
+      ]
+    },
+    {
+      "candidate": "expanded:173",
+      "other": "sft/train:12",
+      "question": 0.59,
+      "answer": 0.0,
+      "prompts": [
+        "Flink HashMapStateBackend 开启键控状态本地恢复后，为什么本地磁盘写入增加？",
+        "Flink 的 HashMapStateBackend 将工作状态存储在哪里？"
+      ]
+    },
+    {
+      "candidate": "expanded:115",
+      "other": "expanded:112",
+      "question": 0.543,
+      "answer": 0.038,
+      "prompts": [
+        "Flink 1.20 的 DataStream interval join 能直接基于处理时间做关联吗？",
+        "Flink DataStream interval join 中，付款时间在订单的允许范围内却没有关联成功，还要核对什么？"
+      ]
+    },
+    {
+      "candidate": "expanded:173",
+      "other": "expanded:138",
+      "question": 0.545,
+      "answer": 0.033,
+      "prompts": [
+        "Flink HashMapStateBackend 开启键控状态本地恢复后，为什么本地磁盘写入增加？",
+        "Flink 使用 HashMapStateBackend 时，把可变对象写入状态后还能放心复用它吗？"
+      ]
+    },
+    {
+      "candidate": "expanded:137",
+      "other": "expanded:136",
+      "question": 0.525,
+      "answer": 0.036,
+      "prompts": [
+        "Flink MiniBatch join 如何减少重复关联和冗余输出？",
+        "Flink MiniBatch join 缓冲区尚未装满，为什么也会触发关联计算？"
+      ]
+    },
+    {
+      "candidate": "expanded:141",
+      "other": "expanded:139",
+      "question": 0.508,
+      "answer": 0.051,
+      "prompts": [
+        "Flink 从堆状态后端切到 EmbeddedRocksDBStateBackend 后，状态能放下了，为什么吞吐上限可能降低？",
+        "Flink 切换到 EmbeddedRocksDBStateBackend 后排查键比较问题，应只检查 Java 的 equals 和 hashCode 吗？"
+      ]
+    },
+    {
+      "candidate": "expanded:109",
+      "other": "expanded:108",
+      "question": 0.5,
+      "answer": 0.0,
+      "prompts": [
+        "Flink DataStream 窗口关联的窗口范围是 [5, 10)，输出记录的时间戳是多少？",
+        "Flink DataStream 窗口关联已经配好左右两侧的记录，业务代码能用哪些函数生成输出？"
+      ]
+    }
+  ]
+}

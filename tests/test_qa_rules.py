@@ -6,9 +6,23 @@ from pathlib import Path
 from minillm.data.corpus import build_corpus
 from minillm.data.qa_rules import audit, findings
 from scripts.check_flink_qa import benchmark, check
+from scripts.flink_overlap import candidates, overlaps, report as overlap_report
 
 
 class RuleTests(unittest.TestCase):
+    def test_overlap_report(self):
+        expected = json.loads(Path("reports/flink-overlap-v1.json").read_text(encoding="utf-8"))
+        self.assertEqual(overlap_report(), expected)
+
+    def test_overlap_pairs(self):
+        refs = [("v1", "如何恢复状态？", "甲"), ("v2", "如何恢复状态？", "乙")]
+        rows = [("a", "Flink 1.20 中，如何恢复状态？", "丙"), ("b", "不同问题", "丙")]
+        matches = overlaps(rows, refs)
+        self.assertEqual([(m["candidate"], m["other"]) for m in matches],
+                         [("a", "v1"), ("a", "v2"), ("b", "a")])
+        self.assertEqual(matches[0]["question"], 1)
+        self.assertEqual(matches[-1]["answer"], 1)
+
     def test_engineering_report(self):
         from minillm.data.review import draft
 
@@ -95,6 +109,8 @@ class RuleTests(unittest.TestCase):
                         texts = {key(json.loads(line)["text"]) for line in part.read_text().splitlines()}
                         self.assertFalse(held_out & texts, name)
             self.assertEqual(len(rows), 420)
+            self.assertEqual([(q, a) for _, q, a in candidates()],
+                             [(r["prompt"], r["response"]) for r in rows])
             self.assertTrue(all(r["status"] == "pending" and not r["reviewer"] for r in rows))
 
             def stem(prompt):
