@@ -1,0 +1,15 @@
+TaskExecutorProcessUtils 或 JobManagerProcessUtils 在启动时抛出 IllegalConfigurationException，可能源自内存参数越界或多项配置相互冲突。
+
+Java heap space 指向 JVM 堆空间。排查时先确认报错进程，JobManager 对应它的 JVM 堆，TaskManager 中用户算子通常需要核对任务堆。
+
+TaskManager 的框架堆是进阶调节项。确认额外堆需求来自框架自身后才适合调整，不能仅凭用户算子报堆空间不足就认定框架堆过小。
+
+Direct buffer memory 异常可能由 JVM 直接内存限制过小引起，也可能来自直接内存泄漏。需要核对用户代码和外部依赖的直接内存分配。
+
+OutOfMemoryError 中的 Metaspace 指向 JVM 元空间限制。需要按实际报错进程核对 JobManager 或 TaskManager 的元空间预算。
+
+Insufficient number of network buffers 通常表示 TaskManager 网络内存不足。相关设置包括 taskmanager.memory.network.min、taskmanager.memory.network.max 和 taskmanager.memory.network.fraction。
+
+YARN 或 Kubernetes 容器因总内存超限被终止时，可用外部监控或部署环境的终止信息确认。即使 JVM 堆未耗尽，本地内存预留不足也可能造成超限。
+
+排查 JobManager 容器超限时，可以尝试用 jobmanager.memory.enable-jvm-direct-memory-limit 启用直接内存限制，以缩小直接内存泄漏的排查范围。

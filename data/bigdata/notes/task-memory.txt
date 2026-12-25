@@ -1,0 +1,9 @@
+TaskManager 已明确指定任务堆和托管内存时，再同时指定 Flink 总内存或进程总内存，可能使各项约束无法同时满足。
+
+托管内存同时指定固定大小和 taskmanager.memory.managed.fraction 时，固定大小优先于占比。
+
+taskmanager.memory.managed.consumer-weights 控制托管内存消费者的相对权重。显式配置时，遗漏的消费者类型无法分到托管内存。
+
+权重只在实际使用托管内存的消费者之间分配。堆状态后端不使用托管内存，如果实际只有 Python UDF 使用，全部托管内存都可分给 Python。
+
+用户算子直接分配的堆外内存属于任务堆外内存，可由 taskmanager.memory.task.off-heap.size 指定。框架堆外内存对应框架自身的开销。

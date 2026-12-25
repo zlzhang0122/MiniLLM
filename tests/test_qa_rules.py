@@ -80,7 +80,7 @@ class RuleTests(unittest.TestCase):
 
             held_out = {key(json.loads(line)["text"]) for split in ("validation", "test")
                         for line in (corpus / "cpt" / f"{split}.jsonl").read_text().splitlines()}
-            for name in ("connectors", "lakehouse"):
+            for name in ("connectors", "lakehouse", "diagnosis"):
                 with self.subTest(batch=name):
                     extra = Path(tmp) / name
                     table = Path(tmp) / f"{name}.tsv"
@@ -94,10 +94,11 @@ class RuleTests(unittest.TestCase):
                     for part in (extra / "cpt/train").glob("*.jsonl"):
                         texts = {key(json.loads(line)["text"]) for line in part.read_text().splitlines()}
                         self.assertFalse(held_out & texts, name)
-            self.assertEqual(len(rows), 340)
+            self.assertEqual(len(rows), 380)
             self.assertTrue(all(r["status"] == "pending" and not r["reviewer"] for r in rows))
+
             def stem(prompt):
-                for prefix in ("Flink CDC 3.3.0 MySQL Source 中，", "Flink CDC 3.3 Paimon Pipeline 中，",
+                for prefix in ("Flink 1.20 中，", "Flink CDC 3.3.0 MySQL Source 中，", "Flink CDC 3.3 Paimon Pipeline 中，",
                                "Iceberg 1.7.1 Flink 写入中，", "Flink Kafka 连接器 3.3.0 中，"):
                     prompt = prompt.removeprefix(prefix)
                 return key(prompt)

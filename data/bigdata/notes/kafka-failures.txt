@@ -1,0 +1,11 @@
+KafkaSink 的 currentSendTime 记录最近一条数据的发送耗时。这是瞬时指标，不能用一次采样替代整体发送延迟的分布。
+
+Kafka Sink 的 register.producer.metrics 设为 false 会关闭生产者指标注册。Source 消费者指标由 register.consumer.metrics 单独控制。
+
+打包作业时若重定位 Kafka 客户端类，登录模块的实际类路径也可能改变，认证配置要与最终 JAR 中的登录模块路径匹配。
+
+旧版 FlinkKafkaProducer 在多个相同作业图之间可能产生冲突的 transactional.id。遇到 ProducerFencedException 时，应核对各作业的事务标识前缀是否唯一。
+
+Kafka 客户端与 broker 使用的 Kerberos 服务名称应一致。客户端可通过 sasl.kerberos.service.name 指定；名称不匹配会导致认证失败。
+
+旧版 Kafka Consumer 的 setStartFromGroupOffsets 只在 Flink 状态中没有保存读取位点时才起作用。恢复时应先核实旧状态中是否已有位点。

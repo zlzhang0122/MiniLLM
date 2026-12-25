@@ -225,9 +225,28 @@ python -m scripts.check_flink_qa check outputs/flink-expanded outputs/flink-comb
 52/53 考查吞吐和延迟，61/62 考查过滤时机和列引用限制，98/99 考查指标定义和通道阻塞，
 104/105 考查并发开销和手动保存点。若另行划分数据集，同源题应放在同一分组。
 
-### 当前共 340 条候选，分三张表审核
+### 当前共 380 条候选，分四张表审核
 
-最新的 [40 条候选](data/bigdata/lakehouse.tsv) 包括 MySQL CDC 15 条、Paimon Pipeline 7 条、
+新增 [40 条排障问答](data/bigdata/diagnosis.tsv)，包括检查点监控和失败处理 14 条、内存与 OOM 13 条、
+反压定位 7 条和 Kafka 异常 6 条。这些问题由文档推演，未在生产集群复现。
+
+[排障清单](configs/data/flink-diagnosis.yaml) 中 source 和 sha256 对应本地 AI 改写的笔记，
+upstream 和 upstream_sha256 对应查阅的官方文档及当时的摘要。39 段笔记仅作本批证据，
+未划分独立评测集。[检查报告](reports/flink-diagnosis-v1.json) 的第 10、11 题共用同一段资料，
+分别考查 JobManager 故障转移和失败样本对 Summary 统计的影响。
+
+```bash
+python -m minillm.data.corpus configs/data/flink-diagnosis.yaml --output outputs/flink-diagnosis
+python -m minillm.data.review draft outputs/flink-diagnosis data/bigdata/diagnosis.tsv --output outputs/flink-diagnosis.tsv
+python -m scripts.check_flink_qa check outputs/flink-diagnosis outputs/flink-diagnosis.tsv --shared-evidence --output outputs/flink-diagnosis.json
+```
+
+审核时请回查上游资料，特别注意第 38、40 题涉及旧版 Kafka API。第 35 题考查 Sink 最近一次发送耗时，
+与上一批的 Source 事件时间延迟指标含义不同。审核表与对应语料目录配对使用，逐批导出获批项。
+
+### 数据湖与 CDC 排障（40 条）
+
+[数据湖与 CDC 候选](data/bigdata/lakehouse.tsv) 包括 MySQL CDC 15 条、Paimon Pipeline 7 条、
 Iceberg 写入 10 条和 Kafka 排障 8 条。题目为按文档编写的场景，未在生产集群复现。
 
 本批证据为[中文笔记](data/bigdata/notes)，由 AI 根据文档改写。
@@ -260,7 +279,7 @@ python -m scripts.check_flink_qa check outputs/flink-connectors outputs/flink-co
 Debezium 变更事件（9 条）和 Parquet 文件格式（2 条）。故障场景由文档推演，未在集群复现。
 第 27～29 题共用同一段事务说明，分别考查数据可见性、事务 ID 隔离和超时预算。
 
-运行 `python -m unittest tests.test_qa_rules` 可复核三批共 340 条候选与原 SFT 数据和三套评测题的归一化查重结果。
+运行 `python -m unittest tests.test_qa_rules` 可复核四批共 380 条候选与原 SFT 数据和三套评测题的归一化查重结果。
 所有候选仍为 pending，近义问题和适用版本需人工审核。
 
 ### 扩展语料待审表（260 条）
