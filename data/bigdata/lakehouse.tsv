@@ -1,0 +1,41 @@
+quote	prompt	response
+MySQL 用 Server ID 区分读取 binlog 的客户端并维护连接与位点	Flink CDC 3.3.0 MySQL Source 中，两个作业读取同一台 MySQL 的 binlog 后位点异常，首先要排查哪项标识冲突？	检查各作业、各并行 Reader 的 Server ID 是否互相冲突。共用 ID 可能导致读取位置错误。
+MySQL CDC 3.3.0 默认启用增量快照	Flink CDC 3.3.0 MySQL Source 中，单张大表的初始快照能由多个 Reader 同时读取吗？	可以。默认开启的增量快照会按分块键切分表，再把不同块分配给并行 Reader。
+增量快照期间，Source 在检查点保存各块的完成状态	Flink CDC 3.3.0 MySQL Source 中，大表初始化到一半任务失败，已完成的块需要全部重扫吗？	不必。可从检查点恢复已完成块的进度，继续读取剩余部分。
+所有快照块读完后，还要等一次完整的检查点，确保下游已消费快照数据，再由单个任务读取 binlog 以维持全局顺序	Flink CDC 3.3.0 MySQL Source 中，快照块已全部读完，为什么还没开始往下游发送 binlog 变更？	还需要完成一次完整的检查点，确保快照记录已被下游消费，再由单个任务读取 binlog，维持两阶段的顺序。
+复合主键默认使用第一列分块	Flink CDC 3.3.0 MySQL Source 中，复合主键表快照任务严重倾斜，应优先分析哪一列的分布？	先看主键第一列。默认按它拆分，键值区间跨度相近不代表各区间记录数均衡。
+没有主键时，要使用增量快照就必须通过 scan.incremental.snapshot.chunk.key-column 指定一个非空列	Flink CDC 3.3.0 MySQL Source 中，无主键表开启增量快照，分块列要怎样配置？	将 scan.incremental.snapshot.chunk.key-column 设为一个非空列。有合适索引时优先考虑索引列。
+无主键表的分块键保持不变时，文档给出精确一次语义	Flink CDC 3.3.0 MySQL Source 中，无主键表选了会被业务更新的分块列，还能依赖精确一次语义吗？	不能。分块列发生更新时只保证至少一次，可结合下游主键和幂等写入处理重复。
+大表初始快照读到一半连接超时，可分别检查 MySQL 交互式连接的 interactive_timeout 和非交互式连接的 wait_timeout	Flink CDC 3.3.0 MySQL Source 中，初始一致快照扫描大表时连接超时，MySQL 端有哪些超时设置值得检查？	交互式连接检查 interactive_timeout，非交互式连接检查 wait_timeout。
+低频更新的表长时间没有新事件，恢复所需的历史 binlog 可能已被清理	Flink CDC 3.3.0 MySQL Source 中，几乎没有变更的表为何也需要心跳？	心跳帮助推进 binlog 位点，降低恢复时旧日志已被清理的风险。默认间隔为 30 秒。
+主备切换时，使用能路由到当前活动节点的 DNS 名称或虚拟 IP，可以减少因地址变化而手工修改连接配置和重启管道的需要	Flink CDC 3.3.0 MySQL Source 中，主备切换后不想每次都改作业里的数据库地址，可以怎样设计连接入口？	使用可路由到活动节点的 DNS 名称或虚拟 IP，减少手工改地址和重启管道的需要。
+首次启动时，scan.startup.mode 默认为 initial，先读取表快照，再接续 binlog	Flink CDC 3.3.0 MySQL Source 中，首次启动只想读取启动之后的变化，应该用 initial 还是 latest-offset？	用 latest-offset，从 binlog 尾部跟踪新变化。默认的 initial 会先读取存量快照。
+earliest-offset 从现存可读日志的最早位置启动，timestamp 从给定时间戳开始读取变更	Flink CDC 3.3.0 MySQL Source 中，想从仍可读取的最早日志回放，earliest-offset 会先读取表快照吗？	不会。它跳过快照，从当前可读的最早 binlog 位点开始。
+specific-offset 跳过表快照，可用 binlog 文件名加位置指定起点；集群启用 GTID 时也可提供 GTID 集合	Flink CDC 3.3.0 MySQL Source 中，用 specific-offset 启动时，除了文件名与位置，还能怎样指定起点？	若 MySQL 集群启用了 GTID，可以提供 GTID 集合。该模式跳过快照。
+MySQL Source 在检查点时以 INFO 级别记录当前位点	Flink CDC 3.3.0 MySQL Source 中，只有检查点编号，如何在作业日志中定位对应的 binlog 位点？	检索 INFO 级别日志里的 Binlog offset on checkpoint 和该编号。
+从旧位点或时间戳回放时，若期间发生过表结构变更，Debezium 读取器持有的最新表结构可能无法解析早期日志中的记录	Flink CDC 3.3.0 MySQL Source 中，表结构调整后从历史时间戳启动，旧日志仍在却解析失败，可能是什么原因？	Debezium 读取器持有最新表结构，较早的变更记录可能与它不兼容。
+Flink CDC 3.3 的 Paimon Pipeline Sink 使用 type: paimon 选择连接器	Flink CDC 3.3 Paimon Pipeline 中，把 Sink 的 name 设为 paimon 就能选中连接器吗？	不能。name 只是名称，必须把 type 设为 paimon。
+Paimon Catalog 默认使用 filesystem	Flink CDC 3.3 Paimon Pipeline 中，默认的文件系统 Catalog 想切换到 Hive，除选择 hive 外还需要什么？	把 catalog.properties.metastore 设为 hive，并在 catalog.properties.uri 指定 Hive Metastore 地址。
+catalog.properties.warehouse 指定 Paimon 仓库的数据根目录	Flink CDC 3.3 Paimon Pipeline 中，仓库文件应该存放在哪里由哪个配置决定？	由 catalog.properties.warehouse 指定数据根目录，元数据服务 URI 不控制数据目录。
+在 Pipeline 的 Sink 配置中，catalog.properties. 前缀用于传递 Catalog 参数，table.properties. 前缀用于传递表参数	Flink CDC 3.3 Paimon Pipeline 中，同时传递 Catalog 和表参数时，配置前缀应如何区分？	Catalog 参数使用 catalog.properties. 前缀，表参数使用 table.properties. 前缀。
+partition.key 允许同时配置多张表	Flink CDC 3.3 Paimon Pipeline 中，一条 Pipeline 同步多张分区表，partition.key 如何区分不同表和同表多个字段？	表名后用冒号引出字段，同表字段用逗号分隔，不同表的定义用分号分隔。
+commit.user 指定提交数据文件使用的用户名	Flink CDC 3.3 Paimon Pipeline 中，提交数据文件默认使用什么用户名，可以通过哪个选项调整？	默认是 admin，用 commit.user 调整。
+Flink CDC 3.3 的 Paimon Pipeline 连接器要求源表有主键	Flink CDC 3.3 Paimon Pipeline 中，源表没有主键，能直接依靠这个 Sink 保证精确一次写入吗？	不能。该连接器要求源表有主键，依靠至少一次投递和主键表实现幂等写入。
+在 Iceberg 1.7.1 的 Flink SQL 写入路径中，INSERT OVERWRITE 通过批作业原子替换目标数据	Iceberg 1.7.1 Flink 写入中，想在流式 SQL 里用 INSERT OVERWRITE 原子替换数据，可行吗？	不可行。需要用批作业执行 INSERT OVERWRITE。
+使用 FlinkSink 做 UPSERT 需要 Iceberg v2 表格式及主键；不能在同一次写入中同时启用覆盖和 UPSERT	Iceberg 1.7.1 Flink 写入中，使用 FlinkSink 时同时打开 overwrite 和 upsert，满足 v2 表和主键要求后能兼容吗？	仍然不能同时启用。v2 表和主键是 UPSERT 的前提，覆盖模式与 UPSERT 互斥。
+对于分区表的 UPSERT，分区字段需要包含在判定相等的字段集合中，即 equality fields	Iceberg 1.7.1 Flink 写入中，分区表启用 UPSERT 时，分区字段可以从 equality fields 中省略吗？	不可以。判定相等的字段集合必须包含分区字段。
+write.upsert.enabled 是表级设置，会影响该表的不同写入路径	Iceberg 1.7.1 Flink 写入中，只想对当前写入开启 UPSERT，不想修改整张表的写入行为，应选哪个参数？	用本次写入的 upsert-enabled 选项。write.upsert.enabled 是表级设置。
+通过 DataStream 的 FlinkSink 写入指定 Iceberg 分支时，使用 toBranch 方法选定目标分支	Iceberg 1.7.1 Flink 写入中，DataStream 作业要向指定分支写数据，FlinkSink 用哪个方法选分支？	用 toBranch 方法指定目标分支。
+Flink 检查点成功后，Iceberg 才在 notifyCheckpointComplete 回调中执行提交	Iceberg 1.7.1 Flink 写入中，Flink 检查点持续成功，为什么表的提交记录却没有更新？	检查点成功之后才在 notifyCheckpointComplete 中提交。回调没触发或提交失败都可能导致没有新提交。
+elapsedSecondsSinceLastSuccessfulCommit 反映距上次成功提交经过的秒数	Iceberg 1.7.1 Flink 写入中，希望及时发现表长时间未成功提交，应该监控哪个指标？	监控 elapsedSecondsSinceLastSuccessfulCommit，它表示距上次成功提交的秒数，告警阈值应结合预期提交周期。
+HASH 分发利用 keyBy 分流	Iceberg 1.7.1 Flink 写入中，分区表使用 HASH 分发，少量热门分区为何可能导致写任务忙闲不均？	HASH 按分区键分发，热门键会集中到少数任务。分区键基数过低也可能限制负载分散。
+RANGE 适用于已分区或定义了排序顺序的表	Iceberg 1.7.1 Flink 写入中，分区表没有显式 SortOrder，RANGE 用什么字段进行分发？	使用分区列。若定义了显式 SortOrder，优先采用该排序顺序。
+Iceberg 流式写入在快照摘要中保存最后提交的检查点 ID，未提交数据可能仍为临时文件	Iceberg 1.7.1 Flink 写入中，维护任务要过期快照和删除孤儿文件，怎样避免损坏流式写入作业的恢复状态？	按快照摘要的 flink.job-id 找到并保留作业最新快照，它记录已提交检查点 ID。清理孤儿文件时留足时间，避免误删未提交文件。
+Kafka Source 的 pendingRecords 统计分区当前消费位点之后尚未拉取的记录数	Flink Kafka 连接器 3.3.0 中，要查看尚未从分区拉取的消息数量，应该看哪个指标？	看 pendingRecords，它是当前消费位点之后尚未拉取的记录数，单位是条。
+currentEmitEventTimeLag 用记录离开 Source 的时间减去记录的事件时间	Flink Kafka 连接器 3.3.0 中，currentEmitEventTimeLag 突然升高就能证明最近一段时间的延迟普遍升高吗？	不能。它是最近一条记录离开 Source 的时间与事件时间之差，单个瞬时值不能代表整段延迟分布。
+watermarkLag 等于当前时间减去当前水位线	Flink Kafka 连接器 3.3.0 中，watermarkLag 很高能换算为还积压了多少条消息吗？	不能。它是当前时间与水位线的差值，衡量的是时间滞后。
+sourceIdleTime 以当前时间减去最后处理记录的时刻，反映数据源已空闲多久	Flink Kafka 连接器 3.3.0 中，想知道 Source 距上次处理数据已经多久，应该查看什么？	查看 sourceIdleTime，即当前时间与最后一次处理记录的时刻之差。
+KafkaSourceReader.currentOffsets 表示各分区当前读取位点，KafkaSourceReader.committedOffsets 表示最近成功提交给 Kafka 的位点	Flink Kafka 连接器 3.3.0 中，如何分别查看某个分区当前读取的位置和最近成功提交的位置？	按同一 topic 和 partition 比较 KafkaSourceReader.currentOffsets 与 KafkaSourceReader.committedOffsets，前者是读取位点，后者是提交位点。
+开启位点提交后，KafkaSourceReader.commitsFailed 累计向 Kafka 提交位点失败的次数	Flink Kafka 连接器 3.3.0 中，KafkaSourceReader.commitsFailed 上升意味着 Flink 检查点中的消费位点已经损坏吗？	不意味着。该计数器记录向 Kafka 提交位点失败的次数，上报失败本身不破坏检查点里的位点。
+KafkaSourceReader.commitsSucceeded 是累计成功提交位点的次数，属于 Counter	Flink Kafka 连接器 3.3.0 中，KafkaSourceReader.commitsSucceeded 增加的数值能当作处理消息条数吗？	不能。它统计成功提交位点的次数，不统计消息条数。
+Kafka broker 重新启动期间可能发生分区 leader 选举，短时出现 UnknownTopicOrPartitionException	Flink Kafka 连接器 3.3.0 中，重启 broker 时短暂出现 UnknownTopicOrPartitionException，是否就说明主题被删了？	不能直接得出这个结论。分区 leader 选举期间也可能出现该异常，可以重试。

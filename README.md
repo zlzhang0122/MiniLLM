@@ -225,7 +225,24 @@ python -m scripts.check_flink_qa check outputs/flink-expanded outputs/flink-comb
 52/53 考查吞吐和延迟，61/62 考查过滤时机和列引用限制，98/99 考查指标定义和通道阻塞，
 104/105 考查并发开销和手动保存点。若另行划分数据集，同源题应放在同一分组。
 
-### 当前候选共 300 条，分两张表审核
+### 当前共 340 条候选，分三张表审核
+
+最新的 [40 条候选](data/bigdata/lakehouse.tsv) 包括 MySQL CDC 15 条、Paimon Pipeline 7 条、
+Iceberg 写入 10 条和 Kafka 排障 8 条。题目为按文档编写的场景，未在生产集群复现。
+
+本批证据为[中文笔记](data/bigdata/notes)，由 AI 根据文档改写。
+[清单](configs/data/flink-lakehouse.yaml) 中 source 和 sha256 标识仓库中的笔记，
+upstream 和 upstream_sha256 标识查阅的官方文档及当时的文件摘要。
+[检查报告](reports/flink-lakehouse-v1.json) 只核对本地笔记，人工审核时还须回查上游，
+尤其注意区分 Flink CDC Pipeline 连接器与原生表格式的语义。请勿将同源笔记作为独立评测题。
+
+```bash
+python -m minillm.data.corpus configs/data/flink-lakehouse.yaml --output outputs/flink-lakehouse
+python -m minillm.data.review draft outputs/flink-lakehouse data/bigdata/lakehouse.tsv --output outputs/flink-lakehouse.tsv
+python -m scripts.check_flink_qa check outputs/flink-lakehouse outputs/flink-lakehouse.tsv --shared-evidence --output outputs/flink-lakehouse.json
+```
+
+### 前两张审核表（300 条）
 
 下节的 260 条使用原扩展语料。另有 [40 条连接器候选](data/bigdata/connectors.tsv)，按
 [独立清单](configs/data/flink-connectors.yaml) 固定 Kafka 连接器 v3.3.0 和 Flink release-1.20.0
@@ -243,7 +260,7 @@ python -m scripts.check_flink_qa check outputs/flink-connectors outputs/flink-co
 Debezium 变更事件（9 条）和 Parquet 文件格式（2 条）。故障场景由文档推演，未在集群复现。
 第 27～29 题共用同一段事务说明，分别考查数据可见性、事务 ID 隔离和超时预算。
 
-运行 `python -m unittest tests.test_qa_rules` 可复核两批共 300 条候选与原 SFT 数据和三套评测题的归一化查重结果。
+运行 `python -m unittest tests.test_qa_rules` 可复核三批共 340 条候选与原 SFT 数据和三套评测题的归一化查重结果。
 所有候选仍为 pending，近义问题和适用版本需人工审核。
 
 ### 扩展语料待审表（260 条）

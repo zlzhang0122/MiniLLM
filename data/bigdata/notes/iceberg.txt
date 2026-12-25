@@ -1,0 +1,19 @@
+在 Iceberg 1.7.1 的 Flink SQL 写入路径中，INSERT OVERWRITE 通过批作业原子替换目标数据。流式作业不支持这种覆盖操作。
+
+使用 FlinkSink 做 UPSERT 需要 Iceberg v2 表格式及主键；不能在同一次写入中同时启用覆盖和 UPSERT。
+
+对于分区表的 UPSERT，分区字段需要包含在判定相等的字段集合中，即 equality fields。
+
+write.upsert.enabled 是表级设置，会影响该表的不同写入路径。只想控制单次写入时可使用写选项 upsert-enabled，仍须满足表格式和标识字段要求。
+
+通过 DataStream 的 FlinkSink 写入指定 Iceberg 分支时，使用 toBranch 方法选定目标分支。
+
+Flink 检查点成功后，Iceberg 才在 notifyCheckpointComplete 回调中执行提交。回调未触发或提交失败时，即使检查点成功，表也可能没有新的提交。
+
+elapsedSecondsSinceLastSuccessfulCommit 反映距上次成功提交经过的秒数。监控应结合预期的提交周期判断是否存在漏提交或失败。
+
+HASH 分发利用 keyBy 分流。分区表按分区键分发，非分区表按相等字段分发。键的基数过低或分布严重不均时，写入负载可能集中到少数任务。
+
+RANGE 适用于已分区或定义了排序顺序的表。显式的 SortOrder 优先，分区表未定义 SortOrder 时以分区列作为分发依据。
+
+Iceberg 流式写入在快照摘要中保存最后提交的检查点 ID，未提交数据可能仍为临时文件。清理时要保留该作业最新快照，可用摘要中的 flink.job-id 识别；孤儿文件也要留出足够的保护时间。

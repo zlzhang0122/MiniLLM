@@ -1,0 +1,15 @@
+Kafka Source 的 pendingRecords 统计分区当前消费位点之后尚未拉取的记录数。这个 Gauge 表示待拉取数量，不是以秒为单位的事件延迟。
+
+currentEmitEventTimeLag 用记录离开 Source 的时间减去记录的事件时间。该指标对应最近一条记录的瞬时值，不能单独代表一段时间内的延迟分布。
+
+watermarkLag 等于当前时间减去当前水位线。这个时间差衡量水位线推进的滞后程度，与待消费的记录条数不是同一指标。
+
+sourceIdleTime 以当前时间减去最后处理记录的时刻，反映数据源已空闲多久。它不直接给出 Kafka 分区的未读记录数。
+
+KafkaSourceReader.currentOffsets 表示各分区当前读取位点，KafkaSourceReader.committedOffsets 表示最近成功提交给 Kafka 的位点。比较时需要对齐 topic 和 partition。
+
+开启位点提交后，KafkaSourceReader.commitsFailed 累计向 Kafka 提交位点失败的次数。上报失败本身不会破坏 Flink 检查点中保存的位点。
+
+KafkaSourceReader.commitsSucceeded 是累计成功提交位点的次数，属于 Counter。它统计提交操作，不代表已消费的消息数量。
+
+Kafka broker 重新启动期间可能发生分区 leader 选举，短时出现 UnknownTopicOrPartitionException。该异常可以重试，不能单凭一次报错就判定主题已永久删除。

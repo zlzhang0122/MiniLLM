@@ -1,0 +1,290 @@
+{
+  "review_sha256": "2ffa513359851c805404bc675711938c92e015ccca02067b1a133c32014a4a08",
+  "corpus_sha256": "8b18d2ce1b12556db58ff73430db9488a29ed0092e53f2aadc7f184bc3c03848",
+  "rows": 40,
+  "flagged": 0,
+  "counts": {},
+  "results": [
+    {
+      "number": 1,
+      "prompt": "Flink CDC 3.3.0 MySQL Source 中，两个作业读取同一台 MySQL 的 binlog 后位点异常，首先要排查哪项标识冲突？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 2,
+      "prompt": "Flink CDC 3.3.0 MySQL Source 中，单张大表的初始快照能由多个 Reader 同时读取吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 3,
+      "prompt": "Flink CDC 3.3.0 MySQL Source 中，大表初始化到一半任务失败，已完成的块需要全部重扫吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 4,
+      "prompt": "Flink CDC 3.3.0 MySQL Source 中，快照块已全部读完，为什么还没开始往下游发送 binlog 变更？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 5,
+      "prompt": "Flink CDC 3.3.0 MySQL Source 中，复合主键表快照任务严重倾斜，应优先分析哪一列的分布？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 6,
+      "prompt": "Flink CDC 3.3.0 MySQL Source 中，无主键表开启增量快照，分块列要怎样配置？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 7,
+      "prompt": "Flink CDC 3.3.0 MySQL Source 中，无主键表选了会被业务更新的分块列，还能依赖精确一次语义吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 8,
+      "prompt": "Flink CDC 3.3.0 MySQL Source 中，初始一致快照扫描大表时连接超时，MySQL 端有哪些超时设置值得检查？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 9,
+      "prompt": "Flink CDC 3.3.0 MySQL Source 中，几乎没有变更的表为何也需要心跳？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 10,
+      "prompt": "Flink CDC 3.3.0 MySQL Source 中，主备切换后不想每次都改作业里的数据库地址，可以怎样设计连接入口？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 11,
+      "prompt": "Flink CDC 3.3.0 MySQL Source 中，首次启动只想读取启动之后的变化，应该用 initial 还是 latest-offset？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 12,
+      "prompt": "Flink CDC 3.3.0 MySQL Source 中，想从仍可读取的最早日志回放，earliest-offset 会先读取表快照吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 13,
+      "prompt": "Flink CDC 3.3.0 MySQL Source 中，用 specific-offset 启动时，除了文件名与位置，还能怎样指定起点？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 14,
+      "prompt": "Flink CDC 3.3.0 MySQL Source 中，只有检查点编号，如何在作业日志中定位对应的 binlog 位点？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 15,
+      "prompt": "Flink CDC 3.3.0 MySQL Source 中，表结构调整后从历史时间戳启动，旧日志仍在却解析失败，可能是什么原因？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 16,
+      "prompt": "Flink CDC 3.3 Paimon Pipeline 中，把 Sink 的 name 设为 paimon 就能选中连接器吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 17,
+      "prompt": "Flink CDC 3.3 Paimon Pipeline 中，默认的文件系统 Catalog 想切换到 Hive，除选择 hive 外还需要什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 18,
+      "prompt": "Flink CDC 3.3 Paimon Pipeline 中，仓库文件应该存放在哪里由哪个配置决定？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 19,
+      "prompt": "Flink CDC 3.3 Paimon Pipeline 中，同时传递 Catalog 和表参数时，配置前缀应如何区分？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 20,
+      "prompt": "Flink CDC 3.3 Paimon Pipeline 中，一条 Pipeline 同步多张分区表，partition.key 如何区分不同表和同表多个字段？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 21,
+      "prompt": "Flink CDC 3.3 Paimon Pipeline 中，提交数据文件默认使用什么用户名，可以通过哪个选项调整？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 22,
+      "prompt": "Flink CDC 3.3 Paimon Pipeline 中，源表没有主键，能直接依靠这个 Sink 保证精确一次写入吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 23,
+      "prompt": "Iceberg 1.7.1 Flink 写入中，想在流式 SQL 里用 INSERT OVERWRITE 原子替换数据，可行吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 24,
+      "prompt": "Iceberg 1.7.1 Flink 写入中，使用 FlinkSink 时同时打开 overwrite 和 upsert，满足 v2 表和主键要求后能兼容吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 25,
+      "prompt": "Iceberg 1.7.1 Flink 写入中，分区表启用 UPSERT 时，分区字段可以从 equality fields 中省略吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 26,
+      "prompt": "Iceberg 1.7.1 Flink 写入中，只想对当前写入开启 UPSERT，不想修改整张表的写入行为，应选哪个参数？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 27,
+      "prompt": "Iceberg 1.7.1 Flink 写入中，DataStream 作业要向指定分支写数据，FlinkSink 用哪个方法选分支？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 28,
+      "prompt": "Iceberg 1.7.1 Flink 写入中，Flink 检查点持续成功，为什么表的提交记录却没有更新？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 29,
+      "prompt": "Iceberg 1.7.1 Flink 写入中，希望及时发现表长时间未成功提交，应该监控哪个指标？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 30,
+      "prompt": "Iceberg 1.7.1 Flink 写入中，分区表使用 HASH 分发，少量热门分区为何可能导致写任务忙闲不均？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 31,
+      "prompt": "Iceberg 1.7.1 Flink 写入中，分区表没有显式 SortOrder，RANGE 用什么字段进行分发？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 32,
+      "prompt": "Iceberg 1.7.1 Flink 写入中，维护任务要过期快照和删除孤儿文件，怎样避免损坏流式写入作业的恢复状态？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 33,
+      "prompt": "Flink Kafka 连接器 3.3.0 中，要查看尚未从分区拉取的消息数量，应该看哪个指标？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 34,
+      "prompt": "Flink Kafka 连接器 3.3.0 中，currentEmitEventTimeLag 突然升高就能证明最近一段时间的延迟普遍升高吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 35,
+      "prompt": "Flink Kafka 连接器 3.3.0 中，watermarkLag 很高能换算为还积压了多少条消息吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 36,
+      "prompt": "Flink Kafka 连接器 3.3.0 中，想知道 Source 距上次处理数据已经多久，应该查看什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 37,
+      "prompt": "Flink Kafka 连接器 3.3.0 中，如何分别查看某个分区当前读取的位置和最近成功提交的位置？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 38,
+      "prompt": "Flink Kafka 连接器 3.3.0 中，KafkaSourceReader.commitsFailed 上升意味着 Flink 检查点中的消费位点已经损坏吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 39,
+      "prompt": "Flink Kafka 连接器 3.3.0 中，KafkaSourceReader.commitsSucceeded 增加的数值能当作处理消息条数吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 40,
+      "prompt": "Flink Kafka 连接器 3.3.0 中，重启 broker 时短暂出现 UnknownTopicOrPartitionException，是否就说明主题被删了？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    }
+  ],
+  "shared_evidence": []
+}

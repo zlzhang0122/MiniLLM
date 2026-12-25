@@ -78,22 +78,31 @@ class RuleTests(unittest.TestCase):
             rows = list(read_table(combined, FIELDS))
             self.assertEqual(len(rows), 260)
 
-            connectors = Path(tmp) / "connectors"
-            table = Path(tmp) / "connectors.tsv"
-            build_corpus("configs/data/flink-connectors.yaml", connectors)
-            self.assertEqual(draft(connectors, base / table.name, table), 40)
-            report = check(connectors, table, base, shared_evidence=True)
-            self.assertEqual(report, json.loads(Path("reports/flink-connectors-v1.json").read_text()))
-            self.assertEqual(report["flagged"], 0)
-            rows.extend(read_table(table, FIELDS))
-            self.assertEqual(len(rows), 300)
-            for split in ("validation", "test"):
-                held_out = {key(json.loads(line)["text"]) for line in
-                            (corpus / "cpt" / f"{split}.jsonl").read_text().splitlines()}
-                for part in (connectors / "cpt/train").glob("*.jsonl"):
-                    texts = {key(json.loads(line)["text"]) for line in part.read_text().splitlines()}
-                    self.assertFalse(held_out & texts, split)
+            held_out = {key(json.loads(line)["text"]) for split in ("validation", "test")
+                        for line in (corpus / "cpt" / f"{split}.jsonl").read_text().splitlines()}
+            for name in ("connectors", "lakehouse"):
+                with self.subTest(batch=name):
+                    extra = Path(tmp) / name
+                    table = Path(tmp) / f"{name}.tsv"
+                    build_corpus(f"configs/data/flink-{name}.yaml", extra)
+                    self.assertEqual(draft(extra, base / table.name, table), 40)
+                    report = check(extra, table, base, shared_evidence=True)
+                    expected = Path(f"reports/flink-{name}-v1.json")
+                    self.assertEqual(report, json.loads(expected.read_text()))
+                    self.assertEqual(report["flagged"], 0)
+                    rows.extend(read_table(table, FIELDS))
+                    for part in (extra / "cpt/train").glob("*.jsonl"):
+                        texts = {key(json.loads(line)["text"]) for line in part.read_text().splitlines()}
+                        self.assertFalse(held_out & texts, name)
+            self.assertEqual(len(rows), 340)
             self.assertTrue(all(r["status"] == "pending" and not r["reviewer"] for r in rows))
+            def stem(prompt):
+                for prefix in ("Flink CDC 3.3.0 MySQL Source 中，", "Flink CDC 3.3 Paimon Pipeline 中，",
+                               "Iceberg 1.7.1 Flink 写入中，", "Flink Kafka 连接器 3.3.0 中，"):
+                    prompt = prompt.removeprefix(prefix)
+                return key(prompt)
+
+            self.assertEqual(len({stem(r["prompt"]) for r in rows}), len(rows))
             prompts = {key(r["prompt"]) for r in rows}
             self.assertEqual(len(prompts), len(rows))
             self.assertFalse(prompts & known_prompts(base))

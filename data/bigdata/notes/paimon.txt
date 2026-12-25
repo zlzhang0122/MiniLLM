@@ -1,0 +1,13 @@
+Flink CDC 3.3 的 Paimon Pipeline Sink 使用 type: paimon 选择连接器。name 仅用于命名这个 Sink，无法代替必填的 type。
+
+Paimon Catalog 默认使用 filesystem。改用 Hive 时将 catalog.properties.metastore 设为 hive，并通过 catalog.properties.uri 提供 Hive Metastore 服务地址。
+
+catalog.properties.warehouse 指定 Paimon 仓库的数据根目录。它与定位 Hive 元数据服务的 URI 用途不同。
+
+在 Pipeline 的 Sink 配置中，catalog.properties. 前缀用于传递 Catalog 参数，table.properties. 前缀用于传递表参数。
+
+partition.key 允许同时配置多张表。表名和分区字段之间使用冒号，同表多个字段用逗号分隔，各表的定义用分号分隔。
+
+commit.user 指定提交数据文件使用的用户名。在该版本的 Paimon Pipeline 连接器中，其默认值为 admin。
+
+Flink CDC 3.3 的 Paimon Pipeline 连接器要求源表有主键。它通过至少一次投递与主键表相结合实现幂等写入，不能据此宣称连接器提供 exactly-once。

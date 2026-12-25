@@ -1,0 +1,26 @@
+shard_size: 256
+documents:
+- path: ../../data/bigdata/notes/mysql-cdc.txt
+  source: data/bigdata/notes/mysql-cdc.txt
+  split: train
+  sha256: 2d06bc09f05c0e31071153c0618609e7925d0e2738f7046aa04cb655fbdb0af8
+  upstream: https://raw.githubusercontent.com/apache/flink-cdc/release-3.3.0/docs/content.zh/docs/connectors/flink-sources/mysql-cdc.md
+  upstream_sha256: b042a70d5befd84e290d7aae870b9048cd4bfbcd2befc14fdfdd43f456ed888b
+- path: ../../data/bigdata/notes/paimon.txt
+  source: data/bigdata/notes/paimon.txt
+  split: train
+  sha256: d2c0578d5eacfd84f534f123ff1b0bca2af142da604b6dd51d29eb8b1b57859e
+  upstream: https://nightlies.apache.org/flink/flink-cdc-docs-release-3.3/zh/docs/connectors/pipeline-connectors/paimon/
+  upstream_sha256: c6073dce39aa780070f0c17639deeb2b0efd2cf870a0d74abbeec0a97bb09042
+- path: ../../data/bigdata/notes/iceberg.txt
+  source: data/bigdata/notes/iceberg.txt
+  split: train
+  sha256: cfe06d0c84ec0dad35fe32f18be640b1833b5f722cfc4f248dc83910cbdb6cbf
+  upstream: https://iceberg.apache.org/docs/1.7.1/flink-writes/
+  upstream_sha256: efa112060ce21d754700f8c5abf5fd200af7da2b3c9f334b4a1d2a18fbfbdb1a
+- path: ../../data/bigdata/notes/kafka-lag.txt
+  source: data/bigdata/notes/kafka-lag.txt
+  split: train
+  sha256: 769e98d6f732f55bceb4ec93aea549f778db76bd1637307a99ed7400e85abfa4
+  upstream: https://raw.githubusercontent.com/apache/flink-connector-kafka/v3.3.0/docs/content.zh/docs/connectors/datastream/kafka.md
+  upstream_sha256: 0e7a0029298df468678298a4cc43adee3ab880c68b2a2b650e9831f8226810ed
