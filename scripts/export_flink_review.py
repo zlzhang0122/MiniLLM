@@ -7,13 +7,15 @@ from pathlib import Path
 from minillm.data.review import export_tables, plan_export
 from minillm.evaluation.suite import load_suite
 from scripts.flink_overlap import BASE
-from scripts.prepare_flink_review import BATCHES
+from scripts.prepare_flink_review import BATCHES, EXTRA_BATCHES
 
 
 def export_review(folder, output, existing=BASE, *, skip_trained=False):
     tables = [(folder / name, folder / f"{name}.tsv") for name in BATCHES]
-    if (folder / "practice.tsv").exists():
-        tables.append((folder / "expanded", folder / "practice.tsv"))
+    for name in EXTRA_BATCHES:
+        table = folder / f"{name}.tsv"
+        if table.exists():
+            tables.append((folder / "expanded", table))
     reserved = (case["prompt"] for path in Path("configs/evaluation").glob("flink*.yaml")
                 for case in load_suite(path)["cases"])
     if output is None:

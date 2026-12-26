@@ -1,4 +1,4 @@
-"""Rebuild the five Flink review tables with evidence and pending AI revisions."""
+"""Rebuild Flink review tables with evidence and pending AI revisions."""
 
 import argparse
 import csv
@@ -13,9 +13,10 @@ from scripts.check_flink_qa import check
 from scripts.flink_overlap import BASE, numbered, overlaps, references
 
 BATCHES = ("expanded", "connectors", "lakehouse", "diagnosis", "deployment")
+EXTRA_BATCHES = ("practice", "reliability")
 
 
-def prepare(output, *, practice=False):
+def prepare(output, *, practice=False, all_batches=False):
     edits = {}
     for version in ("v1", "v2"):
         path = Path(f"reports/flink-revisions-{version}.json")
@@ -58,20 +59,23 @@ def prepare(output, *, practice=False):
                 raise ValueError(f"{name} 存在待核对项 {result['counts']}")
     if edits:
         raise ValueError(f"未匹配的修订 {list(edits)}")
-    refs = list(references(all_suites=practice))
-    if practice:
-        table = output / "practice.tsv"
+    extras = EXTRA_BATCHES if all_batches else ("practice",) if practice else ()
+    refs = list(references(all_suites=bool(extras)))
+    seen = {key(prompt) for _, prompt, _ in revised + refs}
+    for name in extras:
+        table = output / f"{name}.tsv"
         corpus = output / "expanded"
         draft(corpus, BASE / table.name, table)
         result = check(corpus, table, BASE, shared_evidence=True)
         if result["flagged"] or result["shared_evidence"]:
-            raise ValueError("工程实践题存在规则警告或共用证据")
-        seen = {key(prompt) for _, prompt, _ in revised + refs}
-        for row in numbered("practice", read_table(table, FIELDS)):
-            if key(row[1]) in seen:
-                raise ValueError(f"工程实践题与已有问题重复 {row[1]}")
+            raise ValueError(f"{name} 存在规则警告或共用证据")
+        for row in numbered(name, read_table(table, FIELDS)):
+            norm = key(row[1])
+            if norm in seen:
+                raise ValueError(f"{row[0]} 与已有问题重复 {row[1]}")
+            seen.add(norm)
             revised.append(row)
-        (output / "practice.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        table.with_suffix(".json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     report = dict(candidates=len(revised), references=len(refs), matches=overlaps(revised, refs))
     (output / "overlap.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -80,5 +84,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--practice", action="store_true", help="另生成工程实践题审核表")
+    parser.add_argument("--all-batches", action="store_true", help="生成全部审核表，包含工程实践和故障调优题")
     args = parser.parse_args()
-    prepare(args.output, practice=args.practice)
+    prepare(args.output, practice=args.practice, all_batches=args.all_batches)

@@ -112,6 +112,31 @@ class Flink420Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "重复"):
             export_review(self.folder, None)
 
+    def test_all_batches_and_cross_batch_checks(self):
+        self.folder = self.folder.parent / "all"
+        prepare(self.folder, all_batches=True)
+        report = json.loads((self.folder / "reliability.json").read_text())
+        self.assertEqual(report, json.loads(Path("reports/flink-reliability-v1.json").read_text()))
+        self.assertEqual((report["rows"], report["flagged"], report["shared_evidence"]), (40, 0, []))
+        overlap = json.loads((self.folder / "overlap.json").read_text())
+        self.assertEqual(overlap["candidates"], 500)
+        pairs = [(m["candidate"], m["other"]) for m in overlap["matches"]
+                 if m["candidate"].startswith("reliability:")]
+        self.assertEqual(pairs, [("reliability:31", "expanded:24")])
+        summary = export_review(self.folder, None)
+        self.assertEqual(sum(s["pending"] for s in summary.values()), 500)
+        self.assertEqual(sum(s["new"] for s in summary.values()), 0)
+        previous = {row["evidence"] for name in ("expanded", "practice")
+                    for row in read_table(self.folder / f"{name}.tsv", FIELDS)}
+        rows = list(read_table(self.folder / "reliability.tsv", FIELDS))
+        self.assertTrue(previous.isdisjoint(row["evidence"] for row in rows))
+        row = self.edit("reliability")
+        self.assertEqual(export_review(self.folder, self.out), 1)
+        self.assertEqual(read(self.out / "sft/train.jsonl"), [row])
+        self.edit("practice", prompt=row["prompt"])
+        with self.assertRaisesRegex(ValueError, "重复"):
+            export_review(self.folder, None)
+
     def test_experiment_inputs(self):
         rows = plan(self.folder)
         self.assertEqual(rows, plan(self.folder))

@@ -225,7 +225,25 @@ python -m scripts.check_flink_qa check outputs/flink-expanded outputs/flink-comb
 52/53 考查吞吐和延迟，61/62 考查过滤时机和列引用限制，98/99 考查指标定义和通道阻塞，
 104/105 考查并发开销和手动保存点。若另行划分数据集，同源题应放在同一分组。
 
-### 当前共 460 条候选，分六张表审核
+### 当前共 500 条候选，分七张表审核
+
+新增的[故障恢复、调优与 SQL 场景题](data/bigdata/reliability.tsv)包括重启与故障诊断 10 题、
+状态恢复和性能调优 10 题、Top-N 及窗口 SQL 20 题。所有题目均为依据本地文档编写的待审场景，未经集群实测。
+
+在新目录生成全部审核表并查看进度。若已经在审核上一版六张表，只需将新生成的
+`reliability.tsv` 放入使用相同 expanded 语料的旧审核目录，保留原有审核记录。
+
+```bash
+python -m scripts.prepare_flink_review --all-batches --output outputs/flink-review-500
+python -m scripts.export_flink_review outputs/flink-review-500 --dry-run
+```
+
+[本批检查报告](reports/flink-reliability-v1.json)覆盖 40 条不同的训练段落，没有触发问答规则警告。
+本批与旧题及评测题无归一化重复。全部 38 对相似项中有 1 对涉及新表，
+reliability 第 31 题和 expanded 第 24 题都列出了窗口函数，但分别考查窗口关联与窗口聚合。
+请重点核对 SESSION 在两类操作中的支持范围。相似度检查无法排除语义重复。
+
+### 复现六张表的 460 条候选
 
 新增的[工程实践题](data/bigdata/practice.tsv)包含算子和集群测试 13 题、ETL 与双流处理 16 题、
 事件驱动应用 5 题、SQL 窗口 6 题。全部使用 expanded 训练分区的本地文档，未在集群实测。

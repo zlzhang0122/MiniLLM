@@ -1,0 +1,290 @@
+{
+  "review_sha256": "be77952d420ed4e4f0891087cb268a79a88be17dbec1607bad6d16d1b58581d3",
+  "corpus_sha256": "84e192da1dd6b9a22779e20a721b1c412789890293ffcf45d323023dcecb5973",
+  "rows": 40,
+  "flagged": 0,
+  "counts": {},
+  "results": [
+    {
+      "number": 1,
+      "prompt": "Flink 1.20 中，作业没开 checkpoint，也没有配置重启策略，第一次失败后为何没有自动拉起？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 2,
+      "prompt": "Flink 1.20 中，指数退避策略配置 initial-backoff 为 1 秒，关闭抖动后首次失败要等多久才重试？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 3,
+      "prompt": "Flink 1.20 中，观察到连续失败时重试等待从 2 秒增加到 4 秒，再到 8 秒，忽略抖动和上限，对应的 backoff-multiplier 是多少？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 4,
+      "prompt": "Flink 1.20 中，上一次退避为 8 秒，倍率为 2，上限是 10 秒且关闭抖动，下一次连续失败会等 16 秒吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 5,
+      "prompt": "Flink 1.20 中，名义重试延迟为 4 秒，抖动因子为 0.1，日志中看到 3.8 秒就重试，是否符合预期？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 6,
+      "prompt": "Flink 1.20 中，指数退避配置 attempts-before-reset-backoff 为 8，未触发重置时连续重试 8 次仍然失败，还会继续重试吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 7,
+      "prompt": "Flink 1.20 中，退避重置阈值设为 6 分钟，作业稳定运行 7 分钟后再次异常，之前累计的等待时间和重试次数如何处理？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 8,
+      "prompt": "Flink 1.20 中，Kafka 故障后大量消费作业密集重启，为什么进一步缩短重试等待可能使故障恶化？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 9,
+      "prompt": "Flink 1.20 中，为了降低重试压力，团队把固定等待时间调得很长，偶发故障时有什么代价？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 10,
+      "prompt": "Flink 1.20 中，单个任务异常后，未受影响的任务也全部重启，哪种故障恢复策略可以解释这种现象？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 11,
+      "prompt": "Flink 1.20 中，大状态作业每轮只有少量文件变化，为什么采用增量检查点可能缩短快照时间？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 12,
+      "prompt": "Flink 1.20 中，RocksDB 状态读写变慢，默认内存管理下应检查哪部分内存对缓存和缓冲区的供给？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 13,
+      "prompt": "Flink 1.20 中，大窗口触发时下游瞬间反压，平时却很空闲，如何估算下游并行度？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 14,
+      "prompt": "Flink 1.20 中，作业仅依靠远程快照恢复，即使任务调度回原机器，为什么大状态恢复仍可能很慢？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 15,
+      "prompt": "Flink 1.20 中，分布式存储保留最近 3 个检查点，本地只有最新一份，能据此认定本地恢复配置出错吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 16,
+      "prompt": "Flink 1.20 中，作业的状态主要是算子状态，为什么开启任务本地恢复后不宜预期所有状态都能本地读取？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 17,
+      "prompt": "Flink 1.20 中，EmbeddedRocksDBStateBackend 使用增量快照时，本地恢复副本为什么可以避免重复复制已有文件？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 18,
+      "prompt": "Flink 1.20 中，为提升吞吐把 RocksDB 目录拆到多个物理设备上，会影响任务本地恢复吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 19,
+      "prompt": "Flink 1.20 中，采用保留原分配的调度方式恢复任务时，原来的 slot 已不可用，任务会抢占其他恢复任务的原位置吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 20,
+      "prompt": "Flink 1.20 中，把普通分组聚合的流式优化方案迁移到会话窗口表值函数聚合时，能否假设这些优化同样适用？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 21,
+      "prompt": "Flink 1.20 中，SQL Top-N 模式用 DENSE_RANK 计算名次，能否按该版本支持的排名函数处理并列？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 22,
+      "prompt": "Flink 1.20 中，商品榜单要求每个品类分别取销量最高的五项，OVER 子句中如何确定排名范围？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 23,
+      "prompt": "Flink 1.20 中，榜单先按销量从高到低，再按价格从低到高，Top-N 排序列必须使用同一方向吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 24,
+      "prompt": "Flink 1.20 中，已经算出了行号 rownum，外层查询只做排序没有限制行号，怎样让优化器识别取前十名的意图？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 25,
+      "prompt": "Flink 1.20 中，Top-N 查询既要限制行号又要附加商品状态条件，两个过滤条件应如何组合？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 26,
+      "prompt": "Flink 1.20 中，商品表的唯一键是 product_id，按 category 排名并输出 rownum，结果可能有哪些唯一键？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 27,
+      "prompt": "Flink 1.20 中，流式榜单用名次作为唯一键的一部分，某商品从第九升到第一，为什么结果表会突然收到大量更新？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 28,
+      "prompt": "Flink 1.20 中，消费端可以自行排序，实时 Top-N 只关心入榜商品，怎样减少名次变化引起的写入？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 29,
+      "prompt": "Flink 1.20 中，实时 Top-N 查询以 product_id 为唯一键，外部存储的键应该如何选择才能正确接收更新？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 30,
+      "prompt": "Flink 1.20 中，SQL 窗口表值函数已经产生窗口列，按店铺统计每个窗口的销售额时，分组键还需包含哪些边界列？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 31,
+      "prompt": "Flink 1.20 中，准备在 SQL 中对两边的 SESSION 窗口结果做窗口关联，能按正式支持的能力规划吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 32,
+      "prompt": "Flink 1.20 中，同一窗口内要分别按城市和商品品类统计，如何在一条分组查询中表达两套独立维度？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 33,
+      "prompt": "Flink 1.20 中，窗口汇总使用 GROUPING SETS 时，能把 window_start 和 window_end 放入每个分组集合吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 34,
+      "prompt": "Flink 1.20 中，窗口内按地区和门店做 ROLLUP，写成 ROLLUP(region, store) 会包含单独按门店汇总的层级吗？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 35,
+      "prompt": "Flink 1.20 中，第一级窗口聚合只留下 window_end，第二级无法把它当时间属性使用，应怎样传递时间属性？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 36,
+      "prompt": "Flink 1.20 中，两张窗口结果表按订单号和窗口起点相等关联，SQL 窗口 Join 还缺什么条件？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 37,
+      "prompt": "Flink 1.20 中，两条相同键的记录分别在 12:04 和 12:05 到达，按时间戳划入从 12:00 起的五分钟滚动窗口，为什么没配成一对？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 38,
+      "prompt": "Flink 1.20 中，只想保留同一窗口中有付款记录的订单，一笔订单可能对应多笔付款，应选哪种窗口关联来判断是否存在匹配？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 39,
+      "prompt": "Flink 1.20 中，对账时只想找出同一窗口内没有匹配记录的订单，适合用哪种窗口关联？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 40,
+      "prompt": "Flink 1.20 中，一侧用滚动窗口，另一侧用滑动窗口，窗口大小一致能否直接做 SQL 窗口 Join？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    }
+  ],
+  "shared_evidence": []
+}
