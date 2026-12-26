@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from minillm.data.builder import key
 from minillm.data.corpus import build_corpus
 from minillm.data.review import FIELDS, draft, read_table
 from scripts.check_flink_qa import check
@@ -14,7 +15,7 @@ from scripts.flink_overlap import BASE, numbered, overlaps, references
 BATCHES = ("expanded", "connectors", "lakehouse", "diagnosis", "deployment")
 
 
-def prepare(output):
+def prepare(output, *, practice=False):
     edits = {}
     for version in ("v1", "v2"):
         path = Path(f"reports/flink-revisions-{version}.json")
@@ -57,7 +58,20 @@ def prepare(output):
                 raise ValueError(f"{name} 存在待核对项 {result['counts']}")
     if edits:
         raise ValueError(f"未匹配的修订 {list(edits)}")
-    refs = list(references())
+    refs = list(references(all_suites=practice))
+    if practice:
+        table = output / "practice.tsv"
+        corpus = output / "expanded"
+        draft(corpus, BASE / table.name, table)
+        result = check(corpus, table, BASE, shared_evidence=True)
+        if result["flagged"] or result["shared_evidence"]:
+            raise ValueError("工程实践题存在规则警告或共用证据")
+        seen = {key(prompt) for _, prompt, _ in revised + refs}
+        for row in numbered("practice", read_table(table, FIELDS)):
+            if key(row[1]) in seen:
+                raise ValueError(f"工程实践题与已有问题重复 {row[1]}")
+            revised.append(row)
+        (output / "practice.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     report = dict(candidates=len(revised), references=len(refs), matches=overlaps(revised, refs))
     (output / "overlap.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -65,4 +79,6 @@ def prepare(output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
-    prepare(parser.parse_args().output)
+    parser.add_argument("--practice", action="store_true", help="另生成工程实践题审核表")
+    args = parser.parse_args()
+    prepare(args.output, practice=args.practice)

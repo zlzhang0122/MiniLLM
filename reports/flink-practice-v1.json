@@ -1,0 +1,290 @@
+{
+  "review_sha256": "8ec75e27d22154e5bd0263a0ae925bfdb92734540a13c67b6d63f4b521e3d503",
+  "corpus_sha256": "84e192da1dd6b9a22779e20a721b1c412789890293ffcf45d323023dcecb5973",
+  "rows": 40,
+  "flagged": 0,
+  "counts": {},
+  "results": [
+    {
+      "number": 1,
+      "prompt": "Flink 1.20 中，FlatMapFunction 通过 Collector 发出多条结果，单元测试如何捕获输出？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 2,
+      "prompt": "Flink 1.20 中，两条 KeyedStream 连接后的算子需要测试按键状态，应该选哪个双输入测试工具？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 3,
+      "prompt": "Flink 1.20 中，测试算子把迟到记录分到旁路的行为时，怎样控制输入并检查结果？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 4,
+      "prompt": "Flink 1.20 中，实例化按键测试工具时，除了算子还要提供什么来确定键及其类型？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 5,
+      "prompt": "Flink 1.20 中，想给依赖事件时间和处理时间的窗口逻辑写测试，源码里可参考哪个测试类？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 6,
+      "prompt": "Flink 1.20 中，升级 Flink 后，依赖 AbstractStreamOperatorTestHarness 的测试编译失败，为什么要检查测试工具版本？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 7,
+      "prompt": "Flink 1.20 中，测试 ProcessFunction 时，哪个工厂类能简化测试工具的实例化？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 8,
+      "prompt": "Flink 1.20 中，想在 JUnit 中运行完整作业，又不依赖外部集群，可以使用什么资源？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 9,
+      "prompt": "Flink 1.20 中，生产作业读写外部系统，集成测试如何复用整条处理逻辑？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 10,
+      "prompt": "Flink 1.20 中，本地小型集群测试里，为什么读提交前 sink 实例的字段可能拿不到结果？如何绕过这个问题？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 11,
+      "prompt": "Flink 1.20 中，本地集成测试需要驱动事件时间定时器，测试源应具备什么能力？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 12,
+      "prompt": "Flink 1.20 中，本地流水线测试串行运行一直正常，怎样增加发现并行缺陷的机会？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 13,
+      "prompt": "Flink 1.20 中，同一个 JUnit 测试类频繁启停小型集群，如何降低这部分耗时？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 14,
+      "prompt": "Flink 1.20 中，一条订单要拆成多条明细，直接用 MapFunction 逐条输出是否合适？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 15,
+      "prompt": "Flink 1.20 中，解析空批次时不希望产生占位记录，扁平映射可以怎样处理？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 16,
+      "prompt": "Flink 1.20 中，增加多次 keyBy 后网络流量和 CPU 开销都升高，应检查哪些成本？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 17,
+      "prompt": "Flink 1.20 中，想把地区和用户号组合成计算得到的分区键，需要保证哪些性质？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 18,
+      "prompt": "Flink 1.20 中，为什么用每次调用都会变化的随机值作为分区键不可靠？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 19,
+      "prompt": "Flink 1.20 中，按不断新增的设备编号永久保存历史最大值，即使每个值很小，状态空间有什么风险？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 20,
+      "prompt": "Flink 1.20 中，KeyedStream 上的业务聚合规则比选取最大记录复杂，可以用什么函数自定义聚合？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 21,
+      "prompt": "Flink 1.20 中，RichFlatMapFunction 每条记录都重新加载静态字典很慢，适合把加载放在哪里？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 22,
+      "prompt": "Flink 1.20 中，RichFunction 需要访问 Flink 管理的状态，获取运行时上下文的入口是什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 23,
+      "prompt": "Flink 1.20 中，按用户只保留首条事件，若标记状态初始为 null，处理一条记录时如何决定是否输出？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 24,
+      "prompt": "Flink 1.20 中，为什么在 RichFlatMapFunction 的 open 阶段无法获得当前事件的键？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 25,
+      "prompt": "Flink 1.20 中，去重作业中确认某个键今后不再使用，怎样释放该键的标记？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 26,
+      "prompt": "Flink 1.20 中，业务事件持续到达，过滤阈值需要由另一条流动态调整，适合采用什么结构？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 27,
+      "prompt": "Flink 1.20 中，两条按用户关联的流要让同一用户的数据落到同一算子实例，需要满足什么分区条件？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 28,
+      "prompt": "Flink 1.20 中，将控制流写在 connect 左边、业务流写在右边，两个输入各由哪个回调处理？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 29,
+      "prompt": "Flink 1.20 中，将规则流放在连接的第一位，能否保证每条业务数据总在对应规则之后处理？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 30,
+      "prompt": "Flink 1.20 中，手写按小时统计的小费聚合时，乱序导致多个小时窗口同时未结算，怎样避免总额相互覆盖？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 31,
+      "prompt": "Flink 1.20 中，自定义窗口使用 MapState 保存中间结果，怎样让定时器触发时能直接定位对应条目？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 32,
+      "prompt": "Flink 1.20 中，RocksDB 上需要频繁更新大映射中的单个条目，为什么适合使用 MapState？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 33,
+      "prompt": "Flink 1.20 中，发出和读取旁路数据的代码各自创建同名 OutputTag，类型不同能否引用同一旁路？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 34,
+      "prompt": "Flink 1.20 中，行程与车费按行程号配对，某一侧丢失后待匹配状态长期堆积，怎样改造关联逻辑？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 35,
+      "prompt": "Flink 1.20 中，SQL 窗口表值函数的结果还要继续做时间关联，哪个附加列适合使用，它的值是什么？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 36,
+      "prompt": "Flink 1.20 中，滑动窗口汇总时发现相邻窗口包含同一条订单，应该先比较哪两个参数？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 37,
+      "prompt": "Flink 1.20 中，每次刷新都要从同一个起点累计数据，结束时间逐步延长，哪种 SQL 窗口符合要求？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 38,
+      "prompt": "Flink 1.20 中，SQL 累积窗口设为 10 分钟宽、每 3 分钟增加一次，为什么参数不合法？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 39,
+      "prompt": "Flink 1.20 中，用户会话间隙为 10 分钟，连续事件相隔 7 分钟，随后沉默 15 分钟才再次访问，怎样划分会话？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    },
+    {
+      "number": 40,
+      "prompt": "Flink 1.20 中，SQL 滚动窗口调整 offset 后，能否靠这个参数同时改变 Watermark 的推进？",
+      "flags": [],
+      "related": [],
+      "in_history": false
+    }
+  ],
+  "shared_evidence": []
+}

@@ -27,13 +27,16 @@ def numbered(name, rows):
         yield f"{name}:{number}", row["prompt"], row["response"]
 
 
-def references():
+def references(*, all_suites=False):
     for split in ("train", "validation", "test"):
         lines = (BASE / "sft" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines()
         for number, line in enumerate(lines, 1):
             row = json.loads(line)
             yield f"sft/{split}:{number}", row["prompt"], row["response"]
-    for name in ("flink", "flink_holdout_v1", "flink_extra_v1"):
+    names = ("flink", "flink_holdout_v1", "flink_extra_v1")
+    if all_suites:
+        names = sorted(path.stem for path in Path("configs/evaluation").glob("flink*.yaml"))
+    for name in names:
         for case in load_suite(Path("configs/evaluation") / f"{name}.yaml")["cases"]:
             yield f"{name}:{case['id']}", case["prompt"], case["expected"]
 

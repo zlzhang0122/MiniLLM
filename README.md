@@ -225,7 +225,25 @@ python -m scripts.check_flink_qa check outputs/flink-expanded outputs/flink-comb
 52/53 考查吞吐和延迟，61/62 考查过滤时机和列引用限制，98/99 考查指标定义和通道阻塞，
 104/105 考查并发开销和手动保存点。若另行划分数据集，同源题应放在同一分组。
 
-### 当前共 420 条候选，分五张表审核
+### 当前共 460 条候选，分六张表审核
+
+新增的[工程实践题](data/bigdata/practice.tsv)包含算子和集群测试 13 题、ETL 与双流处理 16 题、
+事件驱动应用 5 题、SQL 窗口 6 题。全部使用 expanded 训练分区的本地文档，未在集群实测。
+[检查报告](reports/flink-practice-v1.json)记录了 40 条独立证据段落，规则未标记异常，所有新题均待人工审核。
+
+在新目录生成全部六张表并预览审核进度。已有五表审核进度时，可以只把新目录中的
+`practice.tsv` 复制到使用相同 expanded 语料的原审核目录，保留其他表。导出工具自动识别第六张表。
+
+```bash
+python -m scripts.prepare_flink_review --practice --output outputs/flink-review-460
+python -m scripts.export_flink_review outputs/flink-review-460 --dry-run
+```
+
+加上 `--practice` 后，脚本会将新题与原五表、已有 SFT 各分区及所有 Flink 评测题做归一化查重，
+并在相似度报告中纳入应用题。当前 37 对相似项中，30 对来自原筛查，7 对涉及与训练共享主题的应用题，
+没有涉及新表的相似对。字符相似度无法排除语义重复。省略该选项仍可复现原来的 420 条实验。
+
+### 原五表的 420 条候选
 
 [部署与运维候选](data/bigdata/deployment.tsv) 新增 40 条，分别覆盖 Kubernetes HA 和 ZooKeeper HA 各 5 条、
 YARN 9 条、升级迁移 8 条、监控告警 13 条。它们是依据文档编写的场景，未在集群复现。

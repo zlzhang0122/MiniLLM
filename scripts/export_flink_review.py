@@ -12,6 +12,8 @@ from scripts.prepare_flink_review import BATCHES
 
 def export_review(folder, output, existing=BASE, *, skip_trained=False):
     tables = [(folder / name, folder / f"{name}.tsv") for name in BATCHES]
+    if (folder / "practice.tsv").exists():
+        tables.append((folder / "expanded", folder / "practice.tsv"))
     reserved = (case["prompt"] for path in Path("configs/evaluation").glob("flink*.yaml")
                 for case in load_suite(path)["cases"])
     if output is None:

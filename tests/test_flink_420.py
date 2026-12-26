@@ -92,6 +92,26 @@ class Flink420Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "摘要"):
             export_review(self.folder, None, existing, skip_trained=True)
 
+    def test_optional_practice_batch(self):
+        original = self.folder
+        self.folder = original.parent / "extended"
+        prepare(self.folder, practice=True)
+        for table in original.glob("*.tsv"):
+            self.assertEqual(file_digest(table), file_digest(self.folder / table.name))
+        report = json.loads((self.folder / "practice.json").read_text())
+        self.assertEqual(report, json.loads(Path("reports/flink-practice-v1.json").read_text()))
+        self.assertEqual((report["rows"], report["flagged"], report["shared_evidence"]), (40, 0, []))
+        overlap = json.loads((self.folder / "overlap.json").read_text())
+        self.assertEqual(overlap["candidates"], 460)
+        self.assertFalse(any(m["candidate"].startswith("practice:") for m in overlap["matches"]))
+        self.assertEqual(export_review(self.folder, None)["practice.tsv"]["pending"], 40)
+        row = self.edit("practice")
+        self.assertEqual(export_review(self.folder, self.out), 1)
+        self.assertEqual(read(self.out / "sft/train.jsonl"), [row])
+        self.edit("deployment", prompt=row["prompt"])
+        with self.assertRaisesRegex(ValueError, "重复"):
+            export_review(self.folder, None)
+
     def test_experiment_inputs(self):
         rows = plan(self.folder)
         self.assertEqual(rows, plan(self.folder))
