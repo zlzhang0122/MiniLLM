@@ -264,6 +264,20 @@ python -m scripts.prepare_flink_review --output outputs/flink-review-420
 python -m scripts.export_flink_review outputs/flink-review-420 --output outputs/flink-approved-delta
 ```
 
+同一批表可以分多轮审核，保留上轮的 approved 记录。首轮可直接用 `--dry-run` 预览。
+后续将 `--existing` 指向已完成训练的上一轮 `update/` 目录。以下示例假设流水线输出在 `outputs/round-1`。
+
+```bash
+python -m scripts.export_flink_review outputs/flink-review-420 --existing outputs/round-1/model/update --skip-trained --dry-run
+python -m scripts.export_flink_review outputs/flink-review-420 --existing outputs/round-1/model/update --skip-trained --output outputs/flink-delta-2
+```
+
+预览按表统计待审（pending）、拒绝（rejected）、与历史相同（trained）和可新增（new）的记录，不写文件。
+工具按 manifest.json 校验 history.sqlite 的摘要，再核对完整 SFT 历史，包括本轮未回放的旧样本。
+默认遇到历史重复问题即报错。`--skip-trained` 只跳过问题和答案去除首尾空白后均与历史一致的记录。
+同题改答、仅归一化后相同的问题、跨表重复、与保留集或评测题重合仍会阻止导出。
+历史来自指定目录，预览无法确认对应的模型是否已训练完成或激活。
+
 例如审核完 expanded.tsv 后，可按如下命令导出已获批的记录。
 
 ```bash

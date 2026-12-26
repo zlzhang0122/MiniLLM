@@ -3,11 +3,14 @@
 import argparse
 import csv
 import json
+import sqlite3
+from contextlib import closing
 from itertools import chain
 from pathlib import Path
 
 from .builder import key
-from .incremental import training_rows
+from .dataset import parse_record
+from .incremental import file_digest, training_rows
 
 FIELDS = ("status", "reviewer", "prompt", "response", "source", "sha256", "evidence")
 
@@ -63,18 +66,39 @@ def draft(corpus, candidates, output, also=()):
     return len(rows)
 
 
-def known_prompts(existing):
-    seen = {key(fields["prompt"]) for fields, _ in training_rows(existing, "sft")}
+def historical_pairs(existing):
+    # An incremental train file contains only new samples and a replay subset.
+    ledger = existing / "history.sqlite"
+    manifest = existing / "manifest.json"
+    info = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else {}
+    if "history_sha256" in info or ledger.exists():
+        if not ledger.is_file() or info.get("history_sha256") != file_digest(ledger):
+            raise ValueError("增量训练历史缺失或摘要不符")
+        with closing(sqlite3.connect(ledger.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            for ident, line in db.execute("SELECT rowid, line FROM samples WHERE stage='sft'"):
+                yield parse_record(line, True, ledger, ident)
+    else:
+        for fields, _ in training_rows(existing, "sft"):
+            yield fields["prompt"], fields["response"]
+
+
+def held_out_prompts(existing):
+    seen = set()
     for split in ("validation", "test"):
         with (existing / "sft" / f"{split}.jsonl").open(encoding="utf-8") as stream:
             seen.update(key(json.loads(line)["prompt"]) for line in stream if line.strip())
     return seen
 
 
-def approved_rows(corpus, review, seen):
+def known_prompts(existing):
+    return held_out_prompts(existing) | {key(prompt) for prompt, _ in historical_pairs(existing)}
+
+
+def approved_rows(corpus, review, seen, counts):
     index = evidence_index(corpus)
     for row in read_table(review, FIELDS):
         if row["status"] in {"pending", "rejected"}:
+            counts[row["status"]] += 1
             continue
         if row["status"] != "approved":
             raise ValueError(f"未知审核状态 {row['status']}")
@@ -91,13 +115,40 @@ def approved_rows(corpus, review, seen):
         yield row
 
 
-def export_tables(tables, existing, output, *, reserved=()):
-    seen = known_prompts(existing)
+def plan_export(tables, existing, *, reserved=(), skip_trained=False):
+    seen = held_out_prompts(existing)
     seen.update(key(prompt) for prompt in reserved)
-    approved = [json.dumps(row, ensure_ascii=False) + "\n"
-                for corpus, review in tables for row in approved_rows(corpus, review, seen)]
+    candidates, summary = {}, {}
+    for corpus, review in tables:
+        counts = dict(pending=0, rejected=0, trained=0, new=0)
+        summary[review.name] = counts
+        for row in approved_rows(corpus, review, seen, counts):
+            candidates[key(row["prompt"])] = (review, row)
+
+    # Keep only this batch in memory and check every historical answer for conflicts.
+    trained = set()
+    for prompt, response in historical_pairs(existing):
+        norm = key(prompt)
+        if norm in candidates:
+            review, row = candidates[norm]
+            if not skip_trained or (prompt.strip(), response.strip()) != (row["prompt"], row["response"]):
+                raise ValueError(f"{review} 与历史训练问题重复或答案冲突 {row['prompt']}")
+            trained.add(norm)
+
+    approved = []
+    for norm, (review, row) in candidates.items():
+        if norm in trained:
+            summary[review.name]["trained"] += 1
+        else:
+            approved.append(json.dumps(row, ensure_ascii=False) + "\n")
+            summary[review.name]["new"] += 1
+    return approved, summary
+
+
+def export_tables(tables, existing, output, *, reserved=(), skip_trained=False):
+    approved, _ = plan_export(tables, existing, reserved=reserved, skip_trained=skip_trained)
     if not approved:
-        raise ValueError("没有已批准的问答")
+        raise ValueError("没有已批准的新增问答")
     output.mkdir(parents=True, exist_ok=False)
     (output / "sft").mkdir()
     (output / "sft/train.jsonl").write_text("".join(approved), encoding="utf-8")

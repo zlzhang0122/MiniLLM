@@ -7,7 +7,7 @@ from math import isfinite
 from pathlib import Path
 from unittest.mock import patch
 
-from minillm.data.incremental import file_digest
+from minillm.data.incremental import file_digest, prepare as prepare_update
 from minillm.data.review import FIELDS, read_table
 from minillm.evaluation.suite import compare, load_suite, score_answers
 from scripts.compare_flink_sft import REPLAY, ROOT, SUITES, read
@@ -55,6 +55,42 @@ class Flink420Tests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "重复"):
                 export_review(self.folder, self.out)
             self.assertFalse(self.out.exists())
+
+    def test_repeated_export_checks_full_history(self):
+        root = self.out.parent
+        first = self.edit("expanded")
+        export_review(self.folder, self.out)
+        (root / "adapter_config.json").write_text("{}")
+        (root / "metrics.json").write_text(json.dumps(dict(after_test={}, config=dict(dataset="data/bigdata"))))
+        prepare_update(root, self.out, root, ["sft"], 0, 42)
+        existing = root / "update"
+        target = root / "next"
+        with self.assertRaisesRegex(ValueError, "重复"):
+            export_review(self.folder, target, existing)
+        with self.assertRaisesRegex(ValueError, "没有已批准"):
+            export_review(self.folder, target, existing, skip_trained=True)
+        self.assertFalse(target.exists())
+
+        # With replay disabled, this older pair exists only in the ledger.
+        old = read(ROOT / "train.jsonl")[0]
+        self.edit("deployment", prompt=old["prompt"], response=old["response"])
+        new = self.edit("lakehouse")
+        self.edit("diagnosis", status="rejected")
+        summary = export_review(self.folder, None, existing, skip_trained=True)
+        self.assertEqual(summary["deployment.tsv"]["trained"], 1)
+        self.assertEqual(summary["expanded.tsv"]["trained"], 1)
+        self.assertEqual(summary["diagnosis.tsv"]["rejected"], 1)
+        self.assertEqual(summary["lakehouse.tsv"], dict(pending=39, rejected=0, trained=0, new=1))
+        self.assertEqual(export_review(self.folder, target, existing, skip_trained=True), 1)
+        self.assertEqual(read(target / "sft/train.jsonl"), [new])
+
+        for change in (dict(response="修订答案"), dict(prompt=first["prompt"] + "！")):
+            self.edit("expanded", **{**first, **change})
+            with self.assertRaisesRegex(ValueError, "冲突"):
+                export_review(self.folder, None, existing, skip_trained=True)
+        (existing / "history.sqlite").write_bytes(b"corrupted")
+        with self.assertRaisesRegex(ValueError, "摘要"):
+            export_review(self.folder, None, existing, skip_trained=True)
 
     def test_experiment_inputs(self):
         rows = plan(self.folder)
