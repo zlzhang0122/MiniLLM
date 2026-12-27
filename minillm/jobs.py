@@ -1,4 +1,4 @@
-"""Local CPU or single-GPU training jobs. Each immutable input snapshot owns a single output."""
+"""Local CPU and GPU training jobs. Each immutable input snapshot owns a single output."""
 import fcntl
 import hashlib
 import json
@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from contextlib import ExitStack
+from datetime import timedelta
 from pathlib import Path
 
 import torch
@@ -87,7 +88,7 @@ def model_inputs(source, name, files):
 
 
 def plan(args, folder):
-    resources.candidates(args.device)
+    resources.training_devices(args.device, args.world_size)
     data = Path(args.dataset).resolve()
     data_name = "train" + data.suffix
     files = {data_name: data}
@@ -112,6 +113,8 @@ def plan(args, folder):
     # Keep pre-device CPU previews and submissions idempotent.
     if args.device != "cpu":
         spec["device"] = args.device
+    if args.world_size > 1:
+        spec["world_size"] = args.world_size
     digest = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
     spec["device"] = args.device
     return dict(plan=spec, plan_hash=digest), files
@@ -135,64 +138,120 @@ def cancel(args):
         return state
 
 
+def check_cancel(folder):
+    if (folder / "cancel").exists():
+        raise Cancelled
+
+
+def train_rank(rank, folder, state):
+    spec = state["plan"]
+    world = spec.get("world_size", 1)
+    allocation = state["allocation"]
+    device = allocation["devices"][rank] if world > 1 else allocation["device"]
+    src = folder / "inputs"
+    last_update = 0
+    global_batch = spec["batch_size"] * world
+    steps_per_epoch = (spec["samples"] + global_batch - 1) // global_batch
+
+    def progress(epoch, step, loss):
+        nonlocal last_update
+        if world == 1:
+            check_cancel(folder)
+        if not math.isfinite(loss):
+            raise ValueError("训练损失不是有限数值")
+        if rank != 0:
+            return
+        state["progress"] = dict(epoch=epoch, step=step, steps_per_epoch=steps_per_epoch,
+                                 mean_loss=loss)
+        now = time.monotonic()
+        if now - last_update >= 1 or (epoch == spec["epochs"] and step == steps_per_epoch):
+            write_status(folder, state)
+            last_update = now
+
+    torch.set_num_threads(1)
+    torch.manual_seed(spec["seed"])
+    if "student/model.pt" in spec["hashes"]:
+        model = LLM(src / "student", device=device).model
+    else:
+        model = AutoModel.from_config(src / "student/config.yaml").to(device)
+    trainer = Trainer(model, on_step=progress, distributed=world > 1)
+    options = {key: spec[key] for key in ("epochs", "lr", "batch_size")}
+    data = src / spec["dataset"]
+    if spec["stage"] == "distill":
+        loss = trainer.distill(data, LLM(src / "teacher", device=device).model, **options)
+    else:
+        method = trainer.sft if spec["stage"] == "sft" else trainer.pretrain
+        loss = method(data, use_lora=spec["lora"], **options)
+    if rank != 0:
+        return
+    if world == 1:
+        check_cancel(folder)
+    trainer.model.cpu()
+    trainer.save(folder / "model.tmp")
+    return loss
+
+
+def distributed_rank(rank, folder, state):
+    import torch.distributed as dist
+
+    # Native backend diagnostics must not corrupt the CLI JSON stream.
+    os.dup2(2, 1)
+    allocation = state["allocation"]
+    if allocation["backend"] == "nccl":
+        torch.cuda.set_device(allocation["devices"][rank])
+    world = state["plan"]["world_size"]
+    store = dist.FileStore(str(folder / "rendezvous"), world)
+    dist.init_process_group(allocation["backend"], rank=rank, world_size=world,
+                            store=store, timeout=timedelta(minutes=5))
+    try:
+        train_rank(rank, folder, state)
+    finally:
+        dist.destroy_process_group()
+
+
+def train_distributed(folder, state):
+    workers = torch.multiprocessing.spawn(distributed_rank, args=(folder, state),
+                                          nprocs=state["plan"]["world_size"], join=False)
+    try:
+        while not workers.join(timeout=0.2):
+            check_cancel(folder)
+    finally:
+        # Reap every rank before releasing the GPU locks, including on cancellation.
+        for proc in workers.processes:
+            if proc.is_alive():
+                proc.terminate()
+        for proc in workers.processes:
+            proc.join(timeout=3)
+            if proc.is_alive():
+                proc.kill()
+                proc.join()
+        state.update(json.loads((folder / "status.json").read_text(encoding="utf-8")))
+    return state["progress"]["mean_loss"]
+
+
 def run(folder):
     state = json.loads((folder / "status.json").read_text(encoding="utf-8"))
     if state["status"] != "queued":
         raise ValueError("任务不在排队状态")
     spec = state["plan"]
+    world = spec.get("world_size", 1)
     reservations = ExitStack()
-    last_update = 0
-    steps_per_epoch = (spec["samples"] + spec["batch_size"] - 1) // spec["batch_size"]
-
-    def check_cancel():
-        if (folder / "cancel").exists():
-            raise Cancelled
-
-    def progress(epoch, step, loss):
-        nonlocal last_update
-        check_cancel()
-        if not math.isfinite(loss):
-            raise ValueError("训练损失不是有限数值")
-        state["progress"] = dict(epoch=epoch, step=step, steps_per_epoch=steps_per_epoch,
-                                 mean_loss=loss)
-        now = time.monotonic()
-        if now - last_update >= 1:
-            write_status(folder, state)
-            last_update = now
-
     try:
-        check_cancel()
+        check_cancel(folder)
         allocation = reservations.enter_context(
-            resources.reserve(folder.parent, spec.get("device", "cpu"), check_cancel))
-        check_cancel()
-        device = allocation["device"]
+            resources.reserve(folder.parent, spec.get("device", "cpu"), lambda: check_cancel(folder), world))
+        check_cancel(folder)
         state = write_status(folder, dict(state, status="running", pid=os.getpid(), allocation=allocation))
         src = folder / "inputs"
         validate(src / spec["dataset"], spec["stage"], spec["max_length"])
         for name, expected in spec["hashes"].items():
             if file_digest(src / name) != expected:
                 raise ValueError("输入快照与训练计划不一致")
-        check_cancel()
-        torch.set_num_threads(1)
-        torch.manual_seed(spec["seed"])
-        if "student/model.pt" in spec["hashes"]:
-            model = LLM(src / "student", device=device).model
-        else:
-            model = AutoModel.from_config(src / "student/config.yaml").to(device)
-        trainer = Trainer(model, on_step=progress)
-        options = {key: spec[key] for key in ("epochs", "lr", "batch_size")}
-        data = src / spec["dataset"]
-        if spec["stage"] == "distill":
-            loss = trainer.distill(data, LLM(src / "teacher", device=device).model, **options)
-        else:
-            method = trainer.sft if spec["stage"] == "sft" else trainer.pretrain
-            loss = method(data, use_lora=spec["lora"], **options)
-        check_cancel()
-        trainer.model.cpu()
-        trainer.save(folder / "model.tmp")
+        check_cancel(folder)
+        loss = train_distributed(folder, state) if world > 1 else train_rank(0, folder, state)
         with (folder / "publish.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            check_cancel()
+            check_cancel(folder)
             (folder / "model.tmp").rename(folder / "model")
             state.pop("pid", None)
             return write_status(folder, dict(state, status="succeeded", loss=loss, model=str(folder / "model")))
@@ -201,6 +260,7 @@ def run(folder):
         state.pop("pid", None)
         return write_status(folder, dict(state, status="cancelled"))
     except (Exception, KeyboardInterrupt) as exc:
+        shutil.rmtree(folder / "model.tmp", ignore_errors=True)
         state.pop("pid", None)
         write_status(folder, dict(state, status="failed", error=str(exc) or type(exc).__name__))
         raise

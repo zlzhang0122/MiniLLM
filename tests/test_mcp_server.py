@@ -52,11 +52,12 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(invalid.structuredContent["success"])
                 self.assertFalse((Path(tmp) / "example").exists())
                 args = dict(job, model="configs/model/mini.yaml", dataset="data/sft/demo.jsonl",
-                            wait=True)
+                            wait=True, world_size=2)
                 done = await client.call_tool("train_submit", args)
                 self.assertFalse(done.isError, done.content)
                 state = await client.call_tool("job_status", job)
                 self.assertEqual(state.structuredContent, done.structuredContent)
+                self.assertEqual(state.structuredContent["data"]["allocation"]["backend"], "gloo")
                 model = state.structuredContent["data"]["model"]
                 db = str(Path(tmp) / "registry.sqlite")
                 version = await client.call_tool("model_register", dict(job, name="demo-v1", registry=db))

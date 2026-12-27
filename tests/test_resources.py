@@ -40,6 +40,27 @@ with open(sys.argv[1], "a") as lock:
                     worker.kill()
             self.assertFalse(any(d["reserved"] for d in resources.inventory(tmp)["gpus"]))
 
+    def test_multi_gpu_reservation(self):
+        props = lambda i: SimpleNamespace(name="GPU", total_memory=1024, uuid=f"id-{i}")
+        with tempfile.TemporaryDirectory() as tmp, patch("torch.cuda.is_available", return_value=True), \
+                patch("torch.cuda.device_count", return_value=3), \
+                patch("torch.distributed.is_nccl_available", return_value=True), \
+                patch("torch.cuda.get_device_properties", side_effect=props):
+            with self.assertRaises(ValueError):
+                resources.training_devices("cuda:0", 2)
+            with self.assertRaises(ValueError):
+                resources.training_devices("cuda", 4)
+            with resources.reserve(tmp, "cuda:1", lambda: None):
+                with resources.reserve(tmp, "cuda", lambda: None, 2) as allocation:
+                    self.assertEqual(allocation["devices"], ["cuda:0", "cuda:2"])
+                    self.assertEqual(allocation["backend"], "nccl")
+                    self.assertTrue(all(d["reserved"] for d in resources.inventory(tmp)["gpus"]))
+                with patch("minillm.resources.time.sleep", side_effect=InterruptedError):
+                    with self.assertRaises(InterruptedError), resources.reserve(tmp, "cuda", lambda: None, 3):
+                        self.fail("partial GPU reservation")
+                self.assertEqual([d["reserved"] for d in resources.inventory(tmp)["gpus"]],
+                                 [False, True, False])
+
     def test_remapped_device_identity(self):
         props = SimpleNamespace(name="GPU", total_memory=1024)
         with patch("torch.cuda.get_device_properties", return_value=props):

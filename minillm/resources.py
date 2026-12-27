@@ -1,10 +1,10 @@
-"""Cooperative single-GPU reservations for workers sharing a jobs directory."""
+"""Cooperative GPU reservations for workers sharing a jobs directory."""
 import fcntl
 import hashlib
 import os
 import re
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 import torch
@@ -62,23 +62,49 @@ def inventory(root):
     return dict(cpu_threads=os.cpu_count(), cuda_available=bool(gpus), gpus=gpus)
 
 
-@contextmanager
-def reserve(root, request, check_cancel):
+def training_devices(request, world_size):
     devices = candidates(request)
+    if world_size == 1:
+        return devices
+    if world_size < 1:
+        raise ValueError("进程数必须为正整数")
     if devices == ["cpu"]:
-        yield {"device": "cpu"}
+        if not torch.distributed.is_gloo_available():
+            raise ValueError("多进程 CPU 训练需要 Gloo")
+    else:
+        if world_size > len(devices):
+            raise ValueError("可选 GPU 数量不足，请用 cuda 并检查可见设备数量")
+        if not torch.distributed.is_nccl_available():
+            raise ValueError("多 GPU 训练需要 NCCL")
+    return devices
+
+
+@contextmanager
+def reserve(root, request, check_cancel, world_size=1):
+    devices = training_devices(request, world_size)
+    if devices == ["cpu"]:
+        yield ({"device": "cpu"} if world_size == 1 else
+               {"backend": "gloo", "devices": ["cpu"] * world_size})
         return
     gpus = [gpu_info(device) for device in devices]
     while True:
         check_cancel()
-        for info in gpus:
-            path = lock_path(root, info)
-            path.parent.mkdir(exist_ok=True, parents=True)
-            with path.open("a") as lock:
+        # Drop partial reservations before waiting, so jobs never hold and wait.
+        with ExitStack() as locks:
+            selected = []
+            for info in gpus:
+                path = lock_path(root, info)
+                path.parent.mkdir(exist_ok=True, parents=True)
+                lock = locks.enter_context(path.open("a"))
                 try:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
                     continue
-                yield info
-                return
+                selected.append(info)
+                if len(selected) == world_size:
+                    if world_size == 1:
+                        yield info
+                    else:
+                        yield dict(backend="nccl", devices=[gpu["device"] for gpu in selected], gpus=selected)
+                    return
         time.sleep(0.25)

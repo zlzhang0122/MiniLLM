@@ -1,5 +1,6 @@
 import io
 import json
+import socket
 import subprocess
 import sys
 import tempfile
@@ -75,16 +76,78 @@ class AgentTests(unittest.TestCase):
         call({}, code=2)
         self.assertFalse(self.root.exists())
 
+    def require_gloo(self):
+        if not torch.distributed.is_gloo_available():
+            self.skipTest("需要 Gloo")
+        try:
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+        except PermissionError:
+            self.skipTest("Gloo 需要本地 socket 通信权限")
+
+    def test_distributed_training(self):
+        self.require_gloo()
+        self.data.write_text('{"prompt":"q","response":"a"}\n'
+                             '{"prompt":"long","response":"answer"}\n'
+                             '{"prompt":"q","response":"tail"}\n')
+        single = self.cli(*self.train, "--batch-size", "2", "--wait")
+        args = [*self.train, "--job-id", "parallel"]
+        preview = self.cli(*args, "--world-size", "2", "--dry-run")
+        self.cli(*args, "--plan-hash", preview["plan_hash"], code=2)
+        parallel = self.cli(*args, "--world-size", "2", "--wait", "--plan-hash", preview["plan_hash"])
+        self.assertEqual(parallel["allocation"], dict(backend="gloo", devices=["cpu", "cpu"]))
+        self.assertEqual(parallel["progress"]["steps_per_epoch"], 2)
+        self.assertAlmostEqual(single["loss"], parallel["loss"], places=5)
+
+        def weights(job):
+            return torch.load(Path(job["model"]) / "model.pt", weights_only=True)["weights"]
+
+        torch.testing.assert_close(weights(single), weights(parallel), rtol=1e-4, atol=1e-6)
+        student = self.cli("distill", "submit", *self.inputs, "--job-id", "student",
+                           "--teacher", parallel["model"], "--world-size", "2", "--wait")
+        self.assertEqual(student["status"], "succeeded")
+        self.assertEqual(student["progress"]["step"], 2)
+
+    @unittest.skipUnless(torch.cuda.device_count() >= 2 and torch.distributed.is_nccl_available(),
+                         "需要两张 CUDA GPU 和 NCCL")
+    def test_multi_gpu_training(self):
+        self.data.write_text(self.data.read_text() * 3)
+        done = self.cli(*self.train, "--device", "cuda", "--world-size", "2", "--wait")
+        self.assertEqual(done["allocation"]["backend"], "nccl")
+        self.assertEqual(len(set(done["allocation"]["devices"])), 2)
+        self.assertEqual(done["progress"]["step"], 2)
+        self.assertFalse(any(g["reserved"] for g in self.cli("resource", "list", *self.jobs)["gpus"]))
+
+    def test_distributed_failure(self):
+        self.require_gloo()
+        bad = self.root.parent / "broken"
+        bad.mkdir()
+        (bad / "config.yaml").write_text(self.config.read_text())
+        (bad / "model.pt").write_bytes(b"broken checkpoint")
+        self.cli(*self.train, "--model", str(bad), "--world-size", "2", "--wait", code=1)
+        state = self.cli("job", "status", *self.jobs, "--job-id", "demo")
+        self.assertEqual(state["status"], "failed")
+        self.assertTrue(state["error"])
+        self.assertFalse((self.root / "demo/model").exists())
+
+    def test_cancel_distributed_job(self):
+        self.require_gloo()
+        self.check_cancel_running_job("2")
+
     def test_cancel_running_job(self):
+        self.check_cancel_running_job("1")
+
+    def check_cancel_running_job(self, world_size):
         job = [*self.jobs, "--job-id", "demo"]
         proc = subprocess.run([sys.executable, "-m", "minillm", *self.train, "--epochs", "100000",
+                               "--world-size", world_size,
                                "--json"], capture_output=True, text=True, check=True, timeout=60)
         self.assertEqual(json.loads(proc.stdout)["data"]["status"], "queued")
         try:
             end = time.monotonic() + 60
             while time.monotonic() < end:
                 state = self.cli("job", "status", *job)
-                if "progress" in state:
+                if "progress" in state or state["status"] == "failed":
                     break
                 time.sleep(0.1)
             self.assertEqual(state["progress"]["steps_per_epoch"], 1)

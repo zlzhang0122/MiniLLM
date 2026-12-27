@@ -113,7 +113,7 @@ minillm distill submit --job-id demo-student --teacher outputs/jobs/demo-chat/mo
   命令错误返回 `{"success":false,"error":{"type":"...","message":"..."}}`，输入错误退出码 2，其他异常退出码 1。
 - 通过 `--jobs-dir` 选择任务根目录，默认 `outputs/jobs`。每个任务保存输入副本、status.json 和成功导出的 model，
   后台任务另有 worker.log。模型权重和训练文件均占用额外磁盘空间。只使用受信任的本地目录。
-- 训练默认使用 CPU，可选单张 CUDA GPU，支持 llama 和 legacy 字节模型。YAML 从头初始化，权重目录加载已有参数并重建优化器。
+- 训练默认使用 CPU，可选单张或多张 CUDA GPU，支持 llama 和 legacy 字节模型。YAML 从头初始化，权重目录加载已有参数并重建优化器。
   LoRA 在保存前合并。蒸馏只计算回答和结束符，以相同权重混合标签交叉熵与教师到学生的 KL 散度，温度为 1。
   单条样本的训练仅验证流程。Qwen3 本地推理需安装 qwen3 可选依赖。
   Qwen3 长期训练、断点恢复和评测仍使用下文的专用脚本。
@@ -133,7 +133,7 @@ minillm train submit --job-id demo-auto --model configs/model/mini.yaml \
 minillm job status --job-id demo-auto --json
 ```
 
-`train submit` 和 `distill submit` 都接受 `--device`。MCP 参数名为 `device`。
+`train submit` 和 `distill submit` 都接受 `--device`。MCP 参数名为 `device`。默认单进程时按下表分配。
 
 | 选项 | 分配规则 |
 | --- | --- |
@@ -150,6 +150,34 @@ minillm job status --job-id demo-auto --json
   缺少 UUID 时按可见设备映射标识加锁，此时请保持各进程的设备编号方式一致。排队任务轮询空闲设备，不保证先后顺序。
 - `reserved` 只反映同一任务目录内的 MiniLLM 训练预约。其他程序、推理和评测不参与此调度。
   总显存不代表剩余显存，显存不足仍可能导致训练失败。
+
+### 单机多进程训练与蒸馏
+
+`--world-size` 默认为 1。设为 2 或更大时，预训练、全量微调、LoRA 和蒸馏使用 PyTorch DDP。
+CLI 会启动并管理子进程，无需额外执行 `torchrun`。MCP 的 `train_submit` 和 `distill_submit`
+使用整数参数 `world_size`。
+
+```bash
+# 双进程 CPU 验证，使用 Gloo
+minillm train submit --job-id demo-ddp-cpu --model configs/model/mini.yaml \
+  --stage pretrain --dataset data/pretrain/demo.txt --device cpu --world-size 2 --wait --json
+
+# 两张可见 GPU，使用 NCCL
+minillm train submit --job-id demo-ddp-gpu --model configs/model/mini.yaml \
+  --dataset data/sft/demo.jsonl --lora --device cuda --world-size 2 --batch-size 1 --json
+minillm job status --job-id demo-ddp-gpu --json
+```
+
+- 多卡任务使用 `--device cuda`。可用 `CUDA_VISIBLE_DEVICES` 限定候选 GPU，`cuda:N` 只支持单进程。
+  可见卡数不足会报错，卡数足够但有其他任务占用时，会释放本轮拿到的卡并排队重试。
+  `auto` 在没有可见 GPU 时使用 CPU，有可见 GPU 时按 `cuda` 规则分配。
+- `--batch-size` 是每个进程的批大小。每次更新最多处理 `batch_size × world_size` 个样本，
+  按参与损失计算的 token 数加权同步梯度。末批保留剩余样本，空分片贡献零梯度。
+  每个进程保存完整的模型副本，蒸馏还需容纳教师模型。示例微调数据仅一条，适合验证流程。
+- `data.allocation.backend` 和 `data.allocation.devices` 表示通信后端与各进程的设备。
+  `data.progress.step` 统计当前轮次的全局更新次数。只有进程 0 写入进度和临时权重，
+  全部进程成功退出后才发布模型。使用 `job cancel` 取消整个任务，任一进程失败会终止其余进程。
+  Gloo 和 NCCL 需要本机进程间通信权限。
 
 ### 统一模型注册表
 

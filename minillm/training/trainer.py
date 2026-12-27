@@ -2,6 +2,7 @@ from contextlib import nullcontext
 from pathlib import Path
 
 import torch
+import torch.distributed as dist
 import yaml
 from torch.nn.functional import cross_entropy
 
@@ -12,8 +13,21 @@ from .distillation import distillation_loss
 from .lora import lora
 
 
+def distributed_batches(dataset, batch_size, device):
+    """Shard a global CPU batch, weighting local means by supervised token count."""
+    world, rank = dist.get_world_size(), dist.get_rank()
+    for inputs, labels in batches(dataset, batch_size * world, "cpu"):
+        targets = labels[rank::world]
+        count = (targets != -100).sum().item()
+        # DDP averages gradients. An empty rank still participates with zero weight.
+        scale = world * count / (labels != -100).sum().item()
+        local = slice(rank, None, world) if count else slice(0, 1)
+        yield inputs[local].to(device), labels[local].to(device), scale
+
+
 class Trainer:
-    def __init__(self, model, *, on_step=None):
+    def __init__(self, model, *, on_step=None, distributed=False):
+        self.distributed = distributed
         self.on_step = on_step
         self.model = model
         self.is_chat = False
@@ -51,6 +65,11 @@ class Trainer:
         model = self.model.train()
         device = next(model.parameters()).device
         with lora(model, rank, alpha) if use_lora and not qwen else nullcontext():
+            forward = model
+            if self.distributed:
+                forward = torch.nn.parallel.DistributedDataParallel(
+                    model, device_ids=[device.index] if device.type == "cuda" else None,
+                    broadcast_buffers=False)
             optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=lr)
             for epoch in range(1, epochs + 1):
                 total = steps = 0
@@ -58,18 +77,29 @@ class Trainer:
                     dataset = (model.example(r, sft) for r in records(path, sft))
                 else:
                     dataset = samples(path, model.config.max_length, sft)
-                for inputs, labels in batches(dataset, batch_size, device):
+                if self.distributed:
+                    microbatches = distributed_batches(dataset, batch_size, device)
+                else:
+                    microbatches = ((x, y, 1) for x, y in batches(dataset, batch_size, device))
+                for inputs, labels, scale in microbatches:
                     optimizer.zero_grad(set_to_none=True)
-                    logits = model(inputs)
+                    logits = forward(inputs)
                     if teacher is None:
                         loss = cross_entropy(logits.transpose(1, 2), labels)
                     else:
                         with torch.no_grad():
                             targets = teacher(inputs)
                         loss = distillation_loss(logits, targets, labels)
+                    if self.distributed:
+                        loss = loss * scale
+                        metric = loss.detach().clone()
+                        dist.all_reduce(metric)
+                        metric /= dist.get_world_size()
+                    else:
+                        metric = loss
                     loss.backward()
                     optimizer.step()
-                    total += loss.item()
+                    total += metric.item()
                     steps += 1
                     if self.on_step is not None:
                         self.on_step(epoch, steps, total / steps)
