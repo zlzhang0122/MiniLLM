@@ -85,16 +85,104 @@ class AgentTests(unittest.TestCase):
         except PermissionError:
             self.skipTest("Gloo 需要本地 socket 通信权限")
 
+    def test_checkpoint_equivalence(self):
+        self.data.write_text(self.data.read_text() * 3)
+        args = [*self.train, "--epochs", "3", "--wait"]
+        baseline = self.cli(*args, "--job-id", "baseline")
+        self.cli(*args, "--pause-after", "10", code=2)
+        paused = self.cli(*args, "--pause-after", "2", "--save-every", "3")
+        self.assertEqual(paused["status"], "paused")
+        self.assertEqual(paused["checkpoint"]["global_step"], 2)
+        self.assertFalse((self.root / "demo/model").exists())
+        self.data.unlink()  # Resume must use the immutable snapshot.
+        resume = ["job", "resume", *self.jobs, "--job-id", "demo", "--wait"]
+        done = self.cli(*resume)
+        self.assertEqual(done["loss"], baseline["loss"])
+        self.assertEqual(done["resume_count"], 1)
+        self.assertEqual(done["checkpoint"]["global_step"], 9)
+        self.assertEqual(list((self.root / "demo").glob("checkpoint-*.pt")),
+                         [self.root / "demo/checkpoint-9.pt"])
+        def weights(state):
+            return torch.load(Path(state["model"]) / "model.pt", weights_only=True)["weights"]
+        torch.testing.assert_close(weights(done), weights(baseline), rtol=0, atol=0)
+        self.cli(*resume, code=2)
+
+    def test_pretrain_and_distill_checkpoint(self):
+        text = self.root.parent / "pretrain.txt"
+        text.write_text("abcdef" * 10)
+        base = self.cli("train", "submit", *self.jobs, "--model", str(self.config), "--dataset",
+                        str(text), "--stage", "pretrain", "--job-id", "base", "--pause-after", "2", "--wait")
+        self.assertEqual(base["status"], "paused")
+        teacher = self.cli("job", "resume", *self.jobs, "--job-id", "base", "--wait")
+        args = ["distill", "submit", *self.inputs, "--teacher", teacher["model"], "--epochs", "3", "--wait"]
+        baseline = self.cli(*args, "--job-id", "baseline")
+        self.cli(*args, "--job-id", "student", "--pause-after", "1")
+        resumed = self.cli("job", "resume", *self.jobs, "--job-id", "student", "--wait")
+        self.assertEqual(resumed["loss"], baseline["loss"])
+
+    def test_checkpoint_validation(self):
+        job = [*self.jobs, "--job-id", "demo"]
+        state = self.cli(*self.train, "--epochs", "2", "--pause-after", "1", "--wait")
+        path = self.root / "demo" / state["checkpoint"]["file"]
+        original = path.read_bytes()
+        path.write_bytes(b"bad")
+        self.cli("job", "resume", *job, "--wait", code=2)
+        self.assertEqual(self.cli("job", "status", *job)["status"], "paused")
+        path.write_bytes(original)
+        data = self.root / "demo/inputs/train.jsonl"
+        data.write_bytes(data.read_bytes() + b"\n")
+        self.cli("job", "resume", *job, "--wait", code=2)
+        self.assertEqual(self.cli("job", "status", *job)["status"], "failed")
+        data.write_bytes(self.data.read_bytes())
+        self.assertEqual(self.cli("job", "resume", *job, "--wait")["status"], "succeeded")
+
+    def test_interrupted_resume_and_live_pause(self):
+        job = [*self.jobs, "--job-id", "demo"]
+        args = [sys.executable, "-m", "minillm", *self.train, "--wait",
+                "--epochs", "100000", "--save-every", "10", "--json"]
+        with subprocess.Popen(args, stdout=subprocess.PIPE) as proc:
+            try:
+                end = time.monotonic() + 60
+                while time.monotonic() < end:
+                    if (self.root / "demo/status.json").exists():
+                        state = self.cli("job", "status", *job)
+                        if state.get("checkpoint"):
+                            break
+                    time.sleep(0.05)
+                else:
+                    self.fail("no checkpoint")
+                self.cli("job", "resume", *job, code=2)
+            finally:
+                proc.kill()
+        self.assertEqual(self.cli("job", "status", *job)["status"], "interrupted")
+        result = subprocess.run([sys.executable, "-m", "minillm", "job", "resume", *job,
+                                 "--json"], capture_output=True, text=True, check=True, timeout=60)
+        self.assertEqual(json.loads(result.stdout)["data"]["status"], "queued")
+        request = self.cli("job", "pause", *job)
+        self.assertTrue(request["pause_requested"])
+        end = time.monotonic() + 60
+        while time.monotonic() < end:
+            paused = self.cli("job", "status", *job)
+            if paused["status"] not in ("queued", "running"):
+                break
+            time.sleep(0.1)
+        self.assertEqual(paused["status"], "paused", paused)
+        self.assertGreater(paused["checkpoint"]["global_step"], state["checkpoint"]["global_step"])
+        self.assertEqual(self.cli("job", "cancel", *job)["status"], "cancelled")
+        self.cli("job", "resume", *job, code=2)
+
     def test_distributed_training(self):
         self.require_gloo()
         self.data.write_text('{"prompt":"q","response":"a"}\n'
                              '{"prompt":"long","response":"answer"}\n'
                              '{"prompt":"q","response":"tail"}\n')
         single = self.cli(*self.train, "--batch-size", "2", "--wait")
-        args = [*self.train, "--job-id", "parallel"]
+        args = [*self.train, "--job-id", "parallel", "--pause-after", "1"]
         preview = self.cli(*args, "--world-size", "2", "--dry-run")
         self.cli(*args, "--plan-hash", preview["plan_hash"], code=2)
-        parallel = self.cli(*args, "--world-size", "2", "--wait", "--plan-hash", preview["plan_hash"])
+        paused = self.cli(*args, "--world-size", "2", "--wait", "--plan-hash", preview["plan_hash"])
+        self.assertEqual(paused["status"], "paused")
+        parallel = self.cli("job", "resume", *self.jobs, "--job-id", "parallel", "--wait")
         self.assertEqual(parallel["allocation"], dict(backend="gloo", devices=["cpu", "cpu"]))
         self.assertEqual(parallel["progress"]["steps_per_epoch"], 2)
         self.assertAlmostEqual(single["loss"], parallel["loss"], places=5)

@@ -227,6 +227,8 @@ def build():
         cmd.add_argument("--batch-size", type=positive, default=1, help="每个进程的批大小")
         cmd.add_argument("--lr", type=float, default=0.003, help="正学习率")
         cmd.add_argument("--seed", type=int, default=42, help="随机种子")
+        cmd.add_argument("--save-every", type=positive, default=100, help="每隔指定全局步数保存检查点")
+        cmd.add_argument("--pause-after", type=positive, help="在指定全局步数保存并暂停一次")
         cmd.add_argument("--dry-run", action="store_true", help="仅验证和预览计划")
         cmd.add_argument("--plan-hash", help="校验预览摘要")
         cmd.add_argument("--wait", action="store_true", help="前台执行新任务")
@@ -235,6 +237,11 @@ def build():
     cmd = register("job status", "读取任务状态和产物路径",
                    lambda a: jobs.read_status(jobs.job_dir(a.jobs_dir, a.job_id)))
     job_options(cmd)
+    cmd = register("job pause", "请求在下一次更新后保存并暂停任务", jobs.pause)
+    job_options(cmd)
+    cmd = register("job resume", "从最新检查点恢复暂停、失败或中断的任务", jobs.resume)
+    job_options(cmd)
+    cmd.add_argument("--wait", action="store_true", help="前台执行恢复的任务")
     cmd = register("job cancel", "请求取消排队或运行中的任务", jobs.cancel)
     job_options(cmd)
     for verb, description in [("run", "本地单条推理"), ("batch", "批量推理，按输入顺序返回结果")]:

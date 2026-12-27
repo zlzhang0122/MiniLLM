@@ -30,7 +30,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
             command=sys.executable, args=["-m", "minillm.mcp_server", "--tool", "train_submit",
                                           "--tool", "job_status", "--tool", "model_register",
                                           "--tool", "inference_run", "--tool", "evaluation_run",
-                                          "--tool", "resource_list"],
+                                          "--tool", "resource_list", "--tool", "job_resume"],
             env={"PYTHONPATH": os.environ.get("PYTHONPATH", "")},
         )
         with tempfile.TemporaryDirectory() as tmp, anyio.fail_after(90):
@@ -39,7 +39,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
                 actual = {t.name: t.inputSchema for t in (await client.list_tools()).tools}
                 expected = {t["name"]: t["inputSchema"] for t in tool_catalog(build()[1])
                             if t["name"] in {"train_submit", "job_status", "model_register", "inference_run",
-                                             "evaluation_run", "resource_list"}}
+                                             "evaluation_run", "resource_list", "job_resume"}}
                 self.assertEqual(actual, expected)
                 inventory = await client.call_tool("resource_list", {"jobs_dir": tmp})
                 self.assertFalse(inventory.isError, inventory.content)
@@ -52,8 +52,11 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(invalid.structuredContent["success"])
                 self.assertFalse((Path(tmp) / "example").exists())
                 args = dict(job, model="configs/model/mini.yaml", dataset="data/sft/demo.jsonl",
-                            wait=True, world_size=2)
-                done = await client.call_tool("train_submit", args)
+                            wait=True, world_size=2, epochs=2, pause_after=1)
+                paused = await client.call_tool("train_submit", args)
+                self.assertFalse(paused.isError, paused.content)
+                self.assertEqual(paused.structuredContent["data"]["status"], "paused")
+                done = await client.call_tool("job_resume", dict(job, wait=True))
                 self.assertFalse(done.isError, done.content)
                 state = await client.call_tool("job_status", job)
                 self.assertEqual(state.structuredContent, done.structuredContent)

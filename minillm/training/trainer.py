@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+from itertools import islice
 from pathlib import Path
 
 import torch
@@ -9,6 +10,7 @@ from torch.nn.functional import cross_entropy
 from ..data.collator import batches
 from ..data.dataset import records, samples
 from ..models.qwen3 import Qwen3
+from .checkpoint import Paused
 from .distillation import distillation_loss
 from .lora import lora
 
@@ -26,7 +28,8 @@ def distributed_batches(dataset, batch_size, device):
 
 
 class Trainer:
-    def __init__(self, model, *, on_step=None, distributed=False):
+    def __init__(self, model, *, on_step=None, distributed=False, checkpoint=None):
+        self.checkpoint = checkpoint
         self.distributed = distributed
         self.on_step = on_step
         self.model = model
@@ -71,12 +74,19 @@ class Trainer:
                     model, device_ids=[device.index] if device.type == "cuda" else None,
                     broadcast_buffers=False)
             optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=lr)
-            for epoch in range(1, epochs + 1):
-                total = steps = 0
+            start, steps, total = 1, 0, 0.0
+            if self.checkpoint is not None:
+                start, steps, total = self.checkpoint.restore(model, optimizer, device)
+            for epoch in range(start, epochs + 1):
+                if epoch != start:
+                    total = steps = 0
                 if qwen:
                     dataset = (model.example(r, sft) for r in records(path, sft))
                 else:
                     dataset = samples(path, model.config.max_length, sft)
+                if steps:
+                    world = dist.get_world_size() if self.distributed else 1
+                    dataset = islice(dataset, steps * batch_size * world, None)
                 if self.distributed:
                     microbatches = distributed_batches(dataset, batch_size, device)
                 else:
@@ -101,8 +111,12 @@ class Trainer:
                     optimizer.step()
                     total += metric.item()
                     steps += 1
+                    if self.checkpoint is not None:
+                        self.checkpoint.update(model, optimizer, device, epoch, steps, total)
                     if self.on_step is not None:
                         self.on_step(epoch, steps, total / steps)
+                    if self.checkpoint is not None and self.checkpoint.pausing:
+                        raise Paused
                 if not steps:
                     raise ValueError(f"{path} 中没有可用的训练样本")
         return total / steps

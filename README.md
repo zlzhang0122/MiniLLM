@@ -102,14 +102,14 @@ minillm distill submit --job-id demo-student --teacher outputs/jobs/demo-chat/mo
 - `--dry-run` 校验格式、长度和输入摘要，不加载权重、不写任务。执行时可追加 `--plan-hash` 和预览返回的
   `data.plan_hash`，以拒绝已改变的计划。摘要涵盖输入内容、训练参数及任务目录，不包含代码和依赖版本。
 - 默认后台提交，使用 `job status` 轮询。可能清理子进程的容器或沙箱应使用 `--wait` 前台执行。
-  相同任务名和计划再次提交只返回原状态，不会重复执行或等待。改变计划或重试失败任务请换新任务名。
+  相同任务名和计划再次提交只返回原状态，不会重复执行或等待。改变计划或从头重试请换新任务名。有检查点时可用 `job resume` 续训。
 - 训练开始后，`data.progress` 约每秒更新一次，包含当前轮次 `epoch`、轮内批次 `step`、
   每轮批次数 `steps_per_epoch` 和本轮截至当前的平均损失 `mean_loss`。
   用 `minillm job cancel --job-id demo-chat --json` 请求取消。`cancel_requested` 表示请求已记录，
   工作进程会在批次间和发布模型前检查请求。继续轮询至终态，`cancelled` 表示已取消且未发布模型。
   重复取消已结束的任务会返回原状态。
 - `success` 表示命令调用成功，训练结果看 `data.status`。仅在 `succeeded` 后读取 `data.model`。
-  `queued`、`running` 表示尚未完成，`failed` 可查看 error，`interrupted` 表示工作进程已退出且没有终态。
+  `queued`、`running` 表示尚未完成，`paused` 表示已保存并暂停，`failed` 可查看 error，`interrupted` 表示工作进程已退出且没有终态。
   命令错误返回 `{"success":false,"error":{"type":"...","message":"..."}}`，输入错误退出码 2，其他异常退出码 1。
 - 通过 `--jobs-dir` 选择任务根目录，默认 `outputs/jobs`。每个任务保存输入副本、status.json 和成功导出的 model，
   后台任务另有 worker.log。模型权重和训练文件均占用额外磁盘空间。只使用受信任的本地目录。
@@ -117,6 +117,33 @@ minillm distill submit --job-id demo-student --teacher outputs/jobs/demo-chat/mo
   LoRA 在保存前合并。蒸馏只计算回答和结束符，以相同权重混合标签交叉熵与教师到学生的 KL 散度，温度为 1。
   单条样本的训练仅验证流程。Qwen3 本地推理需安装 qwen3 可选依赖。
   Qwen3 长期训练、断点恢复和评测仍使用下文的专用脚本。
+
+### 暂停与断点续训
+
+MiniLLM 的预训练、微调、LoRA 和蒸馏都支持检查点，包括单机 DDP。下面在第 3 次参数更新后暂停，
+再从原任务继续到第 8 轮。示例数据只有一个样本，每轮更新一次。
+
+```bash
+minillm train submit --job-id demo-resume --model configs/model/mini.yaml \
+  --dataset data/sft/demo.jsonl --lora --epochs 8 --save-every 2 --pause-after 3 --wait --json
+minillm job status --job-id demo-resume --json
+minillm job resume --job-id demo-resume --wait --json
+```
+
+- `--save-every` 默认每 100 个全局更新步保存一次，`--pause-after` 指定从训练开始计算的一次性暂停步数。
+  MCP 中的参数分别为 `save_every` 和 `pause_after`。计划预览包含这些设置。
+- 运行中可执行 `minillm job pause --job-id 任务名 --json`。收到 `pause_requested` 后轮询状态，
+  工作进程在下一次更新后保存并退出。排队任务要等分配到设备并完成一次更新。若请求到达时最后一步已经结束，
+  任务可能直接完成。`paused` 时可以恢复，`job cancel` 则终止任务，取消后不能恢复。
+- `job resume` 接受 `paused`、`interrupted`、`failed` 且有完整检查点的任务。默认后台续训，
+  加 `--wait` 前台执行。MCP 工具为 `job_pause`、`job_status` 和 `job_resume`。
+  请使用原 `--jobs-dir` 与任务名。无需重新提供模型和数据，恢复会重新校验计划、输入快照和检查点摘要。
+- `data.checkpoint.global_step` 表示最近保存的全局步数。意外中断后，未保存的更新会重新计算。
+  第一次保存前中断的任务需要用新任务名重新提交。`data.resume_count` 记录恢复次数。
+- 任务目录中的 `checkpoint-步数.pt` 包含模型参数、优化器、轮内进度、累计损失及各进程的随机数状态。
+  LoRA 在检查点中保留未合并参数，最终成功后才合并导出。新检查点写入并更新状态后删除前一个检查点，
+  请为保存期间的两份文件预留空间。恢复沿用原进程数和设备策略，需要相同的设备类型。
+  建议保持代码、依赖和硬件环境一致，GPU 运算可能存在数值差异。
 
 ### 单机训练设备调度
 

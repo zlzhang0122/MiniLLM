@@ -21,6 +21,7 @@ from .data.incremental import file_digest
 from .models.configuration import ModelConfig
 from .models.registry import MODELS
 from .tokenizer.tokenizer import VOCAB_SIZE
+from .training.checkpoint import Paused, TrainingCheckpoint
 
 
 def job_dir(root, job_id):
@@ -40,7 +41,10 @@ def read_status(folder):
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                return dict(state, cancel_requested=True) if (folder / "cancel").exists() else state
+                for action in ("cancel", "pause"):
+                    if (folder / action).exists():
+                        state[action + "_requested"] = True
+                return state
             state = json.loads(path.read_text(encoding="utf-8"))
             if state["status"] in ("running", "queued"):
                 return dict(state, status="interrupted")
@@ -87,6 +91,15 @@ def model_inputs(source, name, files):
     return cfg
 
 
+def plan_digest(spec):
+    # Omit new defaults for compatibility with plans created by earlier releases.
+    fields = spec.copy()
+    for key, default in (("device", "cpu"), ("world_size", 1), ("save_every", 100)):
+        if fields.get(key) == default:
+            fields.pop(key)
+    return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
+
+
 def plan(args, folder):
     resources.training_devices(args.device, args.world_size)
     data = Path(args.dataset).resolve()
@@ -110,21 +123,28 @@ def plan(args, folder):
                 architecture=cfg.architecture, dataset=data_name, samples=count, max_length=limit,
                 epochs=args.epochs, lr=args.lr, batch_size=args.batch_size, seed=args.seed,
                 lora=getattr(args, "lora", False), hashes=hashes)
-    # Keep pre-device CPU previews and submissions idempotent.
-    if args.device != "cpu":
-        spec["device"] = args.device
-    if args.world_size > 1:
-        spec["world_size"] = args.world_size
-    digest = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
-    spec["device"] = args.device
-    return dict(plan=spec, plan_hash=digest), files
+    spec.update(device=args.device, world_size=args.world_size, save_every=args.save_every)
+    if args.pause_after is not None:
+        global_batch = args.batch_size * args.world_size
+        if args.pause_after > args.epochs * ((count + global_batch - 1) // global_batch):
+            raise ValueError("暂停步数超出训练总步数")
+        spec["pause_after"] = args.pause_after
+    return dict(plan=spec, plan_hash=plan_digest(spec)), files
 
 
 class Cancelled(Exception):
     pass
 
 
+def pause(args):
+    return request_stop(args, "pause")
+
+
 def cancel(args):
+    return request_stop(args, "cancel")
+
+
+def request_stop(args, action):
     folder = job_dir(args.jobs_dir, args.job_id)
     if not (folder / "status.json").is_file():
         raise ValueError("任务不存在")
@@ -133,8 +153,14 @@ def cancel(args):
         fcntl.flock(lock, fcntl.LOCK_EX)
         state = read_status(folder)
         if state["status"] in ("queued", "running"):
-            (folder / "cancel").touch()
-            state["cancel_requested"] = True
+            if action == "cancel":
+                (folder / "pause").unlink(missing_ok=True)
+                state.pop("pause_requested", None)
+            if not state.get("cancel_requested"):
+                (folder / action).touch()
+                state[action + "_requested"] = True
+        elif state["status"] == "paused" and action == "cancel":
+            state = write_status(folder, dict(state, status="cancelled"))
         return state
 
 
@@ -153,8 +179,11 @@ def train_rank(rank, folder, state):
     global_batch = spec["batch_size"] * world
     steps_per_epoch = (spec["samples"] + global_batch - 1) // global_batch
 
+    checkpoint = TrainingCheckpoint(folder, state, rank, steps_per_epoch)
+    previous = state.get("checkpoint")
+
     def progress(epoch, step, loss):
-        nonlocal last_update
+        nonlocal last_update, previous
         if world == 1:
             check_cancel(folder)
         if not math.isfinite(loss):
@@ -164,8 +193,15 @@ def train_rank(rank, folder, state):
         state["progress"] = dict(epoch=epoch, step=step, steps_per_epoch=steps_per_epoch,
                                  mean_loss=loss)
         now = time.monotonic()
-        if now - last_update >= 1 or (epoch == spec["epochs"] and step == steps_per_epoch):
+        if checkpoint.saved or now - last_update >= 1 or (epoch == spec["epochs"] and step == steps_per_epoch):
+            if checkpoint.pausing:
+                state["pausing"] = True
             write_status(folder, state)
+            # Keep the last committed checkpoint until the new status points at its successor.
+            if checkpoint.saved:
+                if previous:
+                    (folder / previous["file"]).unlink(missing_ok=True)
+                previous = state["checkpoint"]
             last_update = now
 
     torch.set_num_threads(1)
@@ -174,7 +210,7 @@ def train_rank(rank, folder, state):
         model = LLM(src / "student", device=device).model
     else:
         model = AutoModel.from_config(src / "student/config.yaml").to(device)
-    trainer = Trainer(model, on_step=progress, distributed=world > 1)
+    trainer = Trainer(model, on_step=progress, distributed=world > 1, checkpoint=checkpoint)
     options = {key: spec[key] for key in ("epochs", "lr", "batch_size")}
     data = src / spec["dataset"]
     if spec["stage"] == "distill":
@@ -205,6 +241,8 @@ def distributed_rank(rank, folder, state):
                             store=store, timeout=timedelta(minutes=5))
     try:
         train_rank(rank, folder, state)
+    except Paused:
+        pass
     finally:
         dist.destroy_process_group()
 
@@ -226,6 +264,8 @@ def train_distributed(folder, state):
                 proc.kill()
                 proc.join()
         state.update(json.loads((folder / "status.json").read_text(encoding="utf-8")))
+    if state.get("pausing"):
+        raise Paused
     return state["progress"]["mean_loss"]
 
 
@@ -255,6 +295,13 @@ def run(folder):
             (folder / "model.tmp").rename(folder / "model")
             state.pop("pid", None)
             return write_status(folder, dict(state, status="succeeded", loss=loss, model=str(folder / "model")))
+    except Paused:
+        with (folder / "publish.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            state.pop("pid", None)
+            state.pop("pausing", None)
+            status = "cancelled" if (folder / "cancel").exists() else "paused"
+            return write_status(folder, dict(state, status=status))
     except Cancelled:
         shutil.rmtree(folder / "model.tmp", ignore_errors=True)
         state.pop("pid", None)
@@ -287,15 +334,56 @@ def submit(args):
         return launch(folder, state, files, args.wait, lock)
 
 
+def resume(args):
+    folder = job_dir(args.jobs_dir, args.job_id)
+    if not (folder / "status.json").is_file():
+        raise ValueError("任务不存在")
+    with (folder / "worker.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise ValueError("任务进程尚未退出") from exc
+        with (folder / "publish.lock").open("a") as publish:
+            fcntl.flock(publish, fcntl.LOCK_EX)
+            state = json.loads((folder / "status.json").read_text(encoding="utf-8"))
+            # Owning worker.lock proves that any queued/running status is stale.
+            if state["status"] not in ("paused", "failed", "queued", "running", "interrupted"):
+                raise ValueError("只能恢复暂停、失败或中断的任务")
+            entry = state.get("checkpoint")
+            if not entry:
+                raise ValueError("任务没有可恢复的检查点")
+            spec = state["plan"]
+            if spec["directory"] != str(folder) or plan_digest(spec) != state["plan_hash"]:
+                raise ValueError("任务目录或训练计划已变化")
+            if (entry["file"] != f"checkpoint-{entry['global_step']}.pt"
+                    or file_digest(folder / entry["file"]) != entry["sha256"]):
+                raise ValueError("检查点摘要不匹配")
+            devices = resources.training_devices(spec["device"], spec["world_size"])
+            if devices[0].split(":")[0] != entry["device_type"]:
+                raise ValueError("恢复训练需要原设备类型")
+            if (folder / "model").exists() or (folder / "cancel").exists():
+                raise ValueError("任务已导出模型或已请求取消")
+            (folder / "pause").unlink(missing_ok=True)
+            (folder / "rendezvous").unlink(missing_ok=True)
+            shutil.rmtree(folder / "model.tmp", ignore_errors=True)
+            for key in ("error", "pid", "allocation", "pausing"):
+                state.pop(key, None)
+            state["progress"] = {key: entry[key] for key in ("epoch", "step", "steps_per_epoch", "mean_loss")}
+            state["resume_count"] = state.get("resume_count", 0) + 1
+            state = write_status(folder, dict(state, status="queued"))
+        return launch(folder, state, {}, args.wait, lock)
+
+
 def launch(folder, state, files, wait, lock):
     try:
-        state = write_status(folder, dict(state, status="queued"))
+        if files:
+            state = write_status(folder, dict(state, status="queued"))
         for name, path in files.items():
             target = folder / "inputs" / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, target)
         if not wait:
-            with (folder / "worker.log").open("xb") as log:
+            with (folder / "worker.log").open("ab") as log:
                 subprocess.Popen([sys.executable, "-m", "minillm.jobs", str(folder)],
                                  stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                                  start_new_session=True, pass_fds=(lock.fileno(),))
