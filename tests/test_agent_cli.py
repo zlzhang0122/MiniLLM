@@ -1,0 +1,169 @@
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+from unittest.mock import patch
+
+import torch
+
+from minillm.cli import main
+from minillm.training.distillation import distillation_loss
+
+
+class AgentTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "jobs"
+        self.jobs = ["--jobs-dir", str(self.root)]
+        self.data = self.root.parent / "data.jsonl"
+        self.data.write_text('{"prompt":"abc","response":"d"}\n')
+        self.config = self.root.parent / "tiny.yaml"
+        self.config.write_text("hidden_size: 8\nnum_heads: 2\nnum_layers: 1\nmax_length: 32\n")
+        self.inputs = ["--model", str(self.config), "--dataset", str(self.data), *self.jobs]
+        self.train = ["train", "submit", *self.inputs, "--job-id", "demo", "--lora"]
+        self.addCleanup(torch.set_num_threads, torch.get_num_threads())
+        self.addCleanup(torch.set_rng_state, torch.get_rng_state())
+
+    def cli(self, *args, code=0):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            actual = main([*args, "--json"])
+        self.assertEqual(actual, code, out.getvalue())
+        self.assertEqual(len(out.getvalue().splitlines()), 1)
+        result = json.loads(out.getvalue())
+        self.assertEqual(result["success"], code == 0)
+        return result["error" if code else "data"]
+
+    def test_discovery_and_invalid_input(self):
+        for command in self.cli("commands"):
+            self.assertEqual(self.cli(*command.split(), "--schema")["type"], "object")
+        self.assertIn("teacher", self.cli("distill", "submit", "--schema")["required"])
+        self.assertIn("llama", [p["name"] for p in self.cli("plugin", "list")])
+        self.cli("train", "submit", code=2)
+        self.cli(*self.train, "--epochs", "0", code=2)
+        self.cli(*self.train, "--job-id", "../other", code=2)
+        self.cli(*self.train, "--lr", "nan", code=2)
+        self.cli(*self.train, "--dry", code=2)
+        self.cli("dataset", "validate", "--dataset", str(self.data), "--max-length", "2", code=2)
+        self.data.write_text('{"prompt":"abc","response":"d","status":"pending"}')
+        self.cli(*self.train, code=2)
+        self.assertFalse(self.root.exists())
+
+    def test_tool_round_trip(self):
+        tools = {tool["name"]: tool for tool in self.cli("tools")}
+        self.assertEqual(tools["train_submit"]["inputSchema"], self.cli("train", "submit", "--schema"))
+
+        def call(arguments, code=0):
+            request = {"name": "train_submit", "arguments": arguments}
+            with patch("sys.stdin", io.StringIO(json.dumps(request))):
+                return self.cli("call", code=code)
+
+        args = dict(job_id="demo", jobs_dir=str(self.root), dataset=str(self.data),
+                    model=str(self.config), dry_run=True, lora=True, wait=False)
+        self.assertEqual(call(args), self.cli(*self.train, "--dry-run"))
+        for bad in [dict(wait="false"), dict(epochs=True), dict(lr="0.1"),
+                    dict(epochs=0), dict(stage="other"), dict(extra=True)]:
+            call(args | bad, code=2)
+        call({}, code=2)
+        self.assertFalse(self.root.exists())
+
+    def test_cancel_running_job(self):
+        job = [*self.jobs, "--job-id", "demo"]
+        proc = subprocess.run([sys.executable, "-m", "minillm", *self.train, "--epochs", "100000",
+                               "--json"], capture_output=True, text=True, check=True, timeout=60)
+        self.assertEqual(json.loads(proc.stdout)["data"]["status"], "queued")
+        try:
+            end = time.monotonic() + 60
+            while time.monotonic() < end:
+                state = self.cli("job", "status", *job)
+                if "progress" in state:
+                    break
+                time.sleep(0.1)
+            self.assertEqual(state["progress"]["steps_per_epoch"], 1)
+        finally:
+            result = self.cli("job", "cancel", *job)
+        self.assertTrue(result["cancel_requested"])
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            state = self.cli("job", "status", *job)
+            if state["status"] == "cancelled":
+                break
+            time.sleep(0.1)
+        self.assertEqual(state["status"], "cancelled")
+        self.assertEqual(self.cli("job", "cancel", *job), state)
+        self.assertFalse((self.root / "demo/model").exists())
+
+    def test_pretrain_tool(self):
+        text = self.root.parent / "pretrain.txt"
+        text.write_text("abc" * 25)
+        args = dict(job_id="base", jobs_dir=str(self.root), dataset=str(text),
+                    model=str(self.config), stage="pretrain", batch_size=2, wait=True)
+        request = {"name": "train_submit", "arguments": args}
+        with patch("sys.stdin", io.StringIO(json.dumps(request))):
+            state = self.cli("call")
+        self.assertEqual(state["status"], "succeeded")
+        self.assertEqual(state["progress"]["step"], 2)
+        self.assertEqual(state["progress"]["mean_loss"], state["loss"])
+
+    def test_snapshot_and_idempotency(self):
+        preview = self.cli(*self.train, "--dry-run")
+        self.assertFalse(self.root.exists())
+        pin = ["--plan-hash", preview["plan_hash"]]
+        self.cli(*self.train, *pin, "--epochs", "2", code=2)
+        original = self.data.read_bytes()
+        self.data.write_bytes(original + b"\n")
+        self.cli(*self.train, *pin, code=2)
+        self.assertFalse(self.root.exists())
+        self.data.write_bytes(original)
+        done = self.cli(*self.train, *pin, "--wait")
+        self.assertEqual(done["status"], "succeeded")
+        self.assertEqual(self.cli(*self.train), done)
+        self.assertEqual(self.cli("job", "cancel", *self.jobs, "--job-id", "demo"), done)
+        self.cli(*self.train, "--epochs", "2", code=2)
+        self.assertEqual((self.root / "demo/inputs/train.jsonl").read_bytes(), original)
+        student = self.cli("distill", "submit", *self.inputs, "--job-id", "student",
+                           "--teacher", done["model"], "--wait")
+        result = self.cli("inference", "run", "--model", student["model"], "--prompt", "a", "--max-tokens", "2")
+        self.assertIsInstance(result["text"], str)
+        args = dict(model=student["model"], prompt=["a", "--schema"], max_tokens=2)
+        for prompts in [[], [1], "a", [" "], args["prompt"]]:
+            request = dict(name="inference_batch", arguments=args | dict(prompt=prompts))
+            with patch("sys.stdin", io.StringIO(json.dumps(request))):
+                batch = self.cli("call", code=0 if prompts == args["prompt"] else 2)
+        self.assertEqual([r["index"] for r in batch["results"]], [0, 1])
+        self.assertEqual(batch["results"][0]["text"], result["text"])
+        self.assertEqual(len(self.cli("model", "list", *self.jobs)["jobs"]), 2)
+        self.assertEqual(len(self.cli("job", "list", *self.jobs)), 2)
+
+    def test_background_job(self):
+        proc = subprocess.run([sys.executable, "-m", "minillm", *self.train, "--json"],
+                              capture_output=True, text=True, check=True, timeout=60)
+        self.assertEqual(json.loads(proc.stdout)["data"]["status"], "queued")
+        end = time.monotonic() + 60
+        while time.monotonic() < end:
+            state = self.cli("job", "status", *self.jobs, "--job-id", "demo")
+            if state["status"] not in ("queued", "running"):
+                break
+            time.sleep(0.1)
+        self.assertEqual(state["status"], "succeeded", state)
+        abandoned = self.root / "abandoned"
+        abandoned.mkdir()
+        (abandoned / "worker.lock").touch()
+        (abandoned / "status.json").write_text(json.dumps({"status": "running"}))
+        self.assertEqual(self.cli("job", "status", *self.jobs, "--job-id", "abandoned")["status"], "interrupted")
+
+    def test_masked_distillation(self):
+        student = torch.randn(1, 3, 5, requires_grad=True)
+        teacher = torch.randn_like(student, requires_grad=True)
+        loss = distillation_loss(student, teacher, torch.tensor([[-100, 1, -100]]))
+        loss.backward()
+        self.assertIsNone(teacher.grad)
+        self.assertTrue(student.grad[0, 1].abs().sum() > 0)
+        self.assertTrue(student.grad[0, [0, 2]].eq(0).all())

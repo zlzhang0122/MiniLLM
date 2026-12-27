@@ -8,11 +8,13 @@ from torch.nn.functional import cross_entropy
 from ..data.collator import batches
 from ..data.dataset import records, samples
 from ..models.qwen3 import Qwen3
+from .distillation import distillation_loss
 from .lora import lora
 
 
 class Trainer:
-    def __init__(self, model):
+    def __init__(self, model, *, on_step=None):
+        self.on_step = on_step
         self.model = model
         self.is_chat = False
 
@@ -24,7 +26,21 @@ class Trainer:
         self.is_chat = True
         return loss
 
-    def _fit(self, path, epochs, lr, batch_size, *, sft, use_lora, rank=8, alpha=8):
+    def distill(self, path, teacher, *, epochs=1, lr=None, batch_size=1):
+        if teacher is self.model or isinstance(teacher, Qwen3) or isinstance(self.model, Qwen3):
+            raise ValueError("蒸馏需要两个独立的 MiniLLM 字节模型")
+        if teacher.config.vocab_size != self.model.config.vocab_size:
+            raise ValueError("教师与学生词表不一致")
+        training = teacher.training
+        try:
+            loss = self._fit(path, epochs, lr, batch_size, sft=True, use_lora=False,
+                             teacher=teacher.eval())
+        finally:
+            teacher.train(training)
+        self.is_chat = True
+        return loss
+
+    def _fit(self, path, epochs, lr, batch_size, *, sft, use_lora, rank=8, alpha=8, teacher=None):
         if epochs < 1:
             raise ValueError("epochs 必须为正整数")
         qwen = isinstance(self.model, Qwen3)
@@ -36,7 +52,7 @@ class Trainer:
         device = next(model.parameters()).device
         with lora(model, rank, alpha) if use_lora and not qwen else nullcontext():
             optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=lr)
-            for _ in range(epochs):
+            for epoch in range(1, epochs + 1):
                 total = steps = 0
                 if qwen:
                     dataset = (model.example(r, sft) for r in records(path, sft))
@@ -45,11 +61,18 @@ class Trainer:
                 for inputs, labels in batches(dataset, batch_size, device):
                     optimizer.zero_grad(set_to_none=True)
                     logits = model(inputs)
-                    loss = cross_entropy(logits.transpose(1, 2), labels)
+                    if teacher is None:
+                        loss = cross_entropy(logits.transpose(1, 2), labels)
+                    else:
+                        with torch.no_grad():
+                            targets = teacher(inputs)
+                        loss = distillation_loss(logits, targets, labels)
                     loss.backward()
                     optimizer.step()
                     total += loss.item()
                     steps += 1
+                    if self.on_step is not None:
+                        self.on_step(epoch, steps, total / steps)
                 if not steps:
                     raise ValueError(f"{path} 中没有可用的训练样本")
         return total / steps

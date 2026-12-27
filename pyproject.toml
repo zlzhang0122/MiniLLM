@@ -11,6 +11,9 @@ requires-python = ">=3.10"
 dependencies = ["torch>=2.6", "PyYAML>=6"]
 license = {file = "LICENSE"}
 
+[project.scripts]
+minillm = "minillm.cli:main"
+
 [tool.setuptools.packages.find]
 include = ["minillm", "minillm.*", "minivideo", "minivideo.*"]
 namespaces = false

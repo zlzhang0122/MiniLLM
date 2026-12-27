@@ -8,6 +8,89 @@ python examples/train.py
 python -m unittest discover -s tests
 ```
 
+## Agent CLI（本地单机）
+
+安装项目后使用 `minillm`，从仓库根目录也可用 `python -m minillm`。当前任务管理依赖 POSIX 文件锁，
+面向 Linux 本地磁盘。Agent 可先列出命令，再按 JSON Schema 的 `x-cli-option` 构造参数。
+布尔选项为真时只传开关。每条操作都支持末尾添加 `--json`，标准输出为单行 JSON，诊断写到标准错误。
+
+```bash
+minillm commands --json
+minillm plugin list --json
+minillm train submit --schema --json
+minillm dataset validate --dataset data/sft/demo.jsonl --json
+```
+
+### Agent 通过 JSON 调用工具
+
+`minillm tools --json` 一次返回所有工具的 `name`、`description` 和 `inputSchema`。
+调用方将选中的名称和参数对象通过标准输入交给 `minillm call --json`，每个进程处理一次请求。
+这样可以直接传递多行提示词，无需把模型生成的内容拼接成 shell 命令。
+
+```bash
+minillm tools --json
+minillm call --json <<'JSON'
+{"name":"train_submit","arguments":{"job_id":"agent-demo","model":"configs/model/mini.yaml","dataset":"data/sft/demo.jsonl","lora":true,"dry_run":true}}
+JSON
+```
+
+确认预览后，将 `dry_run` 改为 `false`，把返回的 `data.plan_hash` 填入 `arguments.plan_hash` 后再次调用。
+使用 `job_status` 查询同一 `job_id`。任务成功后，把 `data.model` 传给 `inference_batch`。
+下面使用默认任务目录演示批量推理。结果在 `data.results` 中按输入顺序排列，`index` 从 0 开始。
+
+```bash
+minillm call --json <<'JSON'
+{"name":"inference_batch","arguments":{"model":"outputs/jobs/agent-demo/model","prompt":["什么是 Flink？","什么是 Checkpoint？"],"max_tokens":64}}
+JSON
+```
+
+宿主应限制可访问的本地文件和计算资源，并按需开放训练提交与取消权限。
+工具复用 CLI 的执行权限，预览摘要只用于检查计划一致性。
+
+### 从训练计划到推理
+
+下面复用示例训练文件。预训练只接受单个 TXT 或含 text 的 JSONL。微调和蒸馏读取单个
+prompt/response JSONL 文件。有 status 的行必须为 approved。请只指定训练集，命令不检查与评测题的语义重合。
+`samples` 为训练样本数，长预训练文本可能被切成多个样本。
+
+```bash
+minillm train submit --job-id demo-base --stage pretrain --model configs/model/mini.yaml \
+  --dataset data/pretrain/demo.txt --epochs 50 --wait --json
+
+minillm train submit --job-id demo-chat --model outputs/jobs/demo-base/model \
+  --dataset data/sft/demo.jsonl --epochs 150 --lora --lr 0.01 --dry-run --json
+
+minillm train submit --job-id demo-chat --model outputs/jobs/demo-base/model \
+  --dataset data/sft/demo.jsonl --epochs 150 --lora --lr 0.01 --wait --json
+
+minillm job list --json
+minillm job status --job-id demo-chat --json
+minillm model list --json
+minillm inference run --model outputs/jobs/demo-chat/model --prompt '请解释 Flink Checkpoint 的工作原理' --max-tokens 128 --json
+
+minillm distill submit --job-id demo-student --teacher outputs/jobs/demo-chat/model \
+  --model configs/model/mini.yaml --dataset data/sft/demo.jsonl --epochs 5 --wait --json
+```
+
+- `--dry-run` 校验格式、长度和输入摘要，不加载权重、不写任务。执行时可追加 `--plan-hash` 和预览返回的
+  `data.plan_hash`，以拒绝已改变的计划。摘要涵盖输入内容、训练参数及任务目录，不包含代码和依赖版本。
+- 默认后台提交，使用 `job status` 轮询。可能清理子进程的容器或沙箱应使用 `--wait` 前台执行。
+  相同任务名和计划再次提交只返回原状态，不会重复执行或等待。改变计划或重试失败任务请换新任务名。
+- 训练开始后，`data.progress` 约每秒更新一次，包含当前轮次 `epoch`、轮内批次 `step`、
+  每轮批次数 `steps_per_epoch` 和本轮截至当前的平均损失 `mean_loss`。
+  用 `minillm job cancel --job-id demo-chat --json` 请求取消。`cancel_requested` 表示请求已记录，
+  工作进程会在批次间和发布模型前检查请求。继续轮询至终态，`cancelled` 表示已取消且未发布模型。
+  重复取消已结束的任务会返回原状态。
+- `success` 表示命令调用成功，训练结果看 `data.status`。仅在 `succeeded` 后读取 `data.model`。
+  `queued`、`running` 表示尚未完成，`failed` 可查看 error，`interrupted` 表示工作进程已退出且没有终态。
+  命令错误返回 `{"success":false,"error":{"type":"...","message":"..."}}`，输入错误退出码 2，其他异常退出码 1。
+- 通过 `--jobs-dir` 选择任务根目录，默认 `outputs/jobs`。每个任务保存输入副本、status.json 和成功导出的 model，
+  后台任务另有 worker.log。模型权重和训练文件均占用额外磁盘空间。只使用受信任的本地目录。
+- 训练使用单机 CPU，支持 llama 和 legacy 字节模型。YAML 从头初始化，权重目录加载已有参数并重建优化器。
+  LoRA 在保存前合并。蒸馏只计算回答和结束符，以相同权重混合标签交叉熵与教师到学生的 KL 散度，温度为 1。
+  单条样本的训练仅验证流程。Qwen3 在此 CLI 中支持本地推理和注册版本查询，需安装 qwen3 可选依赖。
+  `inference run --model @active` 使用已有 Qwen3 注册表。Qwen3 长期训练、断点恢复和评测仍使用下文的专用脚本。
+
 ## 统一接口
 
 ```python

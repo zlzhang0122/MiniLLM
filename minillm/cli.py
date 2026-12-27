@@ -1,0 +1,216 @@
+"""Agent-facing command discovery, training and inference."""
+import argparse
+import contextlib
+import json
+import sys
+from pathlib import Path
+
+from . import LLM, jobs, registry
+from .models.registry import MODELS
+
+
+class Parser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, allow_abbrev=False, **kwargs)
+
+    def error(self, message):
+        raise ValueError(message)
+
+
+def positive(value):
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("需要正整数")
+    return number
+
+
+def plugins(args):
+    return [{"name": name, "operations": ["pretrain", "sft", "distill", "inference"]}
+            for name in sorted(MODELS)] + [
+                {"name": "qwen3", "operations": ["inference"], "extra": "qwen3"}]
+
+
+def models(args):
+    local = [{"job_id": state["plan"]["job_id"], "model": state["model"], "loss": state["loss"]}
+             for state in jobs.list_jobs(args.jobs_dir) if state["status"] == "succeeded"]
+    registered = registry.versions(args.registry) if Path(args.registry).is_file() else {}
+    return {"jobs": local, "registered": registered}
+
+
+def infer(args):
+    batch = isinstance(args.prompt, list)
+    if any(not p.strip() for p in (args.prompt if batch else [args.prompt])):
+        raise ValueError("提示词不能为空")
+    if args.model.startswith("@") and not Path(args.registry).is_file():
+        raise ValueError("模型注册表不存在")
+    model = registry.resolve(args.model, args.registry)
+    if not Path(model).is_dir():
+        raise ValueError("请使用本地模型目录或已注册版本")
+    answer = LLM(model).generate(args.prompt, max_tokens=args.max_tokens)
+    if batch:
+        return {"model": model, "results": [
+            {"index": int(row.request_id), "text": row.text, "tokens": len(row.token_ids),
+             "finish_reason": row.finish_reason} for row in answer]}
+    return {"model": model, "text": answer}
+
+
+def schema(parser):
+    options = {}
+    required = []
+    for action in parser._actions:
+        if action.dest in ("help", "json", "schema"):
+            continue
+        kind = {int: "integer", positive: "integer", float: "number"}.get(action.type, "string")
+        prop = {"type": "boolean" if action.nargs == 0 else kind, "description": action.help}
+        prop["x-cli-option"] = action.option_strings[0]
+        if isinstance(action, argparse._AppendAction):
+            prop.update(type="array", items={"type": kind}, minItems=1)
+        if action.type is positive:
+            prop["minimum"] = 1
+        if action.dest == "lr":
+            prop["exclusiveMinimum"] = 0
+        if action.choices:
+            prop["enum"] = list(action.choices)
+        if action.required:
+            required.append(action.dest)
+        elif action.default is not None:
+            prop["default"] = action.default
+        options[action.dest] = prop
+    return {"type": "object", "properties": options, "required": required, "additionalProperties": False}
+
+
+def call_tool(commands):
+    request = json.load(sys.stdin)
+    if not isinstance(request, dict) or set(request) != {"name", "arguments"}:
+        raise ValueError("请提供 name 和 arguments 两个字段")
+    name, values = request["name"], request["arguments"]
+    if not isinstance(name, str) or name not in commands:
+        raise ValueError("未知工具，请查看 minillm tools")
+    if not isinstance(values, dict):
+        raise ValueError("arguments 必须是对象")
+    parser = commands[name]
+    properties = schema(parser)["properties"]
+    argv = []
+    for key, value in values.items():
+        if key not in properties:
+            raise ValueError(f"未知参数 {key}")
+        prop = properties[key]
+        kind = prop["type"]
+        if kind == "array":
+            if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
+                raise ValueError(f"{key} 需要非空字符串数组")
+            argv.extend(f"{prop['x-cli-option']}={v}" for v in value)
+            continue
+        types = {"integer": (int,), "number": (int, float), "string": (str,), "boolean": (bool,)}
+        if type(value) not in types[kind]:
+            raise ValueError(f"{key} 需要 {kind}")
+        option = prop["x-cli-option"]
+        if kind == "boolean":
+            if value:
+                argv.append(option)
+        else:
+            # Bind even strings starting with '--' to their own option.
+            argv.append(f"{option}={value}")
+    args = parser.parse_args(argv)
+    return args.handler(args)
+
+
+def build():
+    root = Parser(prog="minillm")
+    verbs = root.add_subparsers(required=True)
+    groups, commands = {}, {}
+
+    def register(name, description, handler):
+        group, verb = name.split()
+        if group not in groups:
+            groups[group] = verbs.add_parser(group).add_subparsers(required=True)
+        cmd = groups[group].add_parser(verb, help=description, description=description)
+        cmd.set_defaults(handler=handler)
+        cmd.add_argument("--schema", action="store_true", help="查看参数 JSON Schema")
+        cmd.add_argument("--json", action="store_true", help="单行 JSON 输出")
+        commands[name] = cmd
+        return cmd
+
+    def job_options(cmd):
+        cmd.add_argument("--jobs-dir", default="outputs/jobs", help="本地任务根目录")
+        cmd.add_argument("--job-id", required=True, help="任务名，同名同计划不会重复训练")
+
+    register("plugin list", "查看 CLI 可用的模型后端与操作", plugins)
+    cmd = register("model list", "列出成功任务模型和注册版本", models)
+    cmd.add_argument("--jobs-dir", default="outputs/jobs", help="本地任务根目录")
+    cmd.add_argument("--registry", default=registry.DEFAULT_REGISTRY, help="Qwen3 版本库")
+    cmd = register("dataset validate", "检查单个训练文件及字节模型上下文", lambda a: {
+        "samples": jobs.validate(Path(a.dataset), a.stage, a.max_length)})
+    cmd.add_argument("--dataset", required=True, help="训练文件")
+    cmd.add_argument("--stage", choices=["pretrain", "sft", "distill"], default="sft", help="训练阶段")
+    cmd.add_argument("--max-length", type=positive, default=256, help="模型上下文长度")
+    for name, description in [("train submit", "提交本地 MiniLLM 预训练或微调"),
+                              ("distill submit", "提交 MiniLLM 字节模型回答位置蒸馏")]:
+        cmd = register(name, description, jobs.submit)
+        job_options(cmd)
+        cmd.add_argument("--model", required=True, help="学生模型 YAML 或 MiniLLM 权重目录")
+        cmd.add_argument("--dataset", required=True, help="单个训练文件")
+        if name == "train submit":
+            cmd.add_argument("--stage", choices=["pretrain", "sft"], default="sft", help="训练阶段")
+            cmd.add_argument("--lora", action="store_true", help="训练低秩参数并合并")
+        else:
+            cmd.set_defaults(stage="distill")
+            cmd.add_argument("--teacher", required=True, help="教师 MiniLLM 权重目录")
+        cmd.add_argument("--epochs", type=positive, default=1, help="训练轮次")
+        cmd.add_argument("--batch-size", type=positive, default=1, help="批大小")
+        cmd.add_argument("--lr", type=float, default=0.003, help="正学习率")
+        cmd.add_argument("--seed", type=int, default=42, help="随机种子")
+        cmd.add_argument("--dry-run", action="store_true", help="仅验证和预览计划")
+        cmd.add_argument("--plan-hash", help="校验预览摘要")
+        cmd.add_argument("--wait", action="store_true", help="前台执行新任务")
+    cmd = register("job list", "列出本地训练和蒸馏任务", lambda a: list(jobs.list_jobs(a.jobs_dir)))
+    cmd.add_argument("--jobs-dir", default="outputs/jobs", help="本地任务根目录")
+    cmd = register("job status", "读取任务状态和产物路径",
+                   lambda a: jobs.read_status(jobs.job_dir(a.jobs_dir, a.job_id)))
+    job_options(cmd)
+    cmd = register("job cancel", "请求取消排队或运行中的任务", jobs.cancel)
+    job_options(cmd)
+    for verb, description in [("run", "本地单条推理"), ("batch", "批量推理，按输入顺序返回结果")]:
+        cmd = register(f"inference {verb}", description, infer)
+        cmd.add_argument("--model", required=True, help="模型目录或 @版本名")
+        cmd.add_argument("--registry", default=registry.DEFAULT_REGISTRY, help="Qwen3 版本库")
+        if verb == "batch":
+            cmd.add_argument("--prompt", required=True, action="append", help="每条输入重复一次该选项")
+        else:
+            cmd.add_argument("--prompt", required=True, help="输入文本")
+        cmd.add_argument("--max-tokens", type=positive, default=64, help="每条生成长度上限")
+    discover = verbs.add_parser("commands", help="列出所有操作")
+    discover.add_argument("--json", action="store_true")
+    discover.set_defaults(handler=lambda _: {name: p.description for name, p in commands.items()})
+    tools = {name.replace(" ", "_"): cmd for name, cmd in commands.items()}
+    catalog = verbs.add_parser("tools", help="导出工具列表和输入 Schema")
+    catalog.add_argument("--json", action="store_true")
+    catalog.set_defaults(handler=lambda _: [
+        {"name": name, "description": cmd.description, "inputSchema": schema(cmd)}
+        for name, cmd in tools.items()])
+    call = verbs.add_parser("call", help="从标准输入读取一条 JSON 工具调用")
+    call.add_argument("--json", action="store_true")
+    call.set_defaults(handler=lambda _: call_tool(tools))
+    return root, commands
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    root, commands = build()
+    try:
+        if "--schema" in argv:
+            name = " ".join(argv[:2])
+            if name not in commands or sorted(argv[2:]) not in (["--schema"], ["--json", "--schema"]):
+                raise ValueError("请使用 minillm <组> <操作> --schema")
+            data = schema(commands[name])
+        else:
+            args = root.parse_args(argv)
+            with contextlib.redirect_stdout(sys.stderr):
+                data = args.handler(args)
+        result = {"success": True, "data": data}
+        code = 0
+    except Exception as exc:
+        code = 2 if isinstance(exc, (ValueError, FileNotFoundError)) else 1
+        result = {"success": False, "error": {"type": type(exc).__name__, "message": str(exc)}}
+    print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=None if "--json" in argv else 2))
+    return code
