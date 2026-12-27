@@ -147,6 +147,36 @@ minillm model rollback --registry "$db" --json
 - MCP 工具名为 `model_list`、`model_register`、`model_alias`、`model_activate`、`model_rollback`。
   配置了工具白名单的客户端需按需开放写操作。
 
+### 模型评测、对比与达标激活
+
+下面接续注册表示例，假设 `@active` 是 `chat-v1`，`@candidate` 指向 `student-v1`。
+在仓库根目录运行，或用 `--suite` 传入 YAML 题集的绝对路径。
+
+```bash
+db=outputs/demo-registry.sqlite
+minillm evaluation run --registry "$db" --model @candidate --max-tokens 64 --json
+minillm evaluation compare --registry "$db" --model @candidate --baseline @active \
+  --output outputs/reports/compare-student-v1.json --json
+minillm evaluation promote --registry "$db" --model @candidate \
+  --output outputs/reports/promote-student-v1.json --json
+```
+
+| CLI | MCP 工具 | 结果 |
+| --- | --- | --- |
+| `evaluation run` | `evaluation_run` | 返回 `data.candidate.scores`、逐题结果和待复核的 API |
+| `evaluation compare` | `evaluation_compare` | 增加基线、分数变化、退化题号和各项门槛判断，默认基线为 `@active` |
+| `evaluation promote` | `evaluation_promote` | 重新评测注册候选与 `@active`，写入报告，全部达标后激活 |
+
+- 前两项接受本地目录或注册引用。两种模型均通过本地推理引擎批量贪心生成，默认每题最多 64 个 token。
+  评测报告包含题集路径、SHA-256 摘要、门槛、模型路径和逐题答案。`--output` 必须指向新文件，激活时必填。
+- 默认题集为 `configs/evaluation/flink.yaml`，检查领域通过率、关键点召回率、风险率和通用题准确率降幅。
+  示例门槛仅用于演示，正式部署前请用独立题集校准。单模型评测没有对照组，只返回分数和明细。
+- `success` 表示命令执行成功，质量判断看 `data.gate.passed`。未达标时仍返回报告，`promote` 的
+  `data.activated` 为 `null`。达标后，注册表在同一事务内重新校验基线和候选的路径及注册文件摘要，
+  任一校验失败都会拒绝切换。报告在切换前写入，实际激活版本以命令返回的 `data.activated` 为准。
+- 只需评测的 MCP 客户端可仅开放 `evaluation_run` 和 `evaluation_compare`。
+  `evaluation_promote` 允许调用方指定题集和门槛，建议仅对有部署权限的可信客户端开放。
+
 ## 统一接口
 
 ```python

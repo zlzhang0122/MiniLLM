@@ -60,6 +60,17 @@ class QwenTests(unittest.TestCase):
                              num_key_value_heads=1, sliding_window=None, eos_token_id=1, bos_token_id=2)
         Qwen3ForCausalLM(config).save_pretrained(base)
 
+    def test_agent_evaluation(self):
+        from minillm.cli import build
+        from minillm.evaluation.suite import load_suite
+
+        args = build()[0].parse_args(["evaluation", "run", "--model", str(self.base),
+                                     "--max-tokens", "2"])
+        report = args.handler(args)
+        cases = load_suite(Path(args.suite))["cases"]
+        self.assertEqual([row["id"] for row in report["candidate"]["examples"]],
+                         [case["id"] for case in cases])
+
     def test_update_pipeline(self):
         from unittest.mock import patch
         from minillm.registry import resolve, switch, versions

@@ -112,6 +112,45 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(state["progress"]["step"], 2)
         self.assertEqual(state["progress"]["mean_loss"], state["loss"])
 
+    def test_evaluation_and_promotion(self):
+        db = ["--registry", str(self.root.parent / "versions.sqlite")]
+        for name in ("base", "new"):
+            self.cli("train", "submit", *self.inputs, "--job-id", name, "--wait")
+            self.cli("model", "register", *db, *self.jobs, "--name", name, "--job-id", name)
+        self.cli("model", "activate", *db, "--name", "base")
+        suite = self.root.parent / "suite.yaml"
+        suite.write_text("""
+thresholds: {min_domain_pass: 1, min_keypoint_recall: 1, max_risk_rate: 0, max_general_drop: 0}
+cases:
+  - {id: d, group: domain, prompt: abc, expected: abc, keypoints: [[abc]]}
+  - {id: g, group: general, prompt: def, expected: def}
+""")
+        args = [*db, "--suite", str(suite), "--max-tokens", "1", "--model", "@new"]
+        single = self.cli("evaluation", "run", *args)
+        self.assertEqual(len(single["candidate"]["examples"]), 2)
+        self.assertNotIn("gate", single)
+        pair = self.cli("evaluation", "compare", *args)
+        self.assertEqual(pair["baseline"]["model"], "@active")
+        self.assertFalse(pair["gate"]["passed"])
+        output = self.root.parent / "report.json"
+        promote = ["evaluation", "promote", *args, "--output", str(output)]
+        self.cli(*promote, "--model", "@active", code=2)
+        self.cli(*promote, "--baseline", "@new", code=2)
+        failed = self.cli(*promote)
+        self.assertIsNone(failed["activated"])
+        self.assertEqual(json.loads(output.read_text())["gate"], pair["gate"])
+        self.assertTrue(self.cli("model", "list", *db, *self.jobs)["registered"]["base"]["active"])
+        # Relax only this test suite to exercise the successful deployment path.
+        suite.write_text(suite.read_text().replace("pass: 1", "pass: 0").replace("recall: 1", "recall: 0"))
+        self.cli(*promote, code=2)
+        self.assertFalse(json.loads(output.read_text())["gate"]["passed"])
+        passed = self.cli(*promote, "--output", str(self.root.parent / "passed.json"))
+        self.assertNotEqual(passed["suite_sha256"], failed["suite_sha256"])
+        self.assertEqual(passed["activated"], "new")
+        self.assertEqual(self.cli("model", "rollback", *db)["active"], "base")
+        suite.write_text("cases: [")
+        self.cli("evaluation", "run", *args, code=2)
+
     def test_registry_lifecycle(self):
         db = ["--registry", str(self.root.parent / "versions.sqlite")]
         register = ["model", "register", *db, "--name", "v1", *self.jobs]

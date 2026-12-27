@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import LLM, jobs, registry
 from .models.registry import MODELS
+from .evaluation.runner import evaluate
 
 
 class Parser(argparse.ArgumentParser):
@@ -185,6 +186,18 @@ def build():
     cmd = register("model rollback", "恢复上一个已激活的版本",
                    lambda a: {"active": registry.switch(registry=a.registry)})
     registry_option(cmd)
+    for verb, description in [("run", "评测单个本地模型"),
+                              ("compare", "评测候选与基线，返回质量门槛和退化题目"),
+                              ("promote", "与 @active 对比并在全部达标后激活注册候选版本")]:
+        cmd = register(f"evaluation {verb}", description, evaluate)
+        cmd.set_defaults(promote=verb == "promote", baseline="@active" if verb == "promote" else None)
+        registry_option(cmd)
+        cmd.add_argument("--model", required=True, help="候选模型目录或 @版本名/别名，激活须用注册引用")
+        if verb == "compare":
+            cmd.add_argument("--baseline", default="@active", help="基线模型目录或 @版本名/别名")
+        cmd.add_argument("--suite", default="configs/evaluation/flink.yaml", help="含门槛和题目的 YAML 文件")
+        cmd.add_argument("--max-tokens", type=positive, default=64, help="每题生成长度上限")
+        cmd.add_argument("--output", required=verb == "promote", help="完整 JSON 评测报告路径，须为新文件")
     cmd = register("dataset validate", "检查单个训练文件及字节模型上下文", lambda a: {
         "samples": jobs.validate(Path(a.dataset), a.stage, a.max_length)})
     cmd.add_argument("--dataset", required=True, help="训练文件")

@@ -9,7 +9,20 @@ from torch.nn.utils.rnn import pad_sequence
 
 
 def load_suite(path):
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return parse_suite(path.read_bytes())
+
+
+def parse_suite(content):
+    try:
+        data = yaml.safe_load(content)
+    except yaml.YAMLError as exc:
+        raise ValueError("无法解析评测 YAML") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("thresholds"), dict):
+        raise ValueError("需要评测门槛 thresholds")
+    if not isinstance(data.get("cases"), list) or not all(
+            isinstance(case, dict) and {"id", "group", "prompt", "expected"} <= case.keys()
+            and isinstance(case["group"], str) for case in data["cases"]):
+        raise ValueError("cases 应为包含 id、group、prompt 和 expected 的题目列表")
     limits = data["thresholds"]
     required = {"min_domain_pass", "min_keypoint_recall", "max_risk_rate", "max_general_drop"}
     if set(limits) != required or any(type(x) not in (float, int) or not 0 <= x <= 1

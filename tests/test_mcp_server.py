@@ -29,7 +29,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         params = StdioServerParameters(
             command=sys.executable, args=["-m", "minillm.mcp_server", "--tool", "train_submit",
                                           "--tool", "job_status", "--tool", "model_register",
-                                          "--tool", "inference_run"],
+                                          "--tool", "inference_run", "--tool", "evaluation_run"],
             env={"PYTHONPATH": os.environ.get("PYTHONPATH", "")},
         )
         with tempfile.TemporaryDirectory() as tmp, anyio.fail_after(90):
@@ -37,7 +37,8 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
                 await client.initialize()
                 actual = {t.name: t.inputSchema for t in (await client.list_tools()).tools}
                 expected = {t["name"]: t["inputSchema"] for t in tool_catalog(build()[1])
-                            if t["name"] in {"train_submit", "job_status", "model_register", "inference_run"}}
+                            if t["name"] in {"train_submit", "job_status", "model_register", "inference_run",
+                                             "evaluation_run"}}
                 self.assertEqual(actual, expected)
                 denied = await client.call_tool("job_list", {"jobs_dir": tmp})
                 self.assertTrue(denied.isError)
@@ -62,3 +63,11 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(reply.isError, reply.content)
                 self.assertEqual(json.loads(reply.content[0].text), reply.structuredContent)
                 self.assertIsInstance(reply.structuredContent["data"]["text"], str)
+                report = await client.call_tool("evaluation_run", dict(model="@demo-v1", registry=db,
+                                                                        max_tokens=1))
+                self.assertFalse(report.isError, report.content)
+                self.assertIn("domain_pass", report.structuredContent["data"]["candidate"]["scores"])
+                denied = await client.call_tool("evaluation_promote", dict(model="@demo-v1", registry=db,
+                                                                           output=str(Path(tmp) / "out.json")))
+                self.assertTrue(denied.isError)
+                self.assertFalse((Path(tmp) / "out.json").exists())
