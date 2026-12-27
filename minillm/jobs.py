@@ -13,7 +13,7 @@ from pathlib import Path
 
 import torch
 
-from . import AutoModel, LLM, Trainer
+from . import AutoModel, LLM, Trainer, registry
 from .data.dataset import samples
 from .data.incremental import file_digest
 from .models.configuration import ModelConfig
@@ -89,11 +89,11 @@ def plan(args, folder):
     data = Path(args.dataset).resolve()
     data_name = "train" + data.suffix
     files = {data_name: data}
-    model = Path(args.model).resolve()
+    model = Path(registry.resolve(args.model, args.registry)).resolve()
     cfg = model_inputs(model, "student", files)
     limit = cfg.max_length
     if args.stage == "distill":
-        teacher = Path(args.teacher).resolve()
+        teacher = Path(registry.resolve(args.teacher, args.registry)).resolve()
         if not teacher.is_dir():
             raise ValueError("教师必须是已保存的 MiniLLM 模型目录")
         limit = min(limit, model_inputs(teacher, "teacher", files).max_length)

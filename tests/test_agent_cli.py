@@ -112,6 +112,43 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(state["progress"]["step"], 2)
         self.assertEqual(state["progress"]["mean_loss"], state["loss"])
 
+    def test_registry_lifecycle(self):
+        db = ["--registry", str(self.root.parent / "versions.sqlite")]
+        register = ["model", "register", *db, "--name", "v1", *self.jobs]
+        self.cli(*register, code=2)
+        self.cli(*register, "--job-id", "demo", "--model", "other", code=2)
+        schema = self.cli("model", "register", "--schema")
+        self.assertEqual(schema["oneOf"], [{"required": ["model"]}, {"required": ["job_id"]}])
+        first = self.cli(*self.train, "--wait")
+        info = self.cli(*register, "--job-id", "demo")
+        self.assertEqual(info["kind"], "minillm")
+        self.assertEqual(info["job"]["plan_hash"], first["plan_hash"])
+        alias = ["model", "alias", *db, "--alias", "stable", "--name"]
+        activate = ["model", "activate", *db, "--name"]
+        self.cli(*alias, "v1")
+        self.assertEqual(self.cli(*activate, "stable")["active"], "v1")
+        second = self.cli("distill", "submit", *db, *self.jobs, "--job-id", "student",
+                          "--dataset", str(self.data), "--model", "@active",
+                          "--teacher", "@stable", "--wait")
+        self.cli("model", "register", *db, "--name", "v2", "--model", second["model"])
+        self.cli(*alias, "v2")
+        entries = self.cli("model", "list", *db, *self.jobs)["registered"]
+        self.assertTrue(entries["v1"]["active"])
+        self.assertEqual(entries["v2"]["aliases"], ["stable"])
+        self.assertEqual(self.cli(*activate, "stable")["active"], "v2")
+        self.assertEqual(self.cli("model", "rollback", *db)["active"], "v1")
+        infer = ["inference", "run", *db, "--max-tokens", "2", "--prompt", "a", "--model"]
+        self.assertEqual(self.cli(*infer, "@active")["model"], first["model"])
+        self.assertEqual(self.cli(*infer, "@stable")["model"], second["model"])
+        for file in ["config.yaml", "model.pt"]:
+            path = Path(second["model"]) / file
+            original = path.read_bytes()
+            path.write_bytes(original + b" ")
+            self.cli(*infer, "@stable", code=2)
+            self.cli(*activate, "v2", code=2)
+            path.write_bytes(original)
+        self.cli("model", "rollback", *db, code=2)
+
     def test_snapshot_and_idempotency(self):
         preview = self.cli(*self.train, "--dry-run")
         self.assertFalse(self.root.exists())

@@ -28,7 +28,8 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
 
         params = StdioServerParameters(
             command=sys.executable, args=["-m", "minillm.mcp_server", "--tool", "train_submit",
-                                          "--tool", "job_status", "--tool", "inference_run"],
+                                          "--tool", "job_status", "--tool", "model_register",
+                                          "--tool", "inference_run"],
             env={"PYTHONPATH": os.environ.get("PYTHONPATH", "")},
         )
         with tempfile.TemporaryDirectory() as tmp, anyio.fail_after(90):
@@ -36,7 +37,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
                 await client.initialize()
                 actual = {t.name: t.inputSchema for t in (await client.list_tools()).tools}
                 expected = {t["name"]: t["inputSchema"] for t in tool_catalog(build()[1])
-                            if t["name"] in {"train_submit", "job_status", "inference_run"}}
+                            if t["name"] in {"train_submit", "job_status", "model_register", "inference_run"}}
                 self.assertEqual(actual, expected)
                 denied = await client.call_tool("job_list", {"jobs_dir": tmp})
                 self.assertTrue(denied.isError)
@@ -52,7 +53,12 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
                 state = await client.call_tool("job_status", job)
                 self.assertEqual(state.structuredContent, done.structuredContent)
                 model = state.structuredContent["data"]["model"]
-                reply = await client.call_tool("inference_run", dict(model=model, prompt="你好", max_tokens=2))
+                db = str(Path(tmp) / "registry.sqlite")
+                version = await client.call_tool("model_register", dict(job, name="demo-v1", registry=db))
+                self.assertFalse(version.isError, version.content)
+                self.assertEqual(version.structuredContent["data"]["path"], model)
+                reply = await client.call_tool("inference_run", dict(model="@demo-v1", registry=db,
+                                                                     prompt="你好", max_tokens=2))
                 self.assertFalse(reply.isError, reply.content)
                 self.assertEqual(json.loads(reply.content[0].text), reply.structuredContent)
                 self.assertIsInstance(reply.structuredContent["data"]["text"], str)

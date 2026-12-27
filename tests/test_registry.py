@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 from minillm.evaluation.suite import load_suite
 from scripts.benchmark_qwen3 import main
 
-from minillm.registry import register, resolve, select, switch, versions
+from minillm.registry import register, resolve, select, set_alias, switch, versions
 
 
 class RegistryTests(unittest.TestCase):
@@ -41,6 +41,35 @@ class RegistryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "评测"):
             select([], self.db)
         self.assertEqual(select(["v1", "v2"], self.db)[0]["name"], "v2")
+
+    def test_alias_namespace_and_evaluated_candidate(self):
+        first = self.add("v1", 3)
+        second = self.add("v2", 2)
+        for alias in ("v1", "active", "@test"):
+            with self.assertRaises(ValueError):
+                set_alias(alias, "v2", self.db)
+        set_alias("candidate", "v1", self.db)
+        with self.assertRaises(ValueError):
+            set_alias("chain", "candidate", self.db)
+        with self.assertRaises(ValueError):
+            self.add("candidate", 1)
+        set_alias("candidate", "v2", self.db)
+        with self.assertRaisesRegex(ValueError, "候选"):
+            switch("candidate", self.db, expected_candidate_path=str(first))
+        self.assertEqual(resolve("@candidate", self.db), str(second))
+        self.assertFalse(any(v["active"] for v in versions(self.db).values()))
+
+    def test_mixed_registry(self):
+        from minillm import AutoModel, Trainer
+
+        self.add("adapter", 1)
+        folder = self.root / "local"
+        Trainer(AutoModel.from_config("configs/model/mini.yaml")).save(folder)
+        register("local", folder, self.db)
+        self.assertEqual(versions(self.db)["adapter"]["kind"], "qwen3")
+        self.assertEqual([v["name"] for v in select([], self.db)], ["adapter"])
+        with self.assertRaises(ValueError):
+            select(["local"], self.db)
 
     def test_failed_rollback_preserves_current(self):
         first = self.add("v1", 3)

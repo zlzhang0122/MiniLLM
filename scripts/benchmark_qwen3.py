@@ -57,7 +57,8 @@ def main(argv=None):
     if (args.gate or args.activate_on_pass) and not gate["passed"]:
         raise SystemExit(1)
     if args.activate_on_pass:
-        name = switch(args.model[1:], args.registry, expected_active_path=report["baseline"]["path"])
+        name = switch(args.model[1:], args.registry, expected_active_path=report["baseline"]["path"],
+                      expected_candidate_path=report["candidate"]["path"])
         print("已激活", name)
 
 

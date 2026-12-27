@@ -115,8 +115,37 @@ minillm distill submit --job-id demo-student --teacher outputs/jobs/demo-chat/mo
   后台任务另有 worker.log。模型权重和训练文件均占用额外磁盘空间。只使用受信任的本地目录。
 - 训练使用单机 CPU，支持 llama 和 legacy 字节模型。YAML 从头初始化，权重目录加载已有参数并重建优化器。
   LoRA 在保存前合并。蒸馏只计算回答和结束符，以相同权重混合标签交叉熵与教师到学生的 KL 散度，温度为 1。
-  单条样本的训练仅验证流程。Qwen3 在此 CLI 中支持本地推理和注册版本查询，需安装 qwen3 可选依赖。
-  `inference run --model @active` 使用已有 Qwen3 注册表。Qwen3 长期训练、断点恢复和评测仍使用下文的专用脚本。
+  单条样本的训练仅验证流程。Qwen3 本地推理需安装 qwen3 可选依赖。
+  Qwen3 长期训练、断点恢复和评测仍使用下文的专用脚本。
+
+### 统一模型注册表
+
+MiniLLM 字节模型与完整的 Qwen3 LoRA 训练产物共用 SQLite 注册表，默认路径为
+`outputs/registry.sqlite`。示例接续上面的训练任务，使用单独的注册表以保留现有部署状态。
+
+```bash
+db=outputs/demo-registry.sqlite
+minillm model register --registry "$db" --name chat-v1 --job-id demo-chat --json
+minillm model register --registry "$db" --name student-v1 --job-id demo-student --json
+minillm model activate --registry "$db" --name chat-v1 --json
+minillm model alias --registry "$db" --alias candidate --name student-v1 --json
+minillm inference run --registry "$db" --model @candidate --prompt '什么是 Checkpoint？' --json
+minillm model activate --registry "$db" --name candidate --json
+minillm model list --registry "$db" --json
+minillm model rollback --registry "$db" --json
+```
+
+- 注册时在 `--job-id` 和 `--model 目录` 中二选一。前者要求任务已成功，记录任务名、阶段、计划摘要和损失。
+  后者可直接注册导出的 MiniLLM 模型或带有评测报告的 Qwen3 LoRA 目录。注册只保存路径和元数据，
+  请保留原文件。MiniLLM 注册时会试加载权重，后续通过注册表加载时校验配置和权重摘要。
+- 版本名和模型目录均唯一。别名只能指向固定版本，可再次执行 `model alias` 更改指向。
+  使用 `@版本名`、`@别名` 或 `@active` 推理。字节模型训练和蒸馏的 `--model`、`--teacher` 也接受这些引用。
+  执行前可用 `--plan-hash` 确认训练输入与预览一致。
+- 每个注册表只有一个当前版本，所有模型共用激活历史。激活会固定当时的版本，之后修改别名不会改变部署。
+  回滚前会校验上一个版本，失败时保留当前版本。Qwen3 专用脚本需要兼容的 Qwen3 版本，
+  混用时建议显式指定版本名。需要独立部署历史时可用 `--registry` 分开存储。
+- MCP 工具名为 `model_list`、`model_register`、`model_alias`、`model_activate`、`model_rollback`。
+  配置了工具白名单的客户端需按需开放写操作。
 
 ## 统一接口
 

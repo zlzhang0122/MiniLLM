@@ -37,12 +37,27 @@ def models(args):
     return {"jobs": local, "registered": registered}
 
 
+def register_model(args):
+    job = None
+    folder = args.model
+    if args.job_id is not None:
+        directory = jobs.job_dir(args.jobs_dir, args.job_id)
+        state = jobs.read_status(directory)
+        if state["status"] != "succeeded":
+            raise ValueError("仅能注册成功任务的产物")
+        folder = directory / "model"
+        if str(folder) != state["model"]:
+            raise ValueError("任务产物目录与记录不一致")
+        job = dict(job_id=args.job_id, stage=state["plan"]["stage"],
+                   plan_hash=state["plan_hash"], loss=state["loss"])
+    registry.register(args.name, folder, args.registry, job=job)
+    return registry.versions(args.registry)[args.name]
+
+
 def infer(args):
     batch = isinstance(args.prompt, list)
     if any(not p.strip() for p in (args.prompt if batch else [args.prompt])):
         raise ValueError("提示词不能为空")
-    if args.model.startswith("@") and not Path(args.registry).is_file():
-        raise ValueError("模型注册表不存在")
     model = registry.resolve(args.model, args.registry)
     if not Path(model).is_dir():
         raise ValueError("请使用本地模型目录或已注册版本")
@@ -76,7 +91,11 @@ def schema(parser):
         elif action.default is not None:
             prop["default"] = action.default
         options[action.dest] = prop
-    return {"type": "object", "properties": options, "required": required, "additionalProperties": False}
+    result = {"type": "object", "properties": options, "required": required, "additionalProperties": False}
+    for group in parser._mutually_exclusive_groups:
+        if group.required:
+            result["oneOf"] = [{"required": [item.dest]} for item in group._group_actions]
+    return result
 
 
 def call_tool(commands):
@@ -140,10 +159,32 @@ def build():
         cmd.add_argument("--jobs-dir", default="outputs/jobs", help="本地任务根目录")
         cmd.add_argument("--job-id", required=True, help="任务名，同名同计划不会重复训练")
 
+    def registry_option(cmd):
+        cmd.add_argument("--registry", default=registry.DEFAULT_REGISTRY, help="本地模型注册表")
+
     register("plugin list", "查看 CLI 可用的模型后端与操作", plugins)
     cmd = register("model list", "列出成功任务模型和注册版本", models)
     cmd.add_argument("--jobs-dir", default="outputs/jobs", help="本地任务根目录")
-    cmd.add_argument("--registry", default=registry.DEFAULT_REGISTRY, help="Qwen3 版本库")
+    registry_option(cmd)
+    cmd = register("model register", "注册已完成任务或本地模型目录", register_model)
+    registry_option(cmd)
+    cmd.add_argument("--name", required=True, help="唯一版本名")
+    source = cmd.add_mutually_exclusive_group(required=True)
+    source.add_argument("--model", help="MiniLLM 或完整 Qwen3 LoRA 模型目录")
+    source.add_argument("--job-id", help="已成功完成的训练或蒸馏任务名")
+    cmd.add_argument("--jobs-dir", default="outputs/jobs", help="本地任务根目录")
+    cmd = register("model alias", "创建或更新指向固定版本的别名",
+                   lambda a: registry.set_alias(a.alias, a.name, a.registry))
+    registry_option(cmd)
+    cmd.add_argument("--alias", required=True, help="别名，不含 @")
+    cmd.add_argument("--name", required=True, help="目标版本名，不含 @")
+    cmd = register("model activate", "激活版本或别名当前指向的版本",
+                   lambda a: {"active": registry.switch(a.name, a.registry)})
+    registry_option(cmd)
+    cmd.add_argument("--name", required=True, help="版本名或别名，不含 @")
+    cmd = register("model rollback", "恢复上一个已激活的版本",
+                   lambda a: {"active": registry.switch(registry=a.registry)})
+    registry_option(cmd)
     cmd = register("dataset validate", "检查单个训练文件及字节模型上下文", lambda a: {
         "samples": jobs.validate(Path(a.dataset), a.stage, a.max_length)})
     cmd.add_argument("--dataset", required=True, help="训练文件")
@@ -153,14 +194,15 @@ def build():
                               ("distill submit", "提交 MiniLLM 字节模型回答位置蒸馏")]:
         cmd = register(name, description, jobs.submit)
         job_options(cmd)
-        cmd.add_argument("--model", required=True, help="学生模型 YAML 或 MiniLLM 权重目录")
+        registry_option(cmd)
+        cmd.add_argument("--model", required=True, help="学生模型 YAML、MiniLLM 权重目录或 @版本名/别名")
         cmd.add_argument("--dataset", required=True, help="单个训练文件")
         if name == "train submit":
             cmd.add_argument("--stage", choices=["pretrain", "sft"], default="sft", help="训练阶段")
             cmd.add_argument("--lora", action="store_true", help="训练低秩参数并合并")
         else:
             cmd.set_defaults(stage="distill")
-            cmd.add_argument("--teacher", required=True, help="教师 MiniLLM 权重目录")
+            cmd.add_argument("--teacher", required=True, help="教师 MiniLLM 权重目录或 @版本名/别名")
         cmd.add_argument("--epochs", type=positive, default=1, help="训练轮次")
         cmd.add_argument("--batch-size", type=positive, default=1, help="批大小")
         cmd.add_argument("--lr", type=float, default=0.003, help="正学习率")
@@ -177,8 +219,8 @@ def build():
     job_options(cmd)
     for verb, description in [("run", "本地单条推理"), ("batch", "批量推理，按输入顺序返回结果")]:
         cmd = register(f"inference {verb}", description, infer)
-        cmd.add_argument("--model", required=True, help="模型目录或 @版本名")
-        cmd.add_argument("--registry", default=registry.DEFAULT_REGISTRY, help="Qwen3 版本库")
+        cmd.add_argument("--model", required=True, help="模型目录或 @版本名/别名")
+        registry_option(cmd)
         if verb == "batch":
             cmd.add_argument("--prompt", required=True, action="append", help="每条输入重复一次该选项")
         else:
