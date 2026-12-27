@@ -115,6 +115,11 @@ def call_tool(commands):
     return args.handler(args)
 
 
+def tool_catalog(commands):
+    return [{"name": name.replace(" ", "_"), "description": cmd.description, "inputSchema": schema(cmd)}
+            for name, cmd in commands.items()]
+
+
 def build():
     root = Parser(prog="minillm")
     verbs = root.add_subparsers(required=True)
@@ -185,9 +190,7 @@ def build():
     tools = {name.replace(" ", "_"): cmd for name, cmd in commands.items()}
     catalog = verbs.add_parser("tools", help="导出工具列表和输入 Schema")
     catalog.add_argument("--json", action="store_true")
-    catalog.set_defaults(handler=lambda _: [
-        {"name": name, "description": cmd.description, "inputSchema": schema(cmd)}
-        for name, cmd in tools.items()])
+    catalog.set_defaults(handler=lambda _: tool_catalog(commands))
     call = verbs.add_parser("call", help="从标准输入读取一条 JSON 工具调用")
     call.add_argument("--json", action="store_true")
     call.set_defaults(handler=lambda _: call_tool(tools))

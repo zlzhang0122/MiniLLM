@@ -47,6 +47,33 @@ JSON
 宿主应限制可访问的本地文件和计算资源，并按需开放训练提交与取消权限。
 工具复用 CLI 的执行权限，预览摘要只用于检查计划一致性。
 
+### 通过 MCP 接入 Agent
+
+在项目虚拟环境中运行 `python -m pip install -e '.[mcp]'`。支持 stdio 的 MCP 客户端可以启动
+`minillm-mcp` 或 `python -m minillm.mcp_server`。下面的客户端配置示例只开放模型查询与推理。
+请把解释器路径替换为实际绝对路径。
+
+```json
+{
+  "mcpServers": {
+    "minillm": {
+      "command": "/path/to/MiniLLM/.venv/bin/python",
+      "args": ["-m", "minillm.mcp_server", "--tool", "model_list",
+               "--tool", "inference_run", "--tool", "inference_batch"]
+    }
+  }
+}
+```
+
+- 每个 `--tool` 开放一个工具，未指定时开放全部工具。训练场景可追加 `train_submit`、
+  `distill_submit`、`job_status` 和 `job_cancel`。工具名称和参数与 `minillm tools --json` 一致。
+- MCP 客户端通过 `tools/list` 发现工具，通过 `tools/call` 传入上文的 `name` 和 `arguments`。
+  读取 `structuredContent` 或文本中的同一份 JSON，调用失败时检查 `isError`。
+  后台训练提交后仍需轮询任务状态，停止客户端不会主动取消后台任务。
+- 每次调用启动独立 CLI 进程，批量推理可以在一次调用中复用模型。
+  相对路径以服务进程的工作目录为准，建议显式传入模型、数据、任务目录和注册表的绝对路径。
+  工具列表只限制操作类型，文件访问权限由宿主环境控制。仅连接受信任的本地客户端。
+
 ### 从训练计划到推理
 
 下面复用示例训练文件。预训练只接受单个 TXT 或含 text 的 JSONL。微调和蒸馏读取单个

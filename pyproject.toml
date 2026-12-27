@@ -13,12 +13,14 @@ license = {file = "LICENSE"}
 
 [project.scripts]
 minillm = "minillm.cli:main"
+minillm-mcp = "minillm.mcp_server:main"
 
 [tool.setuptools.packages.find]
 include = ["minillm", "minillm.*", "minivideo", "minivideo.*"]
 namespaces = false
 
 [project.optional-dependencies]
+mcp = ["mcp>=1.23,<2"]
 video = ["av>=14", "numpy"]
 wan = ["av>=14", "numpy", "diffusers==0.33.1", "transformers==4.51.3", "peft==0.15.2", "accelerate==1.6.0", "sentencepiece", "ftfy", "pillow", "tensorboard>=2.15"]
 alignment = ["transformers==4.51.3"]

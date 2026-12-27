@@ -1,0 +1,58 @@
+import importlib.util
+import json
+import os
+import socket
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from minillm.cli import build, tool_catalog
+
+
+@unittest.skipUnless(importlib.util.find_spec("mcp"), "需要 mcp 可选依赖")
+class MCPTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        # asyncio wakes the loop from the SDK's stdio thread via a socket pair.
+        try:
+            sender, receiver = socket.socketpair()
+            with sender, receiver:
+                sender.send(b"1")
+        except PermissionError:
+            self.skipTest("asyncio 需要本地 socketpair 通信权限")
+
+    async def test_stdio(self):
+        import anyio
+        from mcp import ClientSession, StdioServerParameters
+        from mcp.client.stdio import stdio_client
+
+        params = StdioServerParameters(
+            command=sys.executable, args=["-m", "minillm.mcp_server", "--tool", "train_submit",
+                                          "--tool", "job_status", "--tool", "inference_run"],
+            env={"PYTHONPATH": os.environ.get("PYTHONPATH", "")},
+        )
+        with tempfile.TemporaryDirectory() as tmp, anyio.fail_after(90):
+            async with stdio_client(params) as streams, ClientSession(*streams) as client:
+                await client.initialize()
+                actual = {t.name: t.inputSchema for t in (await client.list_tools()).tools}
+                expected = {t["name"]: t["inputSchema"] for t in tool_catalog(build()[1])
+                            if t["name"] in {"train_submit", "job_status", "inference_run"}}
+                self.assertEqual(actual, expected)
+                denied = await client.call_tool("job_list", {"jobs_dir": tmp})
+                self.assertTrue(denied.isError)
+                job = dict(jobs_dir=tmp, job_id="example")
+                invalid = await client.call_tool("train_submit", job)
+                self.assertTrue(invalid.isError)
+                self.assertFalse(invalid.structuredContent["success"])
+                self.assertFalse((Path(tmp) / "example").exists())
+                args = dict(job, model="configs/model/mini.yaml", dataset="data/sft/demo.jsonl",
+                            wait=True)
+                done = await client.call_tool("train_submit", args)
+                self.assertFalse(done.isError, done.content)
+                state = await client.call_tool("job_status", job)
+                self.assertEqual(state.structuredContent, done.structuredContent)
+                model = state.structuredContent["data"]["model"]
+                reply = await client.call_tool("inference_run", dict(model=model, prompt="你好", max_tokens=2))
+                self.assertFalse(reply.isError, reply.content)
+                self.assertEqual(json.loads(reply.content[0].text), reply.structuredContent)
+                self.assertIsInstance(reply.structuredContent["data"]["text"], str)
