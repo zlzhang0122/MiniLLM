@@ -29,7 +29,8 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         params = StdioServerParameters(
             command=sys.executable, args=["-m", "minillm.mcp_server", "--tool", "train_submit",
                                           "--tool", "job_status", "--tool", "model_register",
-                                          "--tool", "inference_run", "--tool", "evaluation_run"],
+                                          "--tool", "inference_run", "--tool", "evaluation_run",
+                                          "--tool", "resource_list"],
             env={"PYTHONPATH": os.environ.get("PYTHONPATH", "")},
         )
         with tempfile.TemporaryDirectory() as tmp, anyio.fail_after(90):
@@ -38,8 +39,11 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
                 actual = {t.name: t.inputSchema for t in (await client.list_tools()).tools}
                 expected = {t["name"]: t["inputSchema"] for t in tool_catalog(build()[1])
                             if t["name"] in {"train_submit", "job_status", "model_register", "inference_run",
-                                             "evaluation_run"}}
+                                             "evaluation_run", "resource_list"}}
                 self.assertEqual(actual, expected)
+                inventory = await client.call_tool("resource_list", {"jobs_dir": tmp})
+                self.assertFalse(inventory.isError, inventory.content)
+                self.assertIn("gpus", inventory.structuredContent["data"])
                 denied = await client.call_tool("job_list", {"jobs_dir": tmp})
                 self.assertTrue(denied.isError)
                 job = dict(jobs_dir=tmp, job_id="example")

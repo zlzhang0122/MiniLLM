@@ -1,4 +1,4 @@
-"""Local CPU training jobs. Each immutable input snapshot owns a single output."""
+"""Local CPU or single-GPU training jobs. Each immutable input snapshot owns a single output."""
 import fcntl
 import hashlib
 import json
@@ -9,11 +9,12 @@ import shutil
 import subprocess
 import sys
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 import torch
 
-from . import AutoModel, LLM, Trainer, registry
+from . import AutoModel, LLM, Trainer, registry, resources
 from .data.dataset import samples
 from .data.incremental import file_digest
 from .models.configuration import ModelConfig
@@ -86,6 +87,7 @@ def model_inputs(source, name, files):
 
 
 def plan(args, folder):
+    resources.candidates(args.device)
     data = Path(args.dataset).resolve()
     data_name = "train" + data.suffix
     files = {data_name: data}
@@ -107,7 +109,11 @@ def plan(args, folder):
                 architecture=cfg.architecture, dataset=data_name, samples=count, max_length=limit,
                 epochs=args.epochs, lr=args.lr, batch_size=args.batch_size, seed=args.seed,
                 lora=getattr(args, "lora", False), hashes=hashes)
+    # Keep pre-device CPU previews and submissions idempotent.
+    if args.device != "cpu":
+        spec["device"] = args.device
     digest = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
+    spec["device"] = args.device
     return dict(plan=spec, plan_hash=digest), files
 
 
@@ -134,6 +140,7 @@ def run(folder):
     if state["status"] != "queued":
         raise ValueError("任务不在排队状态")
     spec = state["plan"]
+    reservations = ExitStack()
     last_update = 0
     steps_per_epoch = (spec["samples"] + spec["batch_size"] - 1) // spec["batch_size"]
 
@@ -155,7 +162,11 @@ def run(folder):
 
     try:
         check_cancel()
-        state = write_status(folder, dict(state, status="running", pid=os.getpid()))
+        allocation = reservations.enter_context(
+            resources.reserve(folder.parent, spec.get("device", "cpu"), check_cancel))
+        check_cancel()
+        device = allocation["device"]
+        state = write_status(folder, dict(state, status="running", pid=os.getpid(), allocation=allocation))
         src = folder / "inputs"
         validate(src / spec["dataset"], spec["stage"], spec["max_length"])
         for name, expected in spec["hashes"].items():
@@ -165,18 +176,19 @@ def run(folder):
         torch.set_num_threads(1)
         torch.manual_seed(spec["seed"])
         if "student/model.pt" in spec["hashes"]:
-            model = LLM(src / "student").model
+            model = LLM(src / "student", device=device).model
         else:
-            model = AutoModel.from_config(src / "student/config.yaml")
+            model = AutoModel.from_config(src / "student/config.yaml").to(device)
         trainer = Trainer(model, on_step=progress)
         options = {key: spec[key] for key in ("epochs", "lr", "batch_size")}
         data = src / spec["dataset"]
         if spec["stage"] == "distill":
-            loss = trainer.distill(data, LLM(src / "teacher").model, **options)
+            loss = trainer.distill(data, LLM(src / "teacher", device=device).model, **options)
         else:
             method = trainer.sft if spec["stage"] == "sft" else trainer.pretrain
             loss = method(data, use_lora=spec["lora"], **options)
         check_cancel()
+        trainer.model.cpu()
         trainer.save(folder / "model.tmp")
         with (folder / "publish.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -192,6 +204,8 @@ def run(folder):
         state.pop("pid", None)
         write_status(folder, dict(state, status="failed", error=str(exc) or type(exc).__name__))
         raise
+    finally:
+        reservations.close()
 
 
 def submit(args):

@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 import torch
 
+from minillm import resources
 from minillm.cli import main
 from minillm.training.distillation import distillation_loss
 
@@ -99,6 +100,50 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(state["status"], "cancelled")
         self.assertEqual(self.cli("job", "cancel", *job), state)
         self.assertFalse((self.root / "demo/model").exists())
+
+    @patch("torch.cuda.is_available", return_value=False)
+    def test_cpu_fallback(self, _):
+        inventory = self.cli("resource", "list", *self.jobs)
+        self.assertFalse(inventory["cuda_available"])
+        self.assertEqual(inventory["gpus"], [])
+        for invalid in ("cuda", "cuda:0", "cuda:-1", "cuda:01", "gpu"):
+            self.cli(*self.train, "--device", invalid, code=2)
+        preview = self.cli(*self.train, "--dry-run")
+        self.cli(*self.train, "--device", "auto", "--plan-hash", preview["plan_hash"], code=2)
+        self.assertFalse(self.root.exists())
+        state = self.cli(*self.train, "--device", "auto", "--wait")
+        self.assertEqual(state["plan"]["device"], "auto")
+        self.assertEqual(state["allocation"]["device"], "cpu")
+
+    def test_waiting_for_gpu(self):
+        def cancel_waiting(_):
+            result = self.cli("job", "cancel", *self.jobs, "--job-id", "demo")
+            self.assertEqual(result["status"], "queued")
+            self.assertTrue(result["cancel_requested"])
+
+        with patch("torch.cuda.is_available", return_value=True), patch("torch.cuda.device_count", return_value=1), \
+                patch("minillm.resources.gpu_info", return_value=dict(device="cuda:0", id="gpu-a")):
+            self.cli(*self.train, "--device", "cuda:1", code=2)
+            preview = self.cli(*self.train, "--device", "cuda:0", "--dry-run")
+            self.assertFalse(self.root.exists())
+            with resources.reserve(self.root, "cuda", lambda: None), \
+                    patch("minillm.resources.time.sleep", side_effect=cancel_waiting):
+                result = self.cli(*self.train, "--device", "cuda:0", "--wait",
+                                  "--plan-hash", preview["plan_hash"])
+                self.assertEqual(result["status"], "cancelled")
+                self.assertNotIn("allocation", result)
+            with patch("torch.nn.Module.to", side_effect=RuntimeError("GPU failure")):
+                self.cli(*self.train, "--job-id", "failed", "--device", "cuda", "--wait", code=1)
+            self.assertFalse(self.cli("resource", "list", *self.jobs)["gpus"][0]["reserved"])
+
+    @unittest.skipUnless(torch.cuda.is_available(), "需要 CUDA 实机")
+    def test_cuda_distillation(self):
+        teacher = self.cli(*self.train, "--device", "cuda:0", "--wait")
+        self.assertEqual(teacher["allocation"]["device"], "cuda:0")
+        student = self.cli("distill", "submit", *self.inputs, "--job-id", "student",
+                           "--teacher", teacher["model"], "--device", "cuda", "--wait")
+        weights = torch.load(Path(student["model"]) / "model.pt", weights_only=True)["weights"]
+        self.assertTrue(all(t.device.type == "cpu" for t in weights.values()))
 
     def test_pretrain_tool(self):
         text = self.root.parent / "pretrain.txt"

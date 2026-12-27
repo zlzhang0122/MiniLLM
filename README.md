@@ -113,10 +113,43 @@ minillm distill submit --job-id demo-student --teacher outputs/jobs/demo-chat/mo
   命令错误返回 `{"success":false,"error":{"type":"...","message":"..."}}`，输入错误退出码 2，其他异常退出码 1。
 - 通过 `--jobs-dir` 选择任务根目录，默认 `outputs/jobs`。每个任务保存输入副本、status.json 和成功导出的 model，
   后台任务另有 worker.log。模型权重和训练文件均占用额外磁盘空间。只使用受信任的本地目录。
-- 训练使用单机 CPU，支持 llama 和 legacy 字节模型。YAML 从头初始化，权重目录加载已有参数并重建优化器。
+- 训练默认使用 CPU，可选单张 CUDA GPU，支持 llama 和 legacy 字节模型。YAML 从头初始化，权重目录加载已有参数并重建优化器。
   LoRA 在保存前合并。蒸馏只计算回答和结束符，以相同权重混合标签交叉熵与教师到学生的 KL 散度，温度为 1。
   单条样本的训练仅验证流程。Qwen3 本地推理需安装 qwen3 可选依赖。
   Qwen3 长期训练、断点恢复和评测仍使用下文的专用脚本。
+
+### 单机训练设备调度
+
+先运行 `minillm resource list --json` 查看 CPU 逻辑线程数、PyTorch 可见的 GPU 编号、名称、
+总显存字节数和 MiniLLM 预约状态。MCP 客户端可调用 `resource_list`。使用 GPU 需要安装支持 CUDA
+的 PyTorch，并确保工作进程可见目标设备。
+
+```bash
+minillm resource list --json
+minillm train submit --job-id demo-auto --model configs/model/mini.yaml \
+  --dataset data/sft/demo.jsonl --device auto --dry-run --json
+minillm train submit --job-id demo-auto --model configs/model/mini.yaml \
+  --dataset data/sft/demo.jsonl --device auto --json
+minillm job status --job-id demo-auto --json
+```
+
+`train submit` 和 `distill submit` 都接受 `--device`。MCP 参数名为 `device`。
+
+| 选项 | 分配规则 |
+| --- | --- |
+| `cpu` | 默认值，直接使用 CPU |
+| `auto` | 选第一张未预约的可见 GPU，全部忙时排队，没有可见 GPU 时使用 CPU |
+| `cuda` | 选第一张未预约的可见 GPU，全部忙时排队，没有可见 GPU 则报错 |
+| `cuda:0` 等 | 等待指定 GPU，编号以当前进程的可见顺序为准，无效编号报错 |
+
+- `data.plan.device` 记录请求策略，预览不会预约 GPU。计划摘要绑定策略，自动选卡的实际设备在运行时确定。
+  等待时状态为 `queued`，可用 `job cancel` 取消。分配后查看 `data.allocation.device`。
+  蒸馏时教师与学生共用一张卡，导出的权重可在 CPU 加载。
+- 同一台机器上，请让所有训练和资源查询命令共用同一个 `--jobs-dir`（默认 `outputs/jobs`）。
+  工作进程通过该目录下的 `.devices` 文件锁独占 GPU，进程退出后自动释放。优先按 GPU UUID 加锁，
+  缺少 UUID 时按可见设备映射标识加锁，此时请保持各进程的设备编号方式一致。排队任务轮询空闲设备，不保证先后顺序。
+- `reserved` 只反映同一任务目录内的 MiniLLM 训练预约。其他程序、推理和评测不参与此调度。
+  总显存不代表剩余显存，显存不足仍可能导致训练失败。
 
 ### 统一模型注册表
 

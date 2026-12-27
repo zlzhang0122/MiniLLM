@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import LLM, jobs, registry
+from . import LLM, jobs, registry, resources
 from .models.registry import MODELS
 from .evaluation.runner import evaluate
 
@@ -83,6 +83,8 @@ def schema(parser):
             prop.update(type="array", items={"type": kind}, minItems=1)
         if action.type is positive:
             prop["minimum"] = 1
+        if action.dest == "device":
+            prop["pattern"] = resources.DEVICE_PATTERN
         if action.dest == "lr":
             prop["exclusiveMinimum"] = 0
         if action.choices:
@@ -163,6 +165,9 @@ def build():
     def registry_option(cmd):
         cmd.add_argument("--registry", default=registry.DEFAULT_REGISTRY, help="本地模型注册表")
 
+    cmd = register("resource list", "查看 CPU、可见 GPU 和本地训练任务的占用情况",
+                   lambda a: resources.inventory(a.jobs_dir))
+    cmd.add_argument("--jobs-dir", default="outputs/jobs", help="共享 GPU 预约的任务根目录")
     register("plugin list", "查看 CLI 可用的模型后端与操作", plugins)
     cmd = register("model list", "列出成功任务模型和注册版本", models)
     cmd.add_argument("--jobs-dir", default="outputs/jobs", help="本地任务根目录")
@@ -216,6 +221,7 @@ def build():
         else:
             cmd.set_defaults(stage="distill")
             cmd.add_argument("--teacher", required=True, help="教师 MiniLLM 权重目录或 @版本名/别名")
+        cmd.add_argument("--device", default="cpu", help="cpu、auto、cuda 或 cuda:N，GPU 忙时排队")
         cmd.add_argument("--epochs", type=positive, default=1, help="训练轮次")
         cmd.add_argument("--batch-size", type=positive, default=1, help="批大小")
         cmd.add_argument("--lr", type=float, default=0.003, help="正学习率")
