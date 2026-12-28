@@ -123,6 +123,35 @@ API 根地址，`name` 作为模型 ID。用 `health_url` 检查 HTTP 响应和�
 - 默认使用 CPU。指定 `--device cuda` 或 `cuda:N` 时，服务与相同 `--jobs-dir` 下的训练任务共享 GPU 预约。
   等待设备时保持 `starting`，运行期间独占预约，停止后释放。
 
+### 常驻服务并发压测
+
+先启动本机常驻服务，等待状态变为 running。使用服务名选择目标，端口从服务状态读取。
+建议在单独的测试服务上执行，压测请求也会占用服务的队列和 GPU 配额。
+
+```bash
+minillm service benchmark --name chat --prompt "你好" --prompt "什么是 Flink？" \
+  --concurrency 1 --concurrency 4 --concurrency 8 --requests 100 --warmup 8 \
+  --max-tokens 16 --timeout 30 --output outputs/benchmarks/chat.json --json
+```
+
+本地 JSON 或 MCP 工具名为 `service_benchmark`。同一组提示词按顺序循环，每档独立预热，预热请求不计入正式统计。
+`requests` 是每档的正式请求总数。并发档位不可重复，每档并发数上限取请求数和 128 中的较小值。
+每个客户端收到完整响应后再发下一次请求。`timeout` 限制单次网络读写的等待秒数。
+报告通过标准输出返回，`output` 可选，指定后另存一份 JSON 文件，不覆盖已有报告，不记录提示词正文。
+
+```json
+{"name":"service_benchmark","arguments":{"name":"chat","prompt":["你好","什么是 Flink？"],"concurrency":[1,4,8],"requests":100,"warmup":8,"max_tokens":16}}
+```
+
+- 每档的 `requests_per_second` 和 `tokens_per_second` 分别用成功请求数和实际生成的 Token 总数除以整档耗时。
+  请求走 `/v1/completions`，逐次新建连接。流式请求可传 `"stream_options":{"include_usage":true}`，
+  服务会在 `[DONE]` 前发送 choices 为空数组的 usage 事件。未启用该选项时保持原有格式。
+- `latency_ms` 从发起请求计到收到 `[DONE]`。`ttft_ms` 从发起请求计到收到第一个生成事件，
+  包含连接和排队时间。首个 Token 可能还未组成完整字符。零输出请求不计入首 Token 统计。
+  两项均只统计成功样本，报告样本数、平均值和按最近秩计算的 P50、P95、P99。没有样本时延迟为 null。
+- 请先检查 `failed`、`errors`、`warmup_errors`。压测命令完成不保证每个请求成功。
+  `same_target_at_end` 仅比较首尾服务进程和版本。比较模型性能时建议固定版本，避免测量期间热切换。
+
 ### 自动部署与热更新
 
 将服务和训练工作流指向同一个注册表。注册表需已有激活版本，设备需能同时容纳新旧两套模型和 KV 缓存。

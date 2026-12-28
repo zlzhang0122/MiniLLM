@@ -175,6 +175,24 @@ class ServiceTests(unittest.TestCase):
         chunks = [json.loads(line[6:])["choices"][0] for line in events[:-1]]
         self.assertEqual("".join(c["delta"].get("content", "") for c in chunks), expected)
         self.assertEqual(chunks[-1]["finish_reason"], answer["choices"][0]["finish_reason"])
+        output = root / "reports" / "bench.json"
+        benchmark = ["--prompt", "hi", "--prompt", "ok", "--max-tokens", "4", "--concurrency", "1",
+                     "--concurrency", "3", "--requests", "6", "--warmup", "1", "--output", str(output)]
+        report = service("benchmark", *benchmark)
+        self.assertEqual(json.loads(output.read_text()), report)
+        self.assertEqual([r["concurrency"] for r in report["results"]], [1, 3])
+        for row in report["results"]:
+            self.assertEqual(row["succeeded"], 6)
+            self.assertEqual(row["failed"], 0)
+            self.assertEqual(row["latency_ms"]["samples"], 6)
+            self.assertGreater(row["latency_ms"]["p99"], 0)
+            self.assertEqual(row["completion_tokens"], 3 * sum(
+                request("/v1/completions", dict(model="demo", prompt=p, max_tokens=4))["usage"]["completion_tokens"]
+                for p in ("hi", "ok")))
+        with self.assertRaises(ValueError):
+            service("benchmark", *benchmark)
+        errors = service("benchmark", "--prompt", "x" * 100, "--requests", "2", "--warmup", "0")
+        self.assertEqual(errors["results"][0]["errors"], {"http_400": 2})
         self.assertEqual(request("/health")["capacity"], 12)
 
         def concurrent_completion(i):

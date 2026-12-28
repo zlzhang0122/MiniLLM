@@ -39,11 +39,16 @@ def prompt_for(body, chat, qwen):
 
 def sampling(body, chat):
     options = {"max_tokens", "temperature", "top_p", "seed", "frequency_penalty", "presence_penalty"}
-    allowed = options | {"model", "stream", "messages" if chat else "prompt"}
+    allowed = options | {"model", "stream", "stream_options", "messages" if chat else "prompt"}
     if body.keys() - allowed:
         raise ValueError("不支持的字段 " + ", ".join(sorted(body.keys() - allowed)))
     if type(body.get("stream", False)) is not bool:
         raise ValueError("stream 需要布尔值")
+    if "stream_options" in body:
+        opts = body["stream_options"]
+        if (not body.get("stream") or not isinstance(opts, dict) or set(opts) != {"include_usage"}
+                or type(opts["include_usage"]) is not bool):
+            raise ValueError("stream_options 需要开启 stream 并指定布尔值 include_usage")
     params = {k: body[k] for k in options if k in body}
     for key, value in params.items():
         if type(value) not in (int, float) or abs(value) > 2**63 - 1:
@@ -133,6 +138,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 if chat:
                     self.event(dict(meta, choices=[dict(index=0, delta={"role": "assistant"}, finish_reason=None)]))
+            include_usage = body.get("stream_options", {}).get("include_usage", False)
+            first = True
             sent = 0
             while True:
                 if stream or result.finished:
@@ -148,14 +155,18 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         choice["text"] = delta
                     response = dict(meta, choices=[choice])
-                    if stream:
-                        if delta or result.finished:
-                            self.event(response)
-                    else:
+                    if stream and (delta or result.finished or (first and include_usage)):
+                        # Signal the first generated token even if its UTF-8 sequence is incomplete.
+                        self.event(response)
+                        first = False
+                    if result.finished and (not stream or include_usage):
                         count = len(result.token_ids)
-                        response["usage"] = dict(prompt_tokens=prompt_tokens, completion_tokens=count,
-                                                 total_tokens=prompt_tokens + count)
-                        self.reply(200, response)
+                        usage = dict(prompt_tokens=prompt_tokens, completion_tokens=count,
+                                     total_tokens=prompt_tokens + count)
+                        if stream:
+                            self.event(dict(meta, choices=[], usage=usage))
+                        else:
+                            self.reply(200, dict(response, usage=usage))
                 if result.finished:
                     break
                 result = request.receive()

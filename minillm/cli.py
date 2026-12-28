@@ -104,7 +104,9 @@ def schema(parser):
         if isinstance(action, argparse._AppendAction):
             prop.update(type="array", items={"type": kind}, minItems=1)
         if action.type is positive:
-            prop["minimum"] = 1
+            prop.get("items", prop)["minimum"] = 1
+        if action.dest == "warmup":
+            prop["minimum"] = 0
         if action.dest in ("max_running", "offset"):
             prop["minimum"] = 0
         if action.dest == "device":
@@ -151,8 +153,9 @@ def parse_tool(commands, request):
         prop = properties[key]
         kind = prop["type"]
         if kind == "array":
-            if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
-                raise ValueError(f"{key} 需要非空字符串数组")
+            item_type = {"string": str, "integer": int}[prop["items"]["type"]]
+            if not isinstance(value, list) or not value or not all(type(v) is item_type for v in value):
+                raise ValueError(f"{key} 需要符合 Schema 的非空数组")
             argv.extend(f"{prop['x-cli-option']}={v}" for v in value)
             continue
         types = {"integer": (int,), "number": (int, float), "string": (str,), "boolean": (bool,)}
@@ -398,7 +401,9 @@ def build():
         else:
             cmd.add_argument("--prompt", required=True, help="输入文本")
         cmd.add_argument("--max-tokens", type=positive, default=64, help="每条生成长度上限")
+    from .inference import benchmark
     for verb, description, handler in [
+        ("benchmark", "对本机常驻服务分档压测，统计吞吐、首 Token 和端到端延迟", benchmark.run),
         ("start", "启动本机常驻推理服务，返回状态和 API 地址", services.start),
         ("list", "列出本机推理服务", services.list_services),
         ("status", "查看服务进程状态和 API 地址", services.status),
@@ -410,6 +415,14 @@ def build():
             cmd.add_argument("--name", required=True, help="服务名，同时作为 API 模型 ID")
         if verb in ("start", "stop"):
             cmd.add_argument("--timeout", type=positive, default=30, help="等待状态变化的秒数，超时后可查询状态")
+        if verb == "benchmark":
+            cmd.add_argument("--prompt", action="append", required=True, help="压测提示词，可重复传入轮流使用")
+            cmd.add_argument("--concurrency", action="append", type=positive, help="并发数，默认 1，可重复指定多档")
+            cmd.add_argument("--requests", type=positive, default=20, help="每档正式请求总数")
+            cmd.add_argument("--warmup", type=int, default=2, help="每档预热请求数，不计入正式统计")
+            cmd.add_argument("--max-tokens", type=positive, default=32, help="每次最多生成的 Token 数")
+            cmd.add_argument("--timeout", type=positive, default=30, help="每次网络读写超时秒数")
+            cmd.add_argument("--output", help="另存 JSON 基准报告到新文件")
         if verb == "start":
             registry_option(cmd)
             cmd.add_argument("--model", required=True, help="本地模型目录或 @版本名/别名")
