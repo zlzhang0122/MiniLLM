@@ -105,7 +105,14 @@ API 根地址，`name` 作为模型 ID。用 `health_url` 检查 HTTP 响应和�
   Qwen3 使用原生对话模板，字节模型将多轮历史拼为带角色标记的文本。
   `POST /v1/completions` 接受单个字符串 `prompt`。两者支持 `stream`、`max_tokens`、`temperature`、
   `top_p`、`seed`、`frequency_penalty` 和 `presence_penalty`。流式输出使用 SSE，以 `[DONE]` 结束。
-  暂不支持工具调用或多模态内容。每个服务同时处理一个生成请求，忙时返回 503。
+  暂不支持工具调用或多模态内容。
+- 流式和普通请求共享连续批处理引擎。服务在生成步骤之间接收新请求，按到达顺序补入空位。
+  `service start` 的 `--max-num-seqs` 限制同时运行的序列数（默认 16），
+  `--max-num-batched-tokens` 限制每步处理的 token 数（默认 4096），长提示会分块处理。
+  实际并发还取决于 KV 缓存容量。慢客户端可能在一个 SSE 事件中收到多个 token。
+- `--max-requests` 限制运行和等待的请求总数（默认 64），达到上限时新请求返回 HTTP 503
+  和 `server_busy`。可通过 `GET /health` 查询运行数 `running`、等待数 `queued`、
+  总上限 `capacity` 和是否有在途请求 `busy`。调整以上配置需重启服务。
 - 同名同配置重复启动返回已有服务。启动和停止默认最多等待 30 秒，可用 `--timeout` 调整。
   若仍为 `starting` 或 `stopping`，继续查询状态。停止时等待正在处理的请求结束。
   `failed` 时查看 `error` 和 `outputs/services/<服务名>/worker.log`，进程异常退出时状态为 `interrupted`。

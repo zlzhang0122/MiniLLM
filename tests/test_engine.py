@@ -1,4 +1,5 @@
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -6,6 +7,7 @@ import torch
 
 from minillm import AutoModel, LLM, LLMEngine, SamplingParams, Trainer
 from minillm.models import ModelConfig
+from minillm.inference.batching import Batcher
 from minillm.inference.sampler import Sampler
 
 
@@ -19,6 +21,55 @@ class EngineTests(unittest.TestCase):
             torch.manual_seed(12)
             model = AutoModel.from_config(ModelConfig(hidden_size=32, num_kv_heads=2))
             Trainer(model).save(cls.path)
+
+    def test_continuous_service_batch(self):
+        engine = LLMEngine(self.path, max_num_seqs=2)
+        entered, release = threading.Event(), threading.Event()
+        original = engine.runner.run
+        groups = []
+
+        def run(seqs, width):
+            groups.append([s.request_id for s in seqs])
+            entered.set()
+            if not release.wait(5):
+                raise RuntimeError("test timeout")
+            return original(seqs, width)
+
+        engine.runner.run = run
+        batcher = Batcher(engine, 4)
+        params = SamplingParams(max_tokens=3)
+        try:
+            first = batcher.submit("first", "a", params)
+            self.assertTrue(entered.wait(5))
+            first.cancelled.set()
+            left = batcher.submit("left", "b", params)
+            right = batcher.submit("right", "c", params)
+            bad = batcher.submit("bad", "x" * 10000, params)
+            self.assertIsNone(batcher.submit("overload", "e", params))
+        finally:
+            release.set()
+            batcher.close()
+        self.assertIn(["left", "right"], groups)
+        self.assertFalse(batcher.health()["busy"])
+        self.assertEqual(engine.block_manager.available, engine.block_manager.capacity)
+        with self.assertRaises(ValueError):
+            bad.receive()
+        for request, expected in zip([left, right], LLM(self.path).generate(["b", "c"], params)):
+            result = request.receive()
+            self.assertTrue(result.finished)
+            self.assertEqual(result.token_ids, expected.token_ids)
+
+    def test_service_recovers_from_step_error(self):
+        engine = LLMEngine(self.path)
+        batcher = Batcher(engine, 1)
+        self.addCleanup(batcher.close)
+        with patch.object(engine.runner, "run", side_effect=RuntimeError("failed")), patch("traceback.print_exc"):
+            failed = batcher.submit("failed", "a", SamplingParams(max_tokens=1))
+            with self.assertRaises(RuntimeError):
+                failed.receive()
+        self.assertEqual(engine.block_manager.available, engine.block_manager.capacity)
+        retry = batcher.submit("retry", "b", SamplingParams(max_tokens=1))
+        self.assertTrue(retry.receive().finished)
 
     def test_batch_cache(self):
         prompts = ["A", "ABCDE", "EFG", "A"]

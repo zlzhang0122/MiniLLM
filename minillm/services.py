@@ -73,6 +73,8 @@ def start(args):
         raise ValueError("请指定本地模型目录或已注册版本")
     folder = directory(args)
     spec = dict(name=args.name, model=str(model), port=args.port, device=args.device,
+                max_num_seqs=args.max_num_seqs, max_requests=args.max_requests,
+                max_num_batched_tokens=args.max_num_batched_tokens,
                 jobs_dir=str(Path(args.jobs_dir).resolve()))
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / "control.lock").open("a") as control:

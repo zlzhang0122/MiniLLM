@@ -2,7 +2,6 @@
 import json
 import os
 import sys
-import threading
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,6 +10,7 @@ from pathlib import Path
 import torch
 
 from .. import resources, services
+from .batching import Batcher
 from .engine import LLMEngine
 from .sampling_params import SamplingParams
 
@@ -75,7 +75,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/health":
-            self.reply(200, dict(status="ok", model=self.server.name, busy=self.server.generation.locked()))
+            self.reply(200, dict(status="ok", model=self.server.name, **self.server.batcher.health()))
         elif self.path == "/v1/models":
             model = dict(id=self.server.name, object="model", created=self.server.created, owned_by="minillm")
             self.reply(200, dict(object="list", data=[model]))
@@ -99,12 +99,7 @@ class Handler(BaseHTTPRequestHandler):
             chat = self.path == "/v1/chat/completions"
             prompt = prompt_for(body, chat, self.server.engine.runner.qwen)
             params = sampling(body, chat)
-            if not self.server.generation.acquire(blocking=False):
-                return self.error(503, "模型正在处理请求，请稍后重试", "server_busy")
-            try:
-                self.generate(prompt, params, chat, body.get("stream", False))
-            finally:
-                self.server.generation.release()
+            self.generate(prompt, params, chat, body.get("stream", False))
         except (ConnectionError, TimeoutError):
             return
         except (ValueError, RecursionError) as exc:
@@ -121,14 +116,17 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(f"data: {data}\n\n".encode())
 
     def generate(self, prompt, params, chat, stream):
-        engine = self.server.engine
         rid = ("chatcmpl-" if chat else "cmpl-") + uuid.uuid4().hex
         kind = "chat.completion" if chat else "text_completion"
         if stream and chat:
             kind += ".chunk"
         meta = dict(id=rid, model=self.server.name, created=int(time.time()), object=kind)
-        prompt_tokens = engine.add_request(rid, prompt, params)
+        request = self.server.batcher.submit(rid, prompt, params)
+        if request is None:
+            return self.error(503, "推理队列已满，请稍后重试", "server_busy")
         try:
+            result = request.receive()
+            prompt_tokens = request.prompt_tokens
             if stream:
                 self.streaming = True
                 self.send_response(200)
@@ -138,10 +136,8 @@ class Handler(BaseHTTPRequestHandler):
                 if chat:
                     self.event(dict(meta, choices=[dict(index=0, delta={"role": "assistant"}, finish_reason=None)]))
             sent = 0
-            while engine.has_unfinished_requests():
-                for result in engine.step():
-                    if not stream and not result.finished:
-                        continue
+            while True:
+                if stream or result.finished:
                     choice = dict(index=0, finish_reason=result.finish_reason)
                     # A partial UTF-8 character can decode to a temporary replacement character.
                     text = result.text if result.finished else result.text.rstrip("�")
@@ -162,15 +158,24 @@ class Handler(BaseHTTPRequestHandler):
                         response["usage"] = dict(prompt_tokens=prompt_tokens, completion_tokens=count,
                                                  total_tokens=prompt_tokens + count)
                         self.reply(200, response)
+                if result.finished:
+                    break
+                result = request.receive()
             if stream:
                 self.event(None)
         finally:
-            engine.abort_request(rid)
+            request.cancelled.set()
 
 
 class Server(ThreadingHTTPServer):
     # Finish active requests before releasing the GPU reservation.
     daemon_threads = False
+    request_queue_size = 128
+
+    def server_close(self):
+        super().server_close()
+        if hasattr(self, "batcher"):
+            self.batcher.close()
 
 
 class Stopped(Exception):
@@ -191,8 +196,10 @@ def serve(folder):
         with resources.reserve(Path(spec["jobs_dir"]), spec["device"], check_stop) as allocation:
             with Server(("127.0.0.1", spec["port"]), Handler) as server:
                 server.name = spec["name"]
-                server.generation = threading.Lock()
-                server.engine = LLMEngine(spec["model"], device=allocation["device"])
+                server.engine = LLMEngine(spec["model"], device=allocation["device"],
+                                          max_num_seqs=spec["max_num_seqs"],
+                                          max_num_batched_tokens=spec["max_num_batched_tokens"])
+                server.batcher = Batcher(server.engine, spec["max_requests"])
                 server.created = int(time.time())
                 server.timeout = 0.2
                 check_stop()

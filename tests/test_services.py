@@ -3,6 +3,7 @@ import json
 import socket
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -61,7 +62,8 @@ class ServiceTests(unittest.TestCase):
             parsed = parser.parse_args(argv)
             return parsed.handler(parsed)
 
-        start = ["--model", str(model)]
+        start = ["--model", str(model), "--max-num-seqs", "2", "--max-requests", "12",
+                 "--max-num-batched-tokens", "4"]
         state = service("start", *start)
         self.addCleanup(service, "stop")
         self.assertEqual(state["status"], "running", state)
@@ -105,6 +107,22 @@ class ServiceTests(unittest.TestCase):
         chunks = [json.loads(line[6:])["choices"][0] for line in events[:-1]]
         self.assertEqual("".join(c["delta"].get("content", "") for c in chunks), expected)
         self.assertEqual(chunks[-1]["finish_reason"], answer["choices"][0]["finish_reason"])
+        self.assertEqual(request("/health")["capacity"], 12)
+
+        def concurrent_completion(i):
+            payload = dict(model="demo", prompt=f"sample {i}", max_tokens=8, stream=bool(i % 2))
+            response = request("/v1/completions", payload)
+            if payload["stream"]:
+                lines = response.strip().split("\n\n")
+                self.assertEqual(lines[-1], "data: [DONE]")
+                return "".join(json.loads(line[6:])["choices"][0]["text"] for line in lines[:-1])
+            return response["choices"][0]["text"]
+
+        with ThreadPoolExecutor(8) as pool:
+            outputs = list(pool.map(concurrent_completion, range(8)))
+        llm = LLM(model)
+        self.assertEqual(outputs, [llm.generate(f"sample {i}", max_tokens=8) for i in range(8)])
+        self.assertFalse(request("/health")["busy"])
         self.assertEqual(service("stop")["status"], "stopped")
         self.assertEqual(service("stop")["status"], "stopped")
         self.assertEqual(service("start", *start, "--port", str(port))["status"], "running")
