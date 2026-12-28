@@ -321,6 +321,22 @@ def build():
     cmd.add_argument("--dry-run", action="store_true", help="预览训练、评测与发布计划")
     cmd.add_argument("--plan-hash", help="校验预览摘要")
     cmd.add_argument("--wait", action="store_true", help="前台等待工作流完成")
+    from . import dag
+    for action, description, handler in [
+        ("submit", "按依赖和条件并行执行多个工作流", dag.submit),
+        ("status", "查看 DAG 节点、尝试记录和评测结果", dag.status),
+        ("resume", "恢复暂停或中断的 DAG，保留已完成节点", dag.resume),
+    ]:
+        cmd = register(f"dag {action}", description, handler)
+        cmd.add_argument("--dag-id", required=True, help="编排名称，用作节点任务名前缀")
+        cmd.add_argument("--jobs-dir", default="outputs/jobs", help="本地任务根目录")
+        if action == "submit":
+            registry_option(cmd)
+            cmd.add_argument("--recipe", required=True, help="包含 nodes 的 DAG 配方")
+            cmd.add_argument("--dry-run", action="store_true", help="验证依赖图并预览各节点")
+            cmd.add_argument("--plan-hash", help="校验编排计划摘要")
+        if action != "status":
+            cmd.add_argument("--wait", action="store_true", help="前台等待编排结束")
     from . import experiments
     for action, description, handler in [
         ("submit", "按网格搜索训练参数，评测排名并可选激活最佳达标版本", experiments.submit),

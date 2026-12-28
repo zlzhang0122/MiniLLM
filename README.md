@@ -247,6 +247,39 @@ Agent 可通过 JSON 或 MCP 调用 `experiment_submit`，预览时传 `dry_run:
   可配合 `--follow-active` 自动部署。全部未达标时返回 `rejected`。训练、评测失败或中途暂停会终止实验，
   已完成的报告会保留。仅向受信任且有训练、注册和发布权限的客户端开放提交工具。
 
+### DAG 工作流编排
+
+[示例 DAG](configs/workflows/dag.yaml) 并行启动 baseline 和 candidate，两者都成功后，
+followup 读取 candidate 注册的模型继续微调。candidate 失败且重试耗尽或被取消时改走 fallback。
+示例只做训练和评测，使用独立注册表。所有路径相对于命令启动目录。
+
+```bash
+minillm dag submit --dag-id demo --recipe configs/workflows/dag.yaml --registry outputs/dag.sqlite --dry-run --json
+minillm dag submit --dag-id demo --recipe configs/workflows/dag.yaml --registry outputs/dag.sqlite --json
+minillm dag status --dag-id demo --json
+```
+
+本地 JSON 和 MCP 工具为 `dag_submit`、`dag_status`、`dag_resume`。
+先传 `dry_run: true` 检查依赖和训练计划，提交时移除该字段并传入返回的 `plan_hash`。
+默认后台运行，提交和恢复时均可传 `--wait`。仅向可信且具有相应工作流发布权限的客户端开放。
+远程管理 API 暂未开放 DAG 工具。
+
+- `nodes` 以节点名为键。每个 `recipe` 指向一个工作流 YAML，`needs` 列出直接依赖。
+  缺失依赖和循环依赖会在执行前报错。顶层 `max_parallel` 默认 2，排队中的节点也占用并发名额。
+  各节点仍由本地训练队列分配设备。
+- `when` 在所有直接依赖结束后判断。`success`（默认）要求全部成功，`failure` 要求至少一个失败或取消，
+  `rejected` 要求至少一个未通过评测门槛，`always` 无条件执行。条件不满足的节点标为 skipped。
+  即使补救分支成功，整体状态仍保留上游失败、取消或未达标的结果。
+- `model_from` 可在 success 分支中指定一个直接依赖，供下游 train_submit 加载该节点成功注册的
+  MiniLLM 模型。下游配方仍需提供可预览的模型配置，架构、上下文长度及其他训练和评测输入须匹配。
+  运行时再绑定实际权重，并把完整计划摘要记入该次尝试。
+- `retries` 默认 0，最多额外重试 3 次。执行失败后以新任务名从头重试，取消和评测拒绝不会触发重试。
+  使用 `data.nodes.<节点名>.history` 查看各次任务、报告和错误。任务名为 `<编排名>.<节点名>.<尝试序号>`。
+- 用 `job pause` 暂停正在训练的节点。编排器检测到暂停后停止启动新节点，等待其他在途节点结束。
+  整体状态变为 paused 或 interrupted 后运行 `minillm dag resume --dag-id demo --json`。
+  恢复时保留已完成的节点，接管仍在运行的任务，并对可恢复的中断训练使用原检查点。
+  配方快照、进度和后台日志位于任务根目录的 `.dags/<编排名>/`，未启动节点仍须能读取原始训练输入和题集。
+
 ### 从训练计划到推理
 
 下面复用示例训练文件。预训练只接受单个 TXT 或含 text 的 JSONL。微调和蒸馏读取单个

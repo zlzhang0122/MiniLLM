@@ -1,0 +1,15 @@
+max_parallel: 2
+nodes:
+  baseline:
+    recipe: configs/workflows/demo.yaml
+    retries: 1
+  candidate:
+    recipe: configs/workflows/fit.yaml
+  followup:
+    needs: [baseline, candidate]
+    model_from: candidate
+    recipe: configs/workflows/demo.yaml
+  fallback:
+    needs: [candidate]
+    when: failure
+    recipe: configs/workflows/demo.yaml
