@@ -6,6 +6,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from minillm import api, remote
 
@@ -39,8 +40,8 @@ class ApiTests(unittest.TestCase):
     def login(self, role):
         self.client.headers["Authorization"] = "Bearer " + role*8
 
-    def call(self, name, status=200, **kwargs):
-        r = self.client.post("/v1/call", json=dict(name=name, arguments=kwargs))
+    def call(self, tool, status=200, **kwargs):
+        r = self.client.post("/v1/call", json=dict(name=tool, arguments=kwargs))
         self.assertEqual(r.status_code, status, r.text)
         self.assertEqual(r.json()["success"], status == 200)
         return r.json().get("data")
@@ -71,6 +72,61 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn("viewer"*8, log)
         self.assertNotIn(str(self.config), log)
         self.assertIn(403, [json.loads(line)["status"] for line in log.splitlines()])
+
+    def test_tenant_policy(self):
+        from fastapi.testclient import TestClient
+
+        users = self.policy["users"]
+        for role, user in users.items():
+            user["tenant"] = "red" if role != "viewer" else "blue"
+        users["blue-agent"] = dict(tenant="blue", role="trainer",
+                                   sha256=hashlib.sha256(("blue-agent"*8).encode()).hexdigest())
+        red = dict(max_running=2, max_gpus=0, models=self.policy["models"],
+                   datasets=self.policy["datasets"], recipes=self.policy["recipes"])
+        blue = dict(max_running=1, max_gpus=1, models={"blue-model": str(self.config)},
+                    datasets=self.policy["datasets"])
+        self.policy["tenants"] = dict(red=red, blue=blue)
+        self.client = TestClient(api.create_app(self.policy, self.root))
+        self.addCleanup(self.client.close)
+        self.login("operator")
+        self.assertEqual(self.call("queue_list")["max_running"], 2)
+        for limit in [0, 3]:
+            self.call("queue_configure", 400, max_running=limit)
+        self.call("queue_configure", max_running=1)
+        self.call("train_submit", 400, **dict(self.args, model="blue-model"))
+        self.call("train_submit", 400, **self.args, tenant="blue")
+        with patch("minillm.resources.candidates", return_value=["cuda:0"]):
+            self.call("train_submit", 400, **self.args, device="auto")
+            self.call("service_start", 400, name="chat", model="mini", device="cuda")
+        preview = self.call("train_submit", **self.args)
+        self.assertEqual(Path(preview["plan"]["directory"]), self.root / "tenants/red/jobs/test")
+        self.call("train_submit", **dict(self.args, dry_run=False, plan_hash=preview["plan_hash"]))
+        self.login("trainer")
+        for _ in range(300):
+            state = self.call("job_status", job_id="test")
+            if state["status"] not in ("running", "queued"):
+                break
+            time.sleep(0.1)
+        usage = self.call("resource_list")["usage"]
+        self.assertEqual(usage["jobs"], {"succeeded": 1})
+        self.assertEqual(usage["training_steps"], 1)
+        self.assertEqual(usage["max_gpus"], 0)
+        self.login("viewer")
+        self.assertEqual(self.call("job_list"), [])
+        self.call("job_status", 400, job_id="test")
+        self.assertEqual(self.call("resource_list")["usage"]["tenant"], "blue")
+        self.login("blue-agent")
+        self.call("job_cancel", 400, job_id="test")
+        self.call("train_submit", 400, **self.args)
+        other = self.call("train_submit", **dict(self.args, model="blue-model"))
+        self.assertNotEqual(preview["plan_hash"], other["plan_hash"])
+        self.call("train_submit", 400, **dict(self.args, model="blue-model", dry_run=False,
+                                              plan_hash=preview["plan_hash"]))
+        events = [json.loads(line) for line in (self.root / "audit.jsonl").read_text().splitlines()]
+        self.assertEqual(events[-1]["tenant"], "blue")
+        users["viewer"].pop("tenant")
+        with self.assertRaises(ValueError):
+            api.create_app(self.policy, self.root)
 
     def test_workflow_policy(self):
         self.login("trainer")

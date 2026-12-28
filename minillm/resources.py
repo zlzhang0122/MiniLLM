@@ -9,6 +9,8 @@ from pathlib import Path
 
 import torch
 
+from . import tenants
+
 
 DEVICE_PATTERN = r"^(cpu|auto|cuda|cuda:(0|[1-9][0-9]*))$"
 
@@ -41,7 +43,9 @@ def gpu_info(device):
 
 def lock_path(root, info):
     key = hashlib.sha256(info["id"].encode()).hexdigest()
-    return Path(root).resolve() / ".devices" / key
+    policy = tenants.limits(root)
+    shared = Path(policy["shared"]) if policy else Path(root).resolve()
+    return shared / ".devices" / key
 
 
 def reserved(root, info):
@@ -92,6 +96,18 @@ def try_reserve(root, gpus, world_size, locks):
     if not gpus:
         return ({"device": "cpu"} if world_size == 1 else
                 {"backend": "gloo", "devices": ["cpu"] * world_size})
+    policy = tenants.limits(root)
+    if not policy:
+        return reserve_devices(root, gpus, world_size, locks)
+    with tenants.admission(root):
+        if world_size > policy["max_gpus"]:
+            raise ValueError("请求的 GPU 数量超过租户配额")
+        if tenants.in_use(root) + world_size > policy["max_gpus"]:
+            return None
+        return reserve_devices(root, gpus, world_size, locks, tenant=True)
+
+
+def reserve_devices(root, gpus, world_size, locks, tenant=False):
     selected = []
     for info in gpus:
         path = lock_path(root, info)
@@ -101,6 +117,11 @@ def try_reserve(root, gpus, world_size, locks):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             continue
+        if tenant:
+            marker = Path(root) / ".reservations" / path.name
+            marker.parent.mkdir(exist_ok=True)
+            reservation = locks.enter_context(marker.open("a"))
+            fcntl.flock(reservation, fcntl.LOCK_EX)
         selected.append(info)
         if len(selected) == world_size:
             if world_size == 1:

@@ -35,6 +35,8 @@ def run_recipe(args, recipe):
         raise ValueError("任务、注册表和提交选项应由 workflow submit 指定")
     values.update(job_id=args.job_id, jobs_dir=args.jobs_dir, registry=args.registry,
                   dry_run=args.dry_run, wait=args.wait)
+    if hasattr(args, "datasets_dir"):
+        values["datasets_dir"] = args.datasets_dir
     if args.plan_hash is not None:
         values["plan_hash"] = args.plan_hash
     training = cli.parse_tool({k.replace(" ", "_"): v for k, v in cli.build()[1].items()}, call)

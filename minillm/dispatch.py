@@ -5,7 +5,7 @@ import time
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
-from . import resources
+from . import resources, tenants
 
 
 def alive(folder):
@@ -59,7 +59,9 @@ def schedule(root, queue):
     running = [job for job in jobs if job["status"] == "running"]
     waiting = sorted((job for job in jobs if job["status"] == "queued"),
                      key=lambda job: (-job["priority"], job["sequence"]))
-    limit = queue["max_running"]
+    limit = tenants.running_limit(root, queue["max_running"])
+    policy = tenants.limits(root)
+    available = policy["max_gpus"] - tenants.in_use(root) if policy else None
     slots = max(0, limit - len(running)) if limit else len(waiting)
     busy = {}
     for job in waiting:
@@ -68,6 +70,9 @@ def schedule(root, queue):
             continue
         if not slots:
             yield job, "concurrency_limit", []
+            continue
+        if available is not None and job["gpus"] and job["world_size"] > available:
+            yield job, "gpu_quota", []
             continue
         selected = []
         for gpu in job["gpus"]:
@@ -83,6 +88,8 @@ def schedule(root, queue):
             continue
         for gpu in selected:
             busy[gpu["id"]] = True
+        if available is not None:
+            available -= len(selected)
         slots -= 1
         yield job, "ready", selected
 
@@ -94,13 +101,13 @@ def overview(root, queue):
     running = [summary(job) for job in queue["jobs"].values() if job["status"] == "running"]
     waiting = [dict(summary(job), position=i, reason=reason)
                for i, (job, reason, _) in enumerate(schedule(root, queue), 1)]
-    return dict(max_running=queue["max_running"], running=running, queued=waiting)
+    return dict(max_running=tenants.running_limit(root, queue["max_running"]), running=running, queued=waiting)
 
 
 def show(args):
     root = Path(args.jobs_dir).resolve()
     if not (root / ".queue.json").exists():
-        return dict(max_running=0, running=[], queued=[])
+        return dict(max_running=tenants.running_limit(root, 0), running=[], queued=[])
     with transaction(root) as queue:
         return overview(root, queue)
 
@@ -109,6 +116,8 @@ def configure(args):
     if args.max_running < 0:
         raise ValueError("并发上限不能为负")
     root = Path(args.jobs_dir).resolve()
+    if tenants.running_limit(root, args.max_running) != args.max_running:
+        raise ValueError("并发上限不能超过租户配额或设为无限制")
     with transaction(root) as queue:
         queue["max_running"] = args.max_running
         return overview(root, queue)

@@ -7,7 +7,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import jobs, registry, resources
+from . import jobs, registry, resources, tenants
 
 
 def directory(args):
@@ -67,7 +67,7 @@ def wait_for(folder, pending, timeout):
 def start(args):
     if not 0 <= args.port <= 65535:
         raise ValueError("端口必须在 0 到 65535 之间")
-    resources.candidates(args.device)
+    tenants.validate(args.jobs_dir, resources.candidates(args.device))
     if args.follow_active and args.model != "@active":
         raise ValueError("--follow-active 需要 --model @active")
     model = args.model if args.follow_active else Path(registry.resolve(args.model, args.registry)).resolve()

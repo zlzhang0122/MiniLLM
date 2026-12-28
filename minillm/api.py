@@ -6,9 +6,11 @@ import re
 import secrets
 import time
 import uuid
+from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 
-from . import cli, jobs
+from . import cli, jobs, services, tenants
 
 READ = {"plugin_list", "resource_list", "queue_list", "job_list", "job_status",
         "job_metrics", "job_logs", "job_diagnose", "service_list", "service_status"}
@@ -23,20 +25,21 @@ ALIASES = {"model": "models", "teacher": "models", "dataset": "datasets", "confi
 
 
 class Gateway:
-    def __init__(self, policy, root):
+    def __init__(self, policy, root, tenant=None):
+        self.tenant = tenant
         self.root = Path(root).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.max_world_size = policy.get("max_world_size", 1)
         if type(self.max_world_size) is not int or self.max_world_size < 1:
             raise ValueError("max_world_size 必须为正整数")
         self.users = {}
-        for user, entry in policy["users"].items():
+        for user, entry in policy.get("users", {}).items():
             digest, role = entry["sha256"], entry["role"]
             if (not user or role not in ROLES or not re.fullmatch("[0-9a-f]{64}", digest)
                     or digest in self.users):
                 raise ValueError("无效的用户、角色或重复的令牌摘要")
             self.users[digest] = (user, role)
-        if not self.users:
+        if not self.users and tenant is None:
             raise ValueError("请配置至少一个用户")
         self.aliases = {key: policy.get(group, {}) for key, group in ALIASES.items()}
         _, commands = cli.build()
@@ -90,19 +93,63 @@ class Gateway:
         for key in ("jobs_dir", "services_dir"):
             if key in local:
                 args[key] = str(self.root / key.removesuffix("_dir"))
+        if self.tenant:
+            if "registry" in local:
+                args["registry"] = str(self.root / "registry.sqlite")
+            if "datasets_dir" in local:
+                args["datasets_dir"] = str(self.root / "datasets")
         return {"name": name, "arguments": args}
 
     def execute(self, request, role):
         args = cli.parse_tool(self.commands, request)
-        if request["name"] == "job_resume" and role != "operator":
+        if self.tenant and request["name"] == "workflow_submit":
+            args.datasets_dir = str(self.root / "datasets")
+        if request["name"] == "job_resume":
             folder = jobs.job_dir(args.jobs_dir, args.job_id)
-            if "workflow" in jobs.read_status(folder)["plan"]:
+            plan = jobs.read_status(folder)["plan"]
+            if plan.get("world_size", 1) > self.max_world_size:
+                raise ValueError("恢复训练进程数超出限制")
+            if role != "operator" and "workflow" in plan:
                 raise PermissionError("仅 operator 可恢复工作流")
-        return args.handler(args)
+        result = args.handler(args)
+        if self.tenant and request["name"] == "resource_list":
+            limits = tenants.limits(args.jobs_dir)
+            tasks = list(jobs.list_jobs(args.jobs_dir))
+            servers = services.list_services(SimpleNamespace(services_dir=self.root / "services"))
+            result["usage"] = dict(tenant=self.tenant, max_running=limits["max_running"],
+                                   max_gpus=limits["max_gpus"], reserved_gpus=tenants.in_use(args.jobs_dir),
+                                   jobs=Counter(t["status"] for t in tasks),
+                                   services=Counter(s["status"] for s in servers),
+                                   training_steps=sum(t.get("progress", {}).get("global_step", 0) for t in tasks))
+        return result
 
     def audit(self, event, status):
         with (self.root / "audit.jsonl").open("a", encoding="utf-8") as log:
             log.write(json.dumps(dict(event, time=time.time(), status=status)) + "\n")
+
+
+def tenant_gateways(policy, main):
+    if "tenants" not in policy and not any("tenant" in user for user in policy["users"].values()):
+        return {}
+    configs = policy.get("tenants")
+    if not isinstance(configs, dict) or not configs:
+        raise ValueError("请配置 tenants")
+    for user in policy["users"].values():
+        if not isinstance(user.get("tenant"), str) or user["tenant"] not in configs:
+            raise ValueError("每位用户都需要绑定已配置的租户")
+    gateways = {}
+    for name, config in configs.items():
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}", name) or not isinstance(config, dict):
+            raise ValueError("无效的租户名或配置")
+        if config.keys() - {"max_running", "max_gpus", *ALIASES.values()}:
+            raise ValueError("未知租户配置")
+        local = dict(config, max_world_size=main.max_world_size)
+        gateway = Gateway(local, main.root / "tenants" / name, name)
+        tenants.validate_policy(config)
+        gateways[name] = gateway
+    for name, gateway in gateways.items():
+        tenants.configure(gateway.root / "jobs", name, main.root / "jobs", configs[name])
+    return {user: gateways[entry["tenant"]] for user, entry in policy["users"].items()}
 
 
 def create_app(policy, root):
@@ -111,7 +158,8 @@ def create_app(policy, root):
     from starlette.concurrency import run_in_threadpool
     from starlette.requests import Request
 
-    gateway = Gateway(policy, root)
+    main = Gateway(policy, root)
+    by_user = tenant_gateways(policy, main)
     app = FastAPI(openapi_url=None)
 
     @app.get("/v1/tools")
@@ -120,16 +168,19 @@ def create_app(policy, root):
         event = dict(id=uuid.uuid4().hex, path=request.url.path, user=None)
 
         def respond(status, payload):
-            gateway.audit(event, status)
+            main.audit(event, status)
             return JSONResponse(payload, status_code=status, headers={"Cache-Control": "no-store"})
 
         def error(status, message):
             return respond(status, dict(success=False, error=dict(message=message)))
 
-        identity = gateway.authenticate(request.headers.get("authorization", ""))
+        identity = main.authenticate(request.headers.get("authorization", ""))
         if not identity:
             return error(401, "无效令牌")
         event["user"], role = identity
+        gateway = by_user[event["user"]] if by_user else main
+        if gateway.tenant:
+            event["tenant"] = gateway.tenant
         allowed = ROLES[role]
         if request.method == "GET":
             tools = [v for k, v in gateway.catalog.items() if k in allowed]
@@ -158,7 +209,7 @@ def create_app(policy, root):
                 event["preview"] = args.get("dry_run") is True
         except (ValueError, RecursionError):
             return error(400, "无效请求，请检查参数、别名与计划摘要")
-        gateway.audit(event, "accepted")
+        main.audit(event, "accepted")
         try:
             data = await run_in_threadpool(gateway.execute, prepared, role)
         except PermissionError:

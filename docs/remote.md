@@ -37,7 +37,7 @@ Qwen3 需要同时配置 configs、models、datasets，并在调用时显式传�
 | trainer | 继承 viewer，增加数据校验，训练、蒸馏、Qwen3 提交和暂停、恢复、取消 |
 | operator | 继承 trainer，增加并发上限、排队优先级、推理服务启停、工作流提交与恢复 |
 
-同一实例内所有用户共享任务、日志和服务，trainer 能控制其他用户的任务。不同信任域应使用独立的系统账号、
+默认未配置租户时，所有用户共享任务、日志和服务，trainer 能控制其他用户的任务。不同信任域应使用独立的系统账号、
 目录和服务实例。管理 API 只监听 127.0.0.1，供受信任的团队内使用。推理服务有独立的本机端口，
 其生成接口不经过管理 API 鉴权。请勿将任一端口直接发布到公网。
 
@@ -48,12 +48,57 @@ Qwen3 需要同时配置 configs、models、datasets，并在调用时显式传�
   可在开放访问前执行 `minillm queue configure --jobs-dir outputs/api/jobs --max-running 1`。
   进程、内存、磁盘等硬性配额仍需由宿主环境设置。
 
+## 多租户与资源配额
+
+需要在同一管理 API 内按团队隔离任务时，可使用以下策略。替换令牌摘要后按上文方式启动。
+每位用户都必须绑定一个已定义的租户。服务端根据令牌选择租户，客户端不能指定租户或存储目录。
+角色权限在所属租户内生效，同租户成员共享任务和服务。
+
+```json
+{
+  "users": {
+    "alice": {"tenant": "research", "role": "operator", "sha256": "替换为第一个摘要"},
+    "bob": {"tenant": "demo", "role": "trainer", "sha256": "替换为第二个摘要"}
+  },
+  "max_world_size": 2,
+  "tenants": {
+    "research": {
+      "max_running": 2, "max_gpus": 1,
+      "models": {"mini": "configs/model/mini.yaml"},
+      "datasets": {"demo": "data/sft/demo.jsonl"},
+      "recipes": {"demo": "configs/workflows/demo.yaml"}
+    },
+    "demo": {
+      "max_running": 1, "max_gpus": 0,
+      "models": {"mini": "configs/model/mini.yaml"},
+      "datasets": {"demo": "data/sft/demo.jsonl"}
+    }
+  }
+}
+```
+
+- 在每个租户内配置 models、datasets、configs、recipes 别名。租户不继承顶层别名。
+  本例显式共享了演示输入文件。工作流配方可直接引用本地文件，需由管理员审核。
+  各租户在 `<root>/tenants/<租户名>/` 下独立保存 jobs、services、datasets 和 registry.sqlite，
+  可以使用相同的任务名。旧目录不会自动迁移。根目录的 audit.jsonl 记录已认证请求的租户名。
+- `max_running` 限制并发训练任务数，必须是正整数。operator 可以通过 queue_configure 调低上限，
+  不能设置为无限制或超过配额。`max_world_size` 仍限制单个任务的进程数。
+- `max_gpus` 是训练和常驻推理合计可同时预约的 GPU 数，可为 0。CPU 租户请显式指定 cpu，
+  auto 在有可见 GPU 时会请求 GPU。单个任务超过配额时提交被拒，临时不足时训练队列显示
+  `gpu_quota`，推理服务保持 starting。不同租户共享 `<root>/jobs/.devices` 下的物理设备锁。
+  调低配额不抢占现有任务。已排队且单次需求超过新配额的任务需取消后调整参数重新提交。
+- 调用 `resource_list` 查看 `data.usage` 中的租户、上限、当前预约卡数 reserved_gpus、各状态的任务和
+  服务数量，以及现存任务最新全局步数之和 training_steps。gpus 字段仍反映整台机器的预约情况。
+  统计基于当前保留的记录，不计算历史 GPU 卡时或费用。
+- 隔离范围为管理 API 和协作式本地调度。拥有宿主文件访问权限的用户、直接访问推理端口的客户端、
+  外部 torchrun 和 Slurm 作业不受这套租户访问控制约束。
+
 ## 开放自动化工作流
 
 管理员可在策略顶层增加 `"recipes": {"demo": "configs/workflows/demo.yaml"}`，重启后 operator
 可以调用 `workflow_submit`。训练输入和题集来自服务端配方，路径以服务端启动目录为准。
 配方直接指定本地资源，独立于 models 和 datasets 别名，需由管理员审核并限制写权限。
-工作流使用服务端默认模型注册表，promote 模式可能切换该注册表的激活版本。
+工作流使用所属租户的注册表，未启用租户时使用服务端默认注册表。promote 模式可能切换该注册表的激活版本。
 max_world_size 同样约束配方内的训练进程数。未配置 recipes 时不提供提交工具。
 
 ```json

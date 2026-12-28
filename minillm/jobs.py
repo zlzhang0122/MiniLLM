@@ -17,7 +17,7 @@ from pathlib import Path
 import torch
 
 from . import AutoModel, LLM, Trainer, registry, resources
-from . import dispatch, monitor, qwen_jobs
+from . import dispatch, monitor, qwen_jobs, tenants
 from .data import catalog
 from .data.dataset import samples
 from .data.incremental import file_digest
@@ -362,6 +362,7 @@ def submit(args, *, external=None, workflow=None):
     folder = job_dir(args.jobs_dir, args.job_id)
     build_plan = qwen_jobs.plan if getattr(args, "backend", None) == "qwen3" else plan
     spec, files = build_plan(args, folder)
+    tenants.validate(folder.parent, resources.candidates(spec["device"]), spec["world_size"])
     if workflow:
         spec["workflow"] = workflow
         files["workflow-suite.yaml"] = Path(workflow["suite"])
@@ -415,6 +416,7 @@ def resume(args, *, external=None):
                     spec["world_size"], spec["local_world_size"], spec["device"]):
                 raise ValueError("恢复训练要求原节点布局和设备类型")
             devices = resources.training_devices(spec["device"], spec.get("local_world_size", spec["world_size"]))
+            tenants.validate(folder.parent, devices, spec["world_size"])
             if devices[0].split(":")[0] != entry["device_type"]:
                 raise ValueError("恢复训练需要原设备类型")
             if (folder / "model").exists() or (folder / "cancel").exists():
