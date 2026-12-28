@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from . import LLM, jobs, qwen_jobs, registry, resources, services
+from .data import catalog
 from .models.registry import MODELS
 from .evaluation.runner import evaluate
 
@@ -51,8 +52,29 @@ def register_model(args):
             raise ValueError("任务产物目录与记录不一致")
         job = dict(job_id=args.job_id, stage=state["plan"]["stage"],
                    plan_hash=state["plan_hash"], loss=state["loss"])
+        if "snapshot" in state["plan"]:
+            job["snapshot"] = state["plan"]["snapshot"]
     registry.register(args.name, folder, args.registry, job=job)
     return registry.versions(args.registry)[args.name]
+
+
+def lineage(args):
+    info = catalog.verify(args.datasets_dir, args.name)
+    version = info["version"]
+    tasks = [state["plan"]["job_id"] for state in jobs.list_jobs(args.jobs_dir)
+             if state["plan"].get("snapshot", {}).get("version") == version]
+    models = []
+    if Path(args.registry).is_file():
+        for name, row in registry.versions(args.registry).items():
+            ref = row.get("job", {}).get("snapshot") or row.get("snapshot")
+            if ref and ref["version"] == version:
+                models.append(name)
+    return dict(name=args.name, version=version, parent=info["parent"], jobs=tasks, models=models)
+
+
+def validate_dataset(args):
+    path, _ = catalog.resolve(args.dataset, args.datasets_dir, args.stage)
+    return {"samples": jobs.validate(path, args.stage, args.max_length)}
 
 
 def infer(args):
@@ -203,20 +225,46 @@ def build():
         cmd.add_argument("--suite", default="configs/evaluation/flink.yaml", help="含门槛和题目的 YAML 文件")
         cmd.add_argument("--max-tokens", type=positive, default=64, help="每题生成长度上限")
         cmd.add_argument("--output", required=verb == "promote", help="完整 JSON 评测报告路径，须为新文件")
-    cmd = register("dataset validate", "检查单个训练文件及字节模型上下文", lambda a: {
-        "samples": jobs.validate(Path(a.dataset), a.stage, a.max_length)})
-    cmd.add_argument("--dataset", required=True, help="训练文件")
+    def dataset_option(cmd):
+        cmd.add_argument("--datasets-dir", default=catalog.DEFAULT_DIR, help="数据集注册和快照根目录")
+
+    cmd = register("dataset register", "校验并复制训练文件或目录，注册不可覆盖的数据版本", catalog.register)
+    dataset_option(cmd)
+    cmd.add_argument("--name", required=True, help="唯一数据版本名，不含 @")
+    cmd.add_argument("--dataset", required=True, help="本地 TXT、JSONL 或 Qwen3 数据根目录")
+    cmd.add_argument("--stage", choices=["pretrain", "sft"], help="单文件阶段，TXT 默认 pretrain，JSONL 默认 sft")
+    cmd.add_argument("--parent", help="已注册的父版本名，不含 @")
+    cmd = register("dataset list", "列出数据版本、来源和父版本", lambda a: catalog.versions(a.datasets_dir))
+    dataset_option(cmd)
+    cmd = register("dataset verify", "校验注册快照并返回文件摘要、行数和来源统计",
+                   lambda a: catalog.verify(a.datasets_dir, a.name))
+    dataset_option(cmd)
+    cmd.add_argument("--name", required=True, help="已注册的数据版本名")
+    cmd = register("dataset diff", "校验并比较两个数据版本的文件变化", catalog.diff)
+    dataset_option(cmd)
+    cmd.add_argument("--left", required=True, help="原数据版本名")
+    cmd.add_argument("--right", required=True, help="新数据版本名")
+    cmd = register("dataset lineage", "查询数据版本的父版本、训练任务与已注册模型", lineage)
+    dataset_option(cmd)
+    registry_option(cmd)
+    cmd.add_argument("--name", required=True, help="已注册的数据版本名")
+    cmd.add_argument("--jobs-dir", default="outputs/jobs", help="本地任务根目录")
+    cmd = register("dataset validate", "检查单个训练文件及字节模型上下文", validate_dataset)
+    dataset_option(cmd)
+    cmd.add_argument("--dataset", required=True, help="训练文件或 @数据版本名")
     cmd.add_argument("--stage", choices=["pretrain", "sft", "distill"], default="sft", help="训练阶段")
     cmd.add_argument("--max-length", type=positive, default=256, help="模型上下文长度")
     cmd = register("qwen3 evaluate", "评测 Qwen3 问答损失、精确匹配率和逐题回答", qwen_jobs.score)
     registry_option(cmd)
     cmd.add_argument("--model", required=True, help="本地 Qwen3 基座、适配器或 @版本名/别名")
     cmd.add_argument("--base-model", help="覆盖适配器的本地基座路径")
-    cmd.add_argument("--dataset", required=True, help="保留问答 JSONL 文件")
+    dataset_option(cmd)
+    cmd.add_argument("--dataset", required=True, help="保留问答 JSONL 文件或 @目录版本的 SFT 测试集")
     cmd.add_argument("--device", default="cpu", help="cpu、auto、cuda 或 cuda:N")
     cmd.add_argument("--max-tokens", type=positive, default=32, help="每题生成长度上限")
 
     def execution_options(cmd):
+        dataset_option(cmd)
         cmd.add_argument("--world-size", type=positive, default=1, help="单机 DDP 进程数，每个 CUDA 进程独占一张卡")
         cmd.add_argument("--pause-after", type=positive, help="在指定全局步数保存并暂停一次")
         cmd.add_argument("--dry-run", action="store_true", help="仅验证和预览计划")
@@ -230,7 +278,7 @@ def build():
     execution_options(cmd)
     cmd.add_argument("--config", default="configs/training/qwen3.yaml", help="Qwen3 训练 YAML")
     cmd.add_argument("--model", help="覆盖配置中的本地基座、适配器或 @版本名/别名")
-    cmd.add_argument("--dataset", help="覆盖配置中的数据集根目录")
+    cmd.add_argument("--dataset", help="覆盖配置中的数据集根目录或 @数据版本名")
     cmd.add_argument("--device", help="覆盖配置中的 cpu、auto、cuda 或 cuda:N")
     cmd.add_argument("--stage", default="sft", choices=["cpt", "sft", "cpt-sft", "sft-dpo", "cpt-sft-dpo"],
                      help="按顺序执行的训练阶段")
@@ -241,7 +289,7 @@ def build():
         job_options(cmd)
         registry_option(cmd)
         cmd.add_argument("--model", required=True, help="学生模型 YAML、MiniLLM 权重目录或 @版本名/别名")
-        cmd.add_argument("--dataset", required=True, help="单个训练文件")
+        cmd.add_argument("--dataset", required=True, help="单个训练文件或 @数据版本名")
         if name == "train submit":
             cmd.add_argument("--stage", choices=["pretrain", "sft"], default="sft", help="训练阶段")
             cmd.add_argument("--lora", action="store_true", help="训练低秩参数并合并")
@@ -298,9 +346,9 @@ def build():
     discover.add_argument("--json", action="store_true")
     discover.set_defaults(handler=lambda _: {name: p.description for name, p in commands.items()})
     tools = {name.replace(" ", "_"): cmd for name, cmd in commands.items()}
-    catalog = verbs.add_parser("tools", help="导出工具列表和输入 Schema")
-    catalog.add_argument("--json", action="store_true")
-    catalog.set_defaults(handler=lambda _: tool_catalog(commands))
+    tools_parser = verbs.add_parser("tools", help="导出工具列表和输入 Schema")
+    tools_parser.add_argument("--json", action="store_true")
+    tools_parser.set_defaults(handler=lambda _: tool_catalog(commands))
     call = verbs.add_parser("call", help="从标准输入读取一条 JSON 工具调用")
     call.add_argument("--json", action="store_true")
     call.set_defaults(handler=lambda _: call_tool(tools))

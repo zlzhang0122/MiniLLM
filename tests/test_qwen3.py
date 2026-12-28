@@ -99,6 +99,10 @@ class QwenTests(unittest.TestCase):
         job = dict(job_id="qwen", jobs_dir=str(self.root / "jobs"))
         args = dict(job, config=str(config), model=str(self.base), dataset=str(root),
                     stage="cpt-sft-dpo", pause_after=1, world_size=world_size)
+        if world_size == 1:
+            datasets = str(self.root / "datasets")
+            version = call("dataset_register", name="qa", datasets_dir=datasets, dataset=str(root))
+            args.update(dataset="@qa", datasets_dir=datasets)
         preview = call("qwen3_submit", **args, dry_run=True)
         self.assertEqual(preview["plan"]["total_steps"], 3)
         self.assertFalse(Path(job["jobs_dir"]).exists())
@@ -127,6 +131,23 @@ class QwenTests(unittest.TestCase):
         result = call("qwen3_evaluate", model="@qwen-v1", registry=db, max_tokens=2,
                       dataset=str(out.parent / "inputs/sft/test.jsonl"))
         self.assertEqual(result, report["after_test"])
+        if world_size == 1:
+            from minillm.data.incremental import prepare
+            self.assertEqual(report["snapshot"]["version"], version["version"])
+            self.assertEqual(call("qwen3_evaluate", model="@qwen-v1", registry=db, max_tokens=2,
+                                  dataset="@qa", datasets_dir=datasets), result)
+            trace = call("dataset_lineage", name="qa", datasets_dir=datasets,
+                         jobs_dir=job["jobs_dir"], registry=db)
+            self.assertEqual(trace["models"], ["qwen-v1"])
+            incoming = self.root / "incoming"
+            (incoming / "sft").mkdir(parents=True)
+            (incoming / "sft/train.jsonl").write_text('{"prompt":"new","response":"A"}')
+            update = self.root / "update-run"
+            update.mkdir()
+            prepare(out, incoming, update, ["sft"], 0, 42)
+            (out.parent / "inputs/sft/test.jsonl").write_text('{"prompt":"changed","response":"B"}')
+            with self.assertRaisesRegex(ValueError, "任务输入已变化"):
+                prepare(out, incoming, update, ["sft"], 0, 42)
 
     def test_agent_evaluation(self):
         from minillm.cli import build

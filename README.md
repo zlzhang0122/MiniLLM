@@ -108,6 +108,43 @@ API 根地址，`name` 作为模型 ID。用 `health_url` 检查 HTTP 响应和�
 - 默认使用 CPU。指定 `--device cuda` 或 `cuda:N` 时，服务与相同 `--jobs-dir` 下的训练任务共享 GPU 预约。
   等待设备时保持 `starting`，运行期间独占预约，停止后释放。
 
+### 注册数据集并追溯训练版本
+
+用 `dataset register` 将训练文件或数据目录复制到本地，版本名不能覆盖。注册和查询命令使用裸名称，
+训练、校验和评测的 `--dataset` 参数使用 `@版本名`。下例从一个问答文件训练模型，再按数据版本查询使用记录。
+
+```bash
+minillm dataset register --name qa-v1 --dataset data/sft/demo.jsonl --json
+minillm dataset list --json
+minillm dataset verify --name qa-v1 --json
+minillm dataset validate --dataset @qa-v1 --max-length 256 --json
+minillm train submit --job-id qa-run --model configs/model/mini.yaml --dataset @qa-v1 --wait --json
+minillm model register --name qa-model-v1 --job-id qa-run --json
+minillm dataset lineage --name qa-v1 --json
+```
+
+更新源文件后，可指定父版本并查看有变化的文件、行数、内容摘要和来源统计。
+
+```bash
+minillm dataset register --name qa-v2 --dataset data/sft/demo.jsonl --parent qa-v1 --json
+minillm dataset diff --left qa-v1 --right qa-v2 --json
+minillm dataset register --name flink-data-v1 --dataset data/bigdata --json
+minillm qwen3 submit --job-id flink-run --model /models/Qwen3-0.6B --dataset @flink-data-v1 --dry-run --json
+minillm qwen3 evaluate --model /models/Qwen3-0.6B --dataset @flink-data-v1 --json
+```
+
+- 默认根目录为 `outputs/datasets`，可用 `--datasets-dir` 指定。每版独立保存注册记录和完整快照，
+  父版本只记录来源关系。单文件 TXT 默认用于预训练，JSONL 默认用于微调或蒸馏，文本 JSONL 请指定
+  `--stage pretrain`。注册检查非空、样本字段和审核状态，有 `status` 的记录必须为 `approved`。
+  `rows` 包含保留集，TXT 按非空行统计。实际训练样本数见训练预览。
+- Qwen3 使用目录版本，评测读取其中的 `sft/test.jsonl`。字节模型也可从目录版本读取单个
+  `cpt/train.jsonl` 或 `sft/train.jsonl`。注册目录可包含训练分片，具体文件范围见下文“数据集快照与模型溯源”。
+- 任务提交时校验快照并将版本摘要写入 `plan.snapshot`，续训使用任务自己的输入副本。
+  `dataset lineage` 按版本摘要查找任务和已注册模型。自定义路径时传入对应的 `--jobs-dir` 和 `--registry`。
+  字节模型须通过 `model register --job-id` 保留关联。直接用文件路径提交的旧任务不会自动关联。
+- JSON 和 MCP 工具为 `dataset_register`、`dataset_list`、`dataset_verify`、`dataset_diff`、
+  `dataset_lineage` 和 `dataset_validate`。
+
 ### 从训练计划到推理
 
 下面复用示例训练文件。预训练只接受单个 TXT 或含 text 的 JSONL。微调和蒸馏读取单个

@@ -58,6 +58,58 @@ class AgentTests(unittest.TestCase):
         self.cli(*self.train, code=2)
         self.assertFalse(self.root.exists())
 
+    def test_dataset_catalog(self):
+        datasets = ["--datasets-dir", str(self.root.parent / "datasets")]
+        db = ["--registry", str(self.root.parent / "registry.sqlite")]
+        register = ["dataset", "register", *datasets, "--dataset", str(self.data)]
+        self.assertEqual(self.cli("dataset", "list", *datasets), [])
+        first = self.cli(*register, "--name", "v1")
+        self.cli(*register, "--name", "v1", code=2)
+        self.data.write_text('{"prompt":"xyz","response":"e","source":"docs"}')
+        second = self.cli(*register, "--name", "v2", "--parent", "v1")
+        self.assertEqual(second["parent_version"], first["version"])
+        self.assertEqual(self.cli("dataset", "list", *datasets), [first, second])
+        diff = self.cli("dataset", "diff", *datasets, "--left", "v1", "--right", "v2")
+        self.assertEqual(diff["train.jsonl"]["after"]["sources"], {"docs": 1})
+        self.data.unlink()
+        train = ["train", "submit", "--model", str(self.config), "--dataset", "@v1",
+                 "--job-id", "first", *self.jobs, *datasets]
+        preview = self.cli(*train, "--dry-run")
+        self.assertEqual(preview["plan"]["snapshot"]["version"], first["version"])
+        done = self.cli(*train, "--plan-hash", preview["plan_hash"], "--wait")
+        self.assertEqual(done["status"], "succeeded")
+        self.cli("model", "register", *db, *self.jobs, "--job-id", "first", "--name", "model-v1")
+        trace = self.cli("dataset", "lineage", *datasets, *db, *self.jobs, "--name", "v1")
+        self.assertEqual(trace["jobs"], ["first"])
+        self.assertEqual(trace["models"], ["model-v1"])
+        self.assertEqual(self.cli("distill", "submit", "--model", str(self.config), "--job-id", "d",
+                                  "--dataset", "@v1", *datasets, *self.jobs, "--teacher", done["model"],
+                                  "--dry-run")["plan"]["snapshot"]["version"], first["version"])
+        path = Path(first["path"])
+        (path / "train.jsonl").write_text('{"prompt":"changed","response":"A"}')
+        self.cli("dataset", "verify", *datasets, "--name", "v1", code=2)
+        self.cli(*train, "--dry-run", code=2)
+        self.cli("dataset", "diff", *datasets, "--left", "v1", "--right", "v2", code=2)
+
+    def test_dataset_quality_and_stage(self):
+        datasets = ["--datasets-dir", str(self.root.parent / "datasets")]
+        cmd = ["dataset", "register", *datasets, "--name", "demo"]
+        for bad in ("", "[]", '{"status":"pending","prompt":"Q","response":"A"}', '{"text":"A"}'):
+            self.data.write_text(bad)
+            self.cli(*cmd, "--dataset", str(self.data), code=2)
+        self.assertEqual(self.cli("dataset", "list", *datasets), [])
+        txt = self.data.with_suffix(".txt")
+        txt.write_text("hello")
+        self.cli(*cmd, "--dataset", str(txt))
+        validate = ["dataset", "validate", *datasets, "--dataset", "@demo"]
+        self.cli(*validate, code=2)
+        self.assertEqual(self.cli(*validate, "--stage", "pretrain")["samples"], 1)
+        self.cli("dataset", "verify", *datasets, "--name", "../demo", code=2)
+        self.cli("dataset", "register", *datasets, "--name", "more", "--dataset", str(self.data),
+                 "--stage", "pretrain", "--parent", "demo")
+        self.assertEqual(self.cli("dataset", "validate", *datasets, "--dataset", "@more",
+                                  "--stage", "pretrain")["samples"], 1)
+
     def test_tool_round_trip(self):
         tools = {tool["name"]: tool for tool in self.cli("tools")}
         self.assertEqual(tools["train_submit"]["inputSchema"], self.cli("train", "submit", "--schema"))

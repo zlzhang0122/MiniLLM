@@ -9,6 +9,7 @@ import torch.distributed as dist
 import yaml
 
 from . import AutoModel, registry, resources
+from .data import catalog
 from .data.dataset import parse_pair, parse_record
 from .data.incremental import file_digest
 from .evaluation.qwen3 import evaluate
@@ -53,7 +54,11 @@ def verify(spec):
 
 def score(args):
     model, base = local_model(args.model, args.registry, args.base_model)
-    path = Path(args.dataset)
+    path, snapshot = catalog.resolve(args.dataset, args.datasets_dir)
+    if snapshot:
+        if "sft/test.jsonl" not in snapshot["files"]:
+            raise ValueError("数据版本缺少 sft/test.jsonl")
+        path /= "sft/test.jsonl"
     if not path.is_file() or path.suffix != ".jsonl":
         raise ValueError("请指定问答 JSONL 文件")
     device = resources.candidates(args.device)[0]
@@ -105,7 +110,7 @@ def plan(args, folder):
     if opts.get("precision", "fp32") != "fp32" and devices == ["cpu"]:
         raise ValueError("混合精度需要 CUDA")
     model, base = local_model(args.model or cfg.get("model", ""), args.registry)
-    root = Path(args.dataset or cfg.get("dataset", "")).resolve()
+    root, snapshot = catalog.resolve(args.dataset or cfg.get("dataset", ""), args.datasets_dir)
     files, counts = {}, {}
     steps = 0
     for stage in args.stage.split("-"):
@@ -135,6 +140,7 @@ def plan(args, folder):
                 hashes={name: file_digest(path) for name, path in files.items()}, samples=counts,
                 device=device, world_size=args.world_size, pause_after=args.pause_after,
                 total_steps=steps, tensorboard=args.tensorboard)
+    catalog.pin(spec, snapshot, files)
     json.dumps(spec, allow_nan=False)
     return spec, files
 
@@ -197,6 +203,8 @@ def train(folder, state, rank, device, write_status, check_cancel):
     stages = spec["stage"].split("-")
     report = dict(config=cfg, base=spec["model"], cpt="cpt" in stages,
                   cpt_only=stages == ["cpt"], dpo="dpo" in stages)
+    if "snapshot" in spec:
+        report["snapshot"] = spec["snapshot"]
     job = Job(folder, state, rank, device, write_status, check_cancel)
     resume = "checkpoint" in state
 

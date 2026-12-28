@@ -17,6 +17,7 @@ import torch
 
 from . import AutoModel, LLM, Trainer, registry, resources
 from . import qwen_jobs
+from .data import catalog
 from .data.dataset import samples
 from .data.incremental import file_digest
 from .models.configuration import ModelConfig
@@ -103,7 +104,7 @@ def plan_digest(spec):
 
 def plan(args, folder):
     resources.training_devices(args.device, args.world_size)
-    data = Path(args.dataset).resolve()
+    data, snapshot = catalog.resolve(args.dataset, args.datasets_dir, args.stage)
     data_name = "train" + data.suffix
     files = {data_name: data}
     model = Path(registry.resolve(args.model, args.registry)).resolve()
@@ -124,6 +125,7 @@ def plan(args, folder):
                 architecture=cfg.architecture, dataset=data_name, samples=count, max_length=limit,
                 epochs=args.epochs, lr=args.lr, batch_size=args.batch_size, seed=args.seed,
                 lora=getattr(args, "lora", False), hashes=hashes)
+    catalog.pin(spec, snapshot, {data_name: data})
     spec.update(device=args.device, world_size=args.world_size, save_every=args.save_every)
     if args.pause_after is not None:
         global_batch = args.batch_size * args.world_size

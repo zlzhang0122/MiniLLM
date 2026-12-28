@@ -10,7 +10,7 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .snapshots import reference
+from .snapshots import inventory, reference
 from .dataset import parse_pair, parse_record, records
 
 
@@ -103,7 +103,13 @@ def prepare(parent, incoming, out, stages, ratio, seed):
     if "after_test" not in previous:
         raise ValueError("上一轮尚未完成评测")
     root = Path(previous["config"]["dataset"])
-    if "snapshot" in previous and reference(root) != previous["snapshot"]:
+    if "name" in previous.get("snapshot", {}):
+        # Agent jobs copy only the selected stages, not the whole registered snapshot.
+        actual = {key: item["sha256"] for key, item in inventory(root).items()}
+        expected_files = {key: item["sha256"] for key, item in previous["dataset"]["files"].items()}
+        if actual != expected_files:
+            raise ValueError("上一轮任务输入已变化")
+    elif "snapshot" in previous and reference(root) != previous["snapshot"]:
         raise ValueError("上一轮数据快照已变化")
     expected = {}
     if (parent / "latest.pt").exists():
@@ -140,7 +146,7 @@ def prepare(parent, incoming, out, stages, ratio, seed):
                 db.execute("""CREATE TABLE samples (
                     stage TEXT, digest BLOB, line TEXT, fresh INTEGER, UNIQUE(stage, digest))""")
                 for stage in ("cpt", "sft", "dpo"):
-                    if stage == "sft" or previous.get(stage):
+                    if (stage == "sft" and not previous.get("cpt_only")) or previous.get(stage):
                         ingest(db, root, stage, False, held_out, expected.get(stage))
             for stage in stages:
                 if stage == "sft" and len(stages) > 1 and not (incoming / stage).exists():
