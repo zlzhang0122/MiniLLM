@@ -10,8 +10,7 @@ from pathlib import Path
 import torch
 
 from .. import resources, services
-from .batching import Batcher
-from .engine import LLMEngine
+from .deployment import Deployment
 from .sampling_params import SamplingParams
 
 
@@ -75,7 +74,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/health":
-            self.reply(200, dict(status="ok", model=self.server.name, **self.server.batcher.health()))
+            self.reply(200, dict(status="ok", model=self.server.name, **self.server.deployment.health()))
         elif self.path == "/v1/models":
             model = dict(id=self.server.name, object="model", created=self.server.created, owned_by="minillm")
             self.reply(200, dict(object="list", data=[model]))
@@ -97,9 +96,8 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("model") != self.server.name:
                 return self.error(404, "未知模型，请查询 /v1/models")
             chat = self.path == "/v1/chat/completions"
-            prompt = prompt_for(body, chat, self.server.engine.runner.qwen)
             params = sampling(body, chat)
-            self.generate(prompt, params, chat, body.get("stream", False))
+            self.generate(body, params, chat, body.get("stream", False))
         except (ConnectionError, TimeoutError):
             return
         except (ValueError, RecursionError) as exc:
@@ -115,13 +113,13 @@ class Handler(BaseHTTPRequestHandler):
         data = json.dumps(chunk, ensure_ascii=False) if chunk else "[DONE]"
         self.wfile.write(f"data: {data}\n\n".encode())
 
-    def generate(self, prompt, params, chat, stream):
+    def generate(self, body, params, chat, stream):
         rid = ("chatcmpl-" if chat else "cmpl-") + uuid.uuid4().hex
         kind = "chat.completion" if chat else "text_completion"
         if stream and chat:
             kind += ".chunk"
         meta = dict(id=rid, model=self.server.name, created=int(time.time()), object=kind)
-        request = self.server.batcher.submit(rid, prompt, params)
+        request = self.server.deployment.submit(rid, params, lambda qwen: prompt_for(body, chat, qwen))
         if request is None:
             return self.error(503, "推理队列已满，请稍后重试", "server_busy")
         try:
@@ -174,8 +172,8 @@ class Server(ThreadingHTTPServer):
 
     def server_close(self):
         super().server_close()
-        if hasattr(self, "batcher"):
-            self.batcher.close()
+        if hasattr(self, "deployment"):
+            self.deployment.close()
 
 
 class Stopped(Exception):
@@ -196,16 +194,15 @@ def serve(folder):
         with resources.reserve(Path(spec["jobs_dir"]), spec["device"], check_stop) as allocation:
             with Server(("127.0.0.1", spec["port"]), Handler) as server:
                 server.name = spec["name"]
-                server.engine = LLMEngine(spec["model"], device=allocation["device"],
-                                          max_num_seqs=spec["max_num_seqs"],
-                                          max_num_batched_tokens=spec["max_num_batched_tokens"])
-                server.batcher = Batcher(server.engine, spec["max_requests"])
+                server.deployment = Deployment(folder, state, allocation["device"])
                 server.created = int(time.time())
                 server.timeout = 0.2
                 check_stop()
                 url = f"http://127.0.0.1:{server.server_port}"
-                state = services.publish(folder, dict(state, status="running", pid=os.getpid(),
-                                         base_url=url + "/v1", health_url=url + "/health", allocation=allocation))
+                state.update(status="running", pid=os.getpid(), base_url=url + "/v1",
+                             health_url=url + "/health", allocation=allocation)
+                services.publish(folder, state)
+                server.deployment.start()
                 while not (folder / "stop").exists():
                     server.handle_request()
     except Stopped:

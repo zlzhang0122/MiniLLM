@@ -383,6 +383,7 @@ def build():
         if verb == "start":
             registry_option(cmd)
             cmd.add_argument("--model", required=True, help="本地模型目录或 @版本名/别名")
+            cmd.add_argument("--follow-active", action="store_true", help="跟随 @active，试推理成功后热切换")
             cmd.add_argument("--max-num-seqs", type=positive, default=16, help="同时运行的序列上限")
             cmd.add_argument("--max-num-batched-tokens", type=positive, default=4096, help="每步 token 预算")
             cmd.add_argument("--max-requests", type=positive, default=64, help="运行和等待的请求总上限")

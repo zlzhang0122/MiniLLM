@@ -82,7 +82,7 @@ JSON
 ### 常驻推理服务
 
 用本地 MiniLLM、Qwen3 模型目录或已注册的 `@版本名` 启动服务。下例假设注册表已有激活版本。
-启动时解析一次别名。切换注册表版本后，需要停止并重新启动服务才能加载新版本。
+默认在启动时解析一次别名并固定模型。需要自动部署时可启用下文的 `--follow-active`。
 
 ```bash
 minillm service start --name chat --model @active --port 8080 --json
@@ -119,6 +119,29 @@ API 根地址，`name` 作为模型 ID。用 `health_url` 检查 HTTP 响应和�
   所有服务命令可通过 `--services-dir` 指定相同的状态根目录。
 - 默认使用 CPU。指定 `--device cuda` 或 `cuda:N` 时，服务与相同 `--jobs-dir` 下的训练任务共享 GPU 预约。
   等待设备时保持 `starting`，运行期间独占预约，停止后释放。
+
+### 自动部署与热更新
+
+将服务和训练工作流指向同一个注册表。注册表需已有激活版本，设备需能同时容纳新旧两套模型和 KV 缓存。
+以下命令启动一个跟随激活版本的服务。JSON 和 MCP 调用 `service_start` 时传入
+`"model": "@active", "follow_active": true`。
+
+```bash
+minillm service start --name chat --model @active --follow-active --registry outputs/registry.sqlite --port 8080 --json
+minillm service status --name chat --json
+curl http://127.0.0.1:8080/health
+```
+
+服务每秒检查一次激活版本。工作流通过评测并激活、手动执行 `model activate` 或
+`model rollback` 后，服务在后台校验文件、加载模型并试生成一个 token。切换前再次确认目标仍然有效。
+切换时进程和端口保持不变，已接收的请求由原模型完成，新请求交给新模型。
+
+用 `service status` 查看 `data.deployment`。`target` 是本轮检测到的注册表版本，`version` 是接收新请求的版本，也可通过 `/health` 查询。
+`status` 从 `loading`（加载中）进入 `draining`（等待原模型完成请求），最后为 `ready`。
+Agent 应确认状态为 `ready` 且 `version` 与预期版本一致。
+若更新失败，`status` 为 `failed`，`error` 记录原因，原模型继续服务，5 秒后重新检查。
+服务不会修改共享注册表。需要全局回退时，可在确认上一个版本可用后执行
+`minillm model rollback --registry outputs/registry.sqlite --json`。
 
 ### 注册数据集并追溯训练版本
 
@@ -191,7 +214,7 @@ Agent 可通过 JSON 或 MCP 调用 `workflow_submit`，先传 `dry_run: true` �
 
 - `data.status` 表示训练状态。训练成功后继续检查 `data.workflow.status`。
   registering、evaluating、activating 表示后续步骤仍在进行，succeeded 表示流程完成。
-  只有 `data.workflow.activated` 给出版本名时才表示本次已激活。常驻推理服务需重启才能加载新版本。
+  只有 `data.workflow.activated` 给出版本名时才表示本次已激活。启用 `--follow-active` 的服务会跟随激活版本，其他服务需重启。
 - rejected 表示未通过门槛。failed 表示某个步骤出错，可查看 failed_stage 和 error。
   interrupted 表示后续步骤中断，请检查注册表和报告。训练产物与已注册的候选版本会保留。
   评测报告位于任务目录的 `evaluation.json`。重复提交相同计划返回已有状态，不重复训练或发布。

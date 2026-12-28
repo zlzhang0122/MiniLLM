@@ -2,12 +2,16 @@ import http.client
 import json
 import socket
 import tempfile
+import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
-from minillm import AutoModel, LLM, Trainer
+from minillm import AutoModel, LLM, Trainer, SamplingParams, registry
+from minillm.inference.deployment import Deployment
 from minillm.cli import build, tool_catalog
 from minillm.inference.server import prompt_for, sampling
 
@@ -17,6 +21,9 @@ class ServiceTests(unittest.TestCase):
         parser, commands = build()
         names = {t["name"] for t in tool_catalog(commands)}
         self.assertTrue({"service_start", "service_stop", "service_list", "service_status"} <= names)
+        follow = parser.parse_args(["service", "start", "--name", "demo", "--model", "@fixed", "--follow-active"])
+        with self.assertRaisesRegex(ValueError, "@active"):
+            follow.handler(follow)
         for bad in [{"stream": 1}, {"temperature": False}, {"max_tokens": 0}, {"seed": 1.5}, {"tools": []}]:
             with self.assertRaises(ValueError):
                 sampling(bad, True)
@@ -39,6 +46,67 @@ class ServiceTests(unittest.TestCase):
                 args = parser.parse_args(["service", verb, "--name", "demo", "--services-dir", root])
                 self.assertEqual(args.handler(args)["status"], "interrupted")
             self.assertFalse((folder / "stop").exists())
+
+    def test_drain_during_switch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            db = str(root / "registry.sqlite")
+            config = root / "tiny.yaml"
+            config.write_text("hidden_size: 8\nnum_heads: 2\nnum_layers: 1\nmax_length: 64\n")
+            for name in ("first", "second"):
+                Trainer(AutoModel.from_config(config)).save(root / name)
+                registry.register(name, root / name, db)
+            registry.switch("first", db)
+            spec = dict(model="@active", registry=db, max_requests=2, max_num_seqs=2,
+                        max_num_batched_tokens=8)
+            deployment = Deployment(root, dict(config=spec), "cpu")
+            entered, release = threading.Event(), threading.Event()
+            runner = deployment.batcher.engine.runner
+            original = runner.run
+
+            def pause(*args):
+                entered.set()
+                if not release.wait(10):
+                    raise RuntimeError("timeout")
+                return original(*args)
+
+            runner.run = pause
+            params = SamplingParams(max_tokens=1)
+            try:
+                old = deployment.submit("old", params, lambda _: "hi")
+                self.assertTrue(entered.wait(5))
+                registry.switch("second", db)
+                with ThreadPoolExecutor(1) as pool:
+                    refresh = pool.submit(deployment.refresh)
+                    try:
+                        deadline = time.monotonic() + 5
+                        while deployment.health()["version"] != "second":
+                            self.assertLess(time.monotonic(), deadline)
+                            time.sleep(0.02)
+                        new = deployment.submit("new", params, lambda _: "hi")
+                        self.assertEqual(new.receive().text, LLM(root / "second").generate("hi", max_tokens=1))
+                        self.assertFalse(refresh.done())
+                    finally:
+                        release.set()
+                    refresh.result()
+                self.assertEqual(old.receive().text, LLM(root / "first").generate("hi", max_tokens=1))
+                self.assertFalse(deployment.health()["busy"])
+                registry.switch(registry=db)
+                # A second promotion during warmup must supersede the pending rollout.
+                with patch("minillm.inference.deployment.load", side_effect=lambda *_: registry.switch("second", db)):
+                    deployment.refresh()
+                self.assertEqual(deployment.health()["version"], "second")
+                deployment.refresh()
+                self.assertEqual(deployment.state["deployment"]["status"], "ready")
+                registry.switch(registry=db)
+                (root / "first" / "model.pt").write_bytes(b"invalid")
+                deployment.refresh()
+                info = deployment.state["deployment"]
+                self.assertEqual((info["status"], info["version"], info["target"]), ("failed", "second", "first"))
+                self.assertTrue(deployment.submit("still-live", params, lambda _: "hi").receive().finished)
+            finally:
+                release.set()
+                deployment.close()
 
     def test_lifecycle(self):
         try:
@@ -127,3 +195,33 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(service("stop")["status"], "stopped")
         self.assertEqual(service("start", *start, "--port", str(port))["status"], "running")
         self.assertEqual(request("/health")["model"], "demo")
+
+        self.assertEqual(service("stop")["status"], "stopped")
+        db = str(root / "registry.sqlite")
+        registry.register("baseline", model, db)
+        candidate = root / "candidate"
+        Trainer(AutoModel.from_config(config)).save(candidate)
+        registry.register("candidate", candidate, db)
+        registry.switch("baseline", db)
+        follow = ["--model", "@active", "--registry", db, "--follow-active", "--port", str(port)]
+        watched = service("start", *follow)
+        self.assertEqual(watched["deployment"]["version"], "baseline")
+
+        def wait_for_version(version):
+            deadline = time.monotonic() + 10
+            while True:
+                info = service("status")["deployment"]
+                if info["status"] == "ready" and info["version"] == version:
+                    break
+                self.assertLess(time.monotonic(), deadline, info)
+                time.sleep(0.1)
+            self.assertEqual(request("/health")["version"], version)
+            self.assertEqual(service("start", *follow)["pid"], watched["pid"])
+
+        registry.switch("candidate", db)
+        wait_for_version("candidate")
+        self.assertEqual(request(chat, args)["choices"][0]["message"]["content"],
+                         LLM(candidate).generate("hi", max_tokens=4))
+        registry.switch(registry=db)
+        wait_for_version("baseline")
+        self.assertEqual(request(chat, args)["choices"][0]["message"]["content"], expected)

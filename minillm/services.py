@@ -68,14 +68,18 @@ def start(args):
     if not 0 <= args.port <= 65535:
         raise ValueError("端口必须在 0 到 65535 之间")
     resources.candidates(args.device)
-    model = Path(registry.resolve(args.model, args.registry)).resolve()
-    if not model.is_dir():
+    if args.follow_active and args.model != "@active":
+        raise ValueError("--follow-active 需要 --model @active")
+    model = args.model if args.follow_active else Path(registry.resolve(args.model, args.registry)).resolve()
+    if not args.follow_active and not model.is_dir():
         raise ValueError("请指定本地模型目录或已注册版本")
     folder = directory(args)
     spec = dict(name=args.name, model=str(model), port=args.port, device=args.device,
                 max_num_seqs=args.max_num_seqs, max_requests=args.max_requests,
                 max_num_batched_tokens=args.max_num_batched_tokens,
                 jobs_dir=str(Path(args.jobs_dir).resolve()))
+    if args.follow_active:
+        spec["registry"] = str(Path(args.registry).resolve())
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / "control.lock").open("a") as control:
         fcntl.flock(control, fcntl.LOCK_EX)
