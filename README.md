@@ -116,7 +116,34 @@ minillm distill submit --job-id demo-student --teacher outputs/jobs/demo-chat/mo
 - 训练默认使用 CPU，可选单张或多张 CUDA GPU，支持 llama 和 legacy 字节模型。YAML 从头初始化，权重目录加载已有参数并重建优化器。
   LoRA 在保存前合并。蒸馏只计算回答和结束符，以相同权重混合标签交叉熵与教师到学生的 KL 散度，温度为 1。
   单条样本的训练仅验证流程。Qwen3 本地推理需安装 qwen3 可选依赖。
-  Qwen3 长期训练、断点恢复和评测仍使用下文的专用脚本。
+  Qwen3 LoRA 训练使用下文的 `qwen3 submit`，与字节模型共用任务管理命令。
+
+### 通过 Agent 训练和评测 Qwen3
+
+安装 `python -m pip install -e '.[qwen3]'`，将下例的模型路径替换为本机的 Qwen3 基座目录。
+默认使用 [Qwen3 配置](configs/training/qwen3.yaml)。任务读取配置里的训练参数，输出统一写入任务目录。
+可用 `--model`、`--dataset`、`--device` 覆盖配置。模型也可以是本地 LoRA 目录或已注册的 `@版本名`。
+
+```bash
+minillm qwen3 submit --job-id qwen-demo --model /models/Qwen3-0.6B \
+  --dataset data/bigdata --stage sft --pause-after 1 --dry-run --json
+minillm qwen3 submit --job-id qwen-demo --model /models/Qwen3-0.6B \
+  --dataset data/bigdata --stage sft --pause-after 1 --wait --json
+minillm job resume --job-id qwen-demo --wait --json
+minillm model register --job-id qwen-demo --name qwen-demo-v1 --json
+minillm qwen3 evaluate --model @qwen-demo-v1 --dataset data/bigdata/sft/test.jsonl --json
+```
+
+- JSON 和 MCP 工具为 `qwen3_submit`、`job_status`、`job_pause`、`job_resume`、`job_cancel`、
+  `model_register` 和 `qwen3_evaluate`。提交时可传入预览返回的 `plan_hash`。省略 `--wait` 即后台训练。
+- `--stage` 可选 `cpt`、`sft`、`cpt-sft`、`sft-dpo` 或 `cpt-sft-dpo`。每个阶段读取
+  `<阶段>/train.jsonl` 或 `<阶段>/train/**/*.jsonl`，所有任务都需要 `sft/validation.jsonl` 和
+  `sft/test.jsonl`。任务复制所需数据，启动和续训时校验模型文件摘要。请保留本地基座和输入适配器。
+- 使用 `--world-size 2` 启动单机双进程训练。配置中的 `training.save_steps` 控制检查点间隔。
+  `job resume` 只恢复任务目录内的检查点。已有脚本生成的 `latest.pt` 和带历史回放的增量训练仍使用原脚本。
+- 成功后 `model/` 保存最终适配器，`model/best/` 保存验证损失最低的适配器。
+  `model/metrics.json` 包含训练前后的验证和测试结果。单独运行 `qwen3 evaluate` 返回回答损失、
+  精确匹配率和逐题回答。需要按 YAML 题集对比或激活版本时使用 `evaluation compare` 或 `evaluation promote`。
 
 ### 暂停与断点续训
 

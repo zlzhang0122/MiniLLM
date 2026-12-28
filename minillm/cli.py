@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import LLM, jobs, registry, resources
+from . import LLM, jobs, qwen_jobs, registry, resources
 from .models.registry import MODELS
 from .evaluation.runner import evaluate
 
@@ -28,7 +28,7 @@ def positive(value):
 def plugins(args):
     return [{"name": name, "operations": ["pretrain", "sft", "distill", "inference"]}
             for name in sorted(MODELS)] + [
-                {"name": "qwen3", "operations": ["inference"], "extra": "qwen3"}]
+                {"name": "qwen3", "operations": ["cpt", "sft", "dpo", "evaluation", "inference"], "extra": "qwen3"}]
 
 
 def models(args):
@@ -208,6 +208,33 @@ def build():
     cmd.add_argument("--dataset", required=True, help="训练文件")
     cmd.add_argument("--stage", choices=["pretrain", "sft", "distill"], default="sft", help="训练阶段")
     cmd.add_argument("--max-length", type=positive, default=256, help="模型上下文长度")
+    cmd = register("qwen3 evaluate", "评测 Qwen3 问答损失、精确匹配率和逐题回答", qwen_jobs.score)
+    registry_option(cmd)
+    cmd.add_argument("--model", required=True, help="本地 Qwen3 基座、适配器或 @版本名/别名")
+    cmd.add_argument("--base-model", help="覆盖适配器的本地基座路径")
+    cmd.add_argument("--dataset", required=True, help="保留问答 JSONL 文件")
+    cmd.add_argument("--device", default="cpu", help="cpu、auto、cuda 或 cuda:N")
+    cmd.add_argument("--max-tokens", type=positive, default=32, help="每题生成长度上限")
+
+    def execution_options(cmd):
+        cmd.add_argument("--world-size", type=positive, default=1, help="单机 DDP 进程数，每个 CUDA 进程独占一张卡")
+        cmd.add_argument("--pause-after", type=positive, help="在指定全局步数保存并暂停一次")
+        cmd.add_argument("--dry-run", action="store_true", help="仅验证和预览计划")
+        cmd.add_argument("--plan-hash", help="校验预览摘要")
+        cmd.add_argument("--wait", action="store_true", help="前台执行新任务")
+
+    cmd = register("qwen3 submit", "提交本地 Qwen3 LoRA 训练并评测验证集与测试集", jobs.submit)
+    cmd.set_defaults(backend="qwen3")
+    job_options(cmd)
+    registry_option(cmd)
+    execution_options(cmd)
+    cmd.add_argument("--config", default="configs/training/qwen3.yaml", help="Qwen3 训练 YAML")
+    cmd.add_argument("--model", help="覆盖配置中的本地基座、适配器或 @版本名/别名")
+    cmd.add_argument("--dataset", help="覆盖配置中的数据集根目录")
+    cmd.add_argument("--device", help="覆盖配置中的 cpu、auto、cuda 或 cuda:N")
+    cmd.add_argument("--stage", default="sft", choices=["cpt", "sft", "cpt-sft", "sft-dpo", "cpt-sft-dpo"],
+                     help="按顺序执行的训练阶段")
+    cmd.add_argument("--tensorboard", action="store_true", help="在任务目录记录 TensorBoard 指标")
     for name, description in [("train submit", "提交本地 MiniLLM 预训练或微调"),
                               ("distill submit", "提交 MiniLLM 字节模型回答位置蒸馏")]:
         cmd = register(name, description, jobs.submit)
@@ -222,16 +249,12 @@ def build():
             cmd.set_defaults(stage="distill")
             cmd.add_argument("--teacher", required=True, help="教师 MiniLLM 权重目录或 @版本名/别名")
         cmd.add_argument("--device", default="cpu", help="cpu、auto、cuda 或 cuda:N，GPU 忙时排队")
-        cmd.add_argument("--world-size", type=positive, default=1, help="单机 DDP 进程数，每个 CUDA 进程独占一张卡")
+        execution_options(cmd)
         cmd.add_argument("--epochs", type=positive, default=1, help="训练轮次")
         cmd.add_argument("--batch-size", type=positive, default=1, help="每个进程的批大小")
         cmd.add_argument("--lr", type=float, default=0.003, help="正学习率")
         cmd.add_argument("--seed", type=int, default=42, help="随机种子")
         cmd.add_argument("--save-every", type=positive, default=100, help="每隔指定全局步数保存检查点")
-        cmd.add_argument("--pause-after", type=positive, help="在指定全局步数保存并暂停一次")
-        cmd.add_argument("--dry-run", action="store_true", help="仅验证和预览计划")
-        cmd.add_argument("--plan-hash", help="校验预览摘要")
-        cmd.add_argument("--wait", action="store_true", help="前台执行新任务")
     cmd = register("job list", "列出本地训练和蒸馏任务", lambda a: list(jobs.list_jobs(a.jobs_dir)))
     cmd.add_argument("--jobs-dir", default="outputs/jobs", help="本地任务根目录")
     cmd = register("job status", "读取任务状态和产物路径",

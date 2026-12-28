@@ -60,6 +60,74 @@ class QwenTests(unittest.TestCase):
                              num_key_value_heads=1, sliding_window=None, eos_token_id=1, bos_token_id=2)
         Qwen3ForCausalLM(config).save_pretrained(base)
 
+    def test_agent_job(self):
+        self.check_agent_job(1)
+
+    @unittest.skipUnless(torch.distributed.is_gloo_available(), "需要 Gloo")
+    def test_distributed_agent_job(self):
+        import socket
+        try:
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+        except PermissionError:
+            self.skipTest("Gloo 需要本地 socket 通信权限")
+        self.check_agent_job(2)
+
+    def check_agent_job(self, world_size):
+        import io
+        from unittest.mock import patch
+        from minillm.cli import build
+
+        parser, _ = build()
+
+        def call(tool, **arguments):
+            request = json.dumps(dict(name=tool, arguments=arguments))
+            with patch("sys.stdin", io.StringIO(request)):
+                args = parser.parse_args(["call"])
+                return args.handler(args)
+
+        cfg = yaml.safe_load(Path("configs/training/qwen3.yaml").read_text())
+        config = self.root / "config.yaml"
+        cfg.update(threads=1, max_new_tokens=2)
+        config.write_text(yaml.safe_dump(cfg))
+        root = self.root / "dataset"
+        for stage in ("cpt", "sft", "dpo"):
+            (root / stage).mkdir(parents=True)
+            for split in (["train", "validation", "test"] if stage == "sft" else ["train"]):
+                name = f"{stage}/{split}.jsonl"
+                (root / name).write_text((DATA / name).read_text().splitlines()[0])
+        job = dict(job_id="qwen", jobs_dir=str(self.root / "jobs"))
+        args = dict(job, config=str(config), model=str(self.base), dataset=str(root),
+                    stage="cpt-sft-dpo", pause_after=1, world_size=world_size)
+        preview = call("qwen3_submit", **args, dry_run=True)
+        self.assertEqual(preview["plan"]["total_steps"], 3)
+        self.assertFalse(Path(job["jobs_dir"]).exists())
+        with self.assertRaises(ValueError):
+            call("qwen3_submit", **args, plan_hash="invalid")
+        paused = call("qwen3_submit", **args, wait=True, plan_hash=preview["plan_hash"])
+        self.assertEqual(paused["status"], "paused")
+        self.assertEqual(paused["checkpoint"]["global_step"], 1)
+        shutil.rmtree(root)
+        if world_size == 1:
+            tokenizer = self.base / "tokenizer_config.json"
+            original = tokenizer.read_bytes()
+            tokenizer.write_bytes(original + b" ")
+            with self.assertRaisesRegex(ValueError, "模型文件与计划不一致"):
+                call("job_resume", **job, wait=True)
+            self.assertEqual(call("job_status", **job)["status"], "failed")
+            tokenizer.write_bytes(original)
+        done = call("job_resume", **job, wait=True)
+        self.assertEqual(done["status"], "succeeded")
+        self.assertEqual(done["checkpoint"]["global_step"], 3)
+        db = str(self.root / "registry.sqlite")
+        call("model_register", **job, registry=db, name="qwen-v1")
+        out = Path(done["model"])
+        report = json.loads((out / "metrics.json").read_text())
+        self.assertTrue((out / "best/adapter_model.safetensors").is_file())
+        result = call("qwen3_evaluate", model="@qwen-v1", registry=db, max_tokens=2,
+                      dataset=str(out.parent / "inputs/sft/test.jsonl"))
+        self.assertEqual(result, report["after_test"])
+
     def test_agent_evaluation(self):
         from minillm.cli import build
         from minillm.evaluation.suite import load_suite

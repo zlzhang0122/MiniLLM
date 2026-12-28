@@ -46,7 +46,7 @@ def validation_loss(model, path):
     return total / count
 
 
-def run(model, report, out, *, resume=False, stop_after=None, tensorboard=False):
+def run(model, report, out, *, resume=False, stop_after=None, tensorboard=False, job=None):
     """Return False on a requested pause. The caller exports the final model."""
     with ExitStack() as stack:
         writer = None
@@ -61,10 +61,10 @@ def run(model, report, out, *, resume=False, stop_after=None, tensorboard=False)
                     log_dir=str(out / "tensorboard"), flush_secs=5,
                     purge_step=step + 1 if resume else None))
 
-        return _train(model, report, out, resume, stop_after, writer)
+        return _train(model, report, out, resume, stop_after, writer, job)
 
 
-def _train(model, report, out, resume, stop_after, open_writer):
+def _train(model, report, out, resume, stop_after, open_writer, job):
     cfg = report["config"]
     opts = cfg["training"]
     root = Path(cfg["dataset"])
@@ -130,7 +130,7 @@ def _train(model, report, out, resume, stop_after, open_writer):
         forward = torch.nn.parallel.DistributedDataParallel(
             model, device_ids=[torch.cuda.current_device()] if cuda else None,
             broadcast_buffers=False)
-    latest = out / "latest.pt"
+    latest = job.restore_path() if job and resume else out / "latest.pt"
     state = torch.load(latest, map_location="cpu", mmap=True, weights_only=True) if resume else None
     log_path = out / "train.jsonl"
     step = 0
@@ -283,9 +283,11 @@ def _train(model, report, out, resume, stop_after, open_writer):
                 key = "train_loss" if stage == "sft" else stage + "_loss"
                 report[key] = total / units
                 report["step"] = step
+                pause = step == stop_after
+                if job:
+                    pause = job.update(stage, step, epoch + 1, position + 1, per_epoch, total / units)
                 if position + 1 == per_epoch:
                     total = units = 0
-                pause = step == stop_after
                 if pause or step % save_every == 0 or offset == steps:
                     rng = dict(rng=torch.get_rng_state(),
                                cuda_rng=torch.cuda.get_rng_state(model.device) if cuda else None)
@@ -301,7 +303,9 @@ def _train(model, report, out, resume, stop_after, open_writer):
                                          log_bytes=log_path.stat().st_size,
                                          weights=params, optimizer=optimizer.state_dict(),
                                          scaler=scaler.state_dict(), reference=reference,
-                                         **rng), latest)
+                                         **rng), job.path(step) if job else latest)
+                        if job:
+                            job.saved(step, pause)
                     if world > 1:
                         dist.barrier()
                 if pause:

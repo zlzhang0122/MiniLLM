@@ -16,6 +16,7 @@ from pathlib import Path
 import torch
 
 from . import AutoModel, LLM, Trainer, registry, resources
+from . import qwen_jobs
 from .data.dataset import samples
 from .data.incremental import file_digest
 from .models.configuration import ModelConfig
@@ -174,6 +175,8 @@ def train_rank(rank, folder, state):
     world = spec.get("world_size", 1)
     allocation = state["allocation"]
     device = allocation["devices"][rank] if world > 1 else allocation["device"]
+    if spec["architecture"] == "qwen3":
+        return qwen_jobs.train(folder, state, rank, device, write_status, check_cancel)
     src = folder / "inputs"
     last_update = 0
     global_batch = spec["batch_size"] * world
@@ -283,7 +286,10 @@ def run(folder):
         check_cancel(folder)
         state = write_status(folder, dict(state, status="running", pid=os.getpid(), allocation=allocation))
         src = folder / "inputs"
-        validate(src / spec["dataset"], spec["stage"], spec["max_length"])
+        if spec["architecture"] == "qwen3":
+            qwen_jobs.verify(spec)
+        else:
+            validate(src / spec["dataset"], spec["stage"], spec["max_length"])
         for name, expected in spec["hashes"].items():
             if file_digest(src / name) != expected:
                 raise ValueError("输入快照与训练计划不一致")
@@ -317,7 +323,11 @@ def run(folder):
 
 def submit(args):
     folder = job_dir(args.jobs_dir, args.job_id)
-    state, files = plan(args, folder)
+    if getattr(args, "backend", None) == "qwen3":
+        spec, files = qwen_jobs.plan(args, folder)
+        state = dict(plan=spec, plan_hash=plan_digest(spec))
+    else:
+        state, files = plan(args, folder)
     if args.plan_hash is not None and args.plan_hash != state["plan_hash"]:
         raise ValueError("计划摘要不匹配，请重新预览")
     if args.dry_run:
@@ -369,6 +379,8 @@ def resume(args):
             for key in ("error", "pid", "allocation", "pausing"):
                 state.pop(key, None)
             state["progress"] = {key: entry[key] for key in ("epoch", "step", "steps_per_epoch", "mean_loss")}
+            if "stage" in entry:
+                state["progress"]["stage"] = entry["stage"]
             state["resume_count"] = state.get("resume_count", 0) + 1
             state = write_status(folder, dict(state, status="queued"))
         return launch(folder, state, {}, args.wait, lock)
