@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MiniLLM · 训练控制台</title>
+<link rel="stylesheet" href="/assets/console.css">
+<script defer src="/assets/console.js"></script>
+</head>
+<body>
+<form id="login">
+  <div class="brand"><span class="logo">M</span> MiniLLM</div>
+  <h1>训练控制台</h1>
+  <label for="token">管理 API 令牌</label>
+  <input id="token" type="password" required autocomplete="off" placeholder="输入访问令牌">
+  <button class="primary">连接工作区</button>
+  <p id="error" role="alert">令牌仅在当前页面使用，刷新后需重新输入。</p>
+</form>
+<div id="workspace" hidden>
+  <aside>
+    <div class="brand"><span class="logo">M</span> MiniLLM</div>
+    <small>工作区</small>
+    <nav></nav>
+    <footer><strong id="identity"></strong><p id="role"></p><button id="logout">退出登录</button></footer>
+  </aside>
+  <main>
+    <header><div><small id="tenant"></small><h1 id="title"></h1></div>
+      <div class="actions"><span id="stamp"></span><button id="auto" aria-pressed="true">自动刷新</button><button id="refresh">刷新</button></div>
+    </header>
+    <p id="notice" role="status" hidden></p>
+    <div id="view"></div>
+  </main>
+</div>
+<dialog id="confirm"><h2>确认操作</h2><p id="question"></p><div class="actions"><button id="dismiss">返回</button><button class="primary" id="apply">确认执行</button></div></dialog>
+</body>
+</html>

@@ -48,6 +48,41 @@ Qwen3 需要同时配置 configs、models、datasets，并在调用时显式传�
   可在开放访问前执行 `minillm queue configure --jobs-dir outputs/api/jobs --max-running 1`。
   进程、内存、磁盘等硬性配额仍需由宿主环境设置。
 
+## 浏览器控制台
+
+按上文启动管理 API 后，打开 [本机控制台](http://127.0.0.1:8090/)。
+使用 SSH 端口转发时，改用本机映射端口。登录时输入生成令牌时返回的原始 token，
+策略文件中的 sha256 仅供服务端验证。令牌仅由当前页面持有，刷新页面或退出登录后需要重新输入。
+页面和脚本由管理 API 提供，无需另装前端依赖。
+
+| 页面 | 可用操作 |
+| --- | --- |
+| 训练总览 | 查看训练与排队数量、最近 200 步损失、吞吐量、剩余时间、GPU 预约、租户配额和推理服务 |
+| 训练任务 | 按状态筛选，点击任务名查看指标和最近 30 条事件日志。trainer 和 operator 可以暂停、恢复或取消任务，恢复工作流需要 operator |
+| 模型版本 | 查看版本、别名和激活状态。开启手动切换后，operator 可以激活版本或回滚 |
+| 实验排名 | 选择实验，比较参数、主指标、排名及发布结果 |
+| 工作流 | 选择 DAG，查看依赖关系、条件、模型来源和节点状态，点击任务名查看训练详情 |
+
+默认每 5 秒刷新，后台标签页、确认对话框和展开的日志会暂停自动刷新。
+浏览器通过带令牌的 `GET /v1/dashboard` 读取当前工作区摘要，指标、日志和操作走 `POST /v1/call`，
+沿用管理 API 的鉴权和审计机制。首页和静态文件无需令牌，不包含工作区数据。
+
+**数据目录**　未配置租户时，服务读取 `<root>/jobs`、`<root>/services` 及启动目录下的
+`outputs/registry.sqlite`。例如使用默认根目录时，在本地执行以下命令，随后可在控制台查看 DAG。
+若要查看本地 CLI 默认的 `outputs/jobs`，启动 API 时传 `--root outputs`，并确认这些记录适合所有已授权账号查看。
+
+```bash
+minillm dag submit --dag-id demo --recipe configs/workflows/dag.yaml --jobs-dir outputs/api/jobs --json
+minillm experiment submit --experiment-id search --recipe configs/workflows/search.yaml --jobs-dir outputs/api/jobs --json
+```
+
+启用多租户时，命令应使用 `--jobs-dir <root>/tenants/<租户名>/jobs` 和
+`--registry <root>/tenants/<租户名>/registry.sqlite`。实验和 DAG 仍由本地 CLI 或 MCP 提交。
+
+**手动切换**　默认关闭。单工作区在策略顶层设置 `"allow_model_switch": true`，多租户模式在指定租户的
+配置对象内设置，重启 API 后生效。该选项向 operator 开放 `model_activate` 和 `model_rollback`，
+可直接切换已注册版本，不会运行工作流的质量门槛检查。启用 `--follow-active` 的服务会跟随切换。
+
 ## 多租户与资源配额
 
 需要在同一管理 API 内按团队隔离任务时，可使用以下策略。替换令牌摘要后按上文方式启动。

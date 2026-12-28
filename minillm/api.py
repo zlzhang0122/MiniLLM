@@ -10,15 +10,16 @@ from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import cli, jobs, services, tenants
+from . import cli, dashboard, jobs, services, tenants
 
 READ = {"plugin_list", "resource_list", "queue_list", "job_list", "job_status",
         "job_metrics", "job_logs", "job_diagnose", "service_list", "service_status"}
+SWITCH = {"model_activate", "model_rollback"}
 TRAINING = {"train_submit", "distill_submit", "qwen3_submit"}
 TRAIN = READ | TRAINING | {"job_resume", "job_pause", "job_cancel", "dataset_validate"}
 SUBMIT = TRAINING | {"workflow_submit"}
 ROLES = {"viewer": READ, "trainer": TRAIN,
-         "operator": TRAIN | {"workflow_submit", "queue_configure", "queue_priority", "service_start", "service_stop"}}
+         "operator": TRAIN | SWITCH | {"workflow_submit", "queue_configure", "queue_priority", "service_start", "service_stop"}}
 HIDDEN = {"jobs_dir", "services_dir", "datasets_dir", "registry", "output", "wait", "port", "priority"}
 ALIASES = {"model": "models", "teacher": "models", "dataset": "datasets", "config": "configs",
            "recipe": "recipes"}
@@ -49,6 +50,8 @@ class Gateway:
         for tool in cli.tool_catalog(commands):
             name = tool["name"]
             if name not in ROLES["operator"]:
+                continue
+            if name in SWITCH and policy.get("allow_model_switch") is not True:
                 continue
             schema = tool["inputSchema"]
             props = schema["properties"]
@@ -141,7 +144,7 @@ def tenant_gateways(policy, main):
     for name, config in configs.items():
         if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}", name) or not isinstance(config, dict):
             raise ValueError("无效的租户名或配置")
-        if config.keys() - {"max_running", "max_gpus", *ALIASES.values()}:
+        if config.keys() - {"max_running", "max_gpus", "allow_model_switch", *ALIASES.values()}:
             raise ValueError("未知租户配置")
         local = dict(config, max_world_size=main.max_world_size)
         gateway = Gateway(local, main.root / "tenants" / name, name)
@@ -154,7 +157,8 @@ def tenant_gateways(policy, main):
 
 def create_app(policy, root):
     from fastapi import FastAPI
-    from fastapi.responses import JSONResponse
+    from fastapi.responses import FileResponse, JSONResponse
+    from fastapi.staticfiles import StaticFiles
     from starlette.concurrency import run_in_threadpool
     from starlette.requests import Request
 
@@ -162,6 +166,17 @@ def create_app(policy, root):
     by_user = tenant_gateways(policy, main)
     app = FastAPI(openapi_url=None)
 
+    web = Path(__file__).parent / "web"
+    app.mount("/assets", StaticFiles(directory=web), name="assets")
+
+    @app.get("/")
+    def console():
+        return FileResponse(web / "index.html", headers={
+            "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            "Cache-Control": "no-store",
+        })
+
+    @app.get("/v1/dashboard")
     @app.get("/v1/tools")
     @app.post("/v1/call")
     async def handle(request: Request):
@@ -182,6 +197,12 @@ def create_app(policy, root):
         if gateway.tenant:
             event["tenant"] = gateway.tenant
         allowed = ROLES[role]
+        if request.url.path == "/v1/dashboard":
+            try:
+                data = await run_in_threadpool(dashboard.snapshot, gateway, event["user"], role, allowed)
+            except Exception:
+                return error(500, "无法读取看板数据，请检查服务端记录")
+            return respond(200, dict(success=True, data=data))
         if request.method == "GET":
             tools = [v for k, v in gateway.catalog.items() if k in allowed]
             return respond(200, dict(success=True, data=tools))
@@ -202,6 +223,8 @@ def create_app(policy, root):
                 return error(403, "角色无权调用此工具")
             prepared = gateway.prepare(name, call["arguments"])
             args = prepared["arguments"]
+            if name == "model_activate" and isinstance(args.get("name"), str):
+                event["version"] = args["name"]
             job_id = args.get("job_id")
             if isinstance(job_id, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}", job_id):
                 event["job_id"] = job_id

@@ -1,3 +1,4 @@
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -8,7 +9,28 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from minillm import api, remote
+from minillm import AutoModel, Trainer, api, dashboard, jobs, registry, remote, tenants
+
+
+class DashboardTests(unittest.TestCase):
+    def test_pause_waits_for_worker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            policy = dict(users={"test": dict(role="trainer", sha256="a"*64)})
+            gateway = api.Gateway(policy, tmp, tenant="team")
+            tenants.configure(gateway.root / "jobs", "team", Path(tmp) / "shared", dict(max_running=1, max_gpus=0))
+            folder = gateway.root / "jobs" / "paused"
+            folder.mkdir()
+            jobs.write_status(folder, dict(status="paused", checkpoint={"global_step": 1},
+                                           plan=dict(job_id="paused", directory=str(folder))))
+
+            def phase():
+                data = dashboard.snapshot(gateway, "test", "trainer", api.TRAIN)
+                return data["jobs"][0]["status"]
+
+            with (folder / "worker.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                self.assertEqual(phase(), "pausing")
+            self.assertEqual(phase(), "paused")
 
 
 @unittest.skipUnless(all(importlib.util.find_spec(p) for p in ("httpx", "fastapi")), "需要 api 可选依赖")
@@ -45,6 +67,56 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(r.status_code, status, r.text)
         self.assertEqual(r.json()["success"], status == 200)
         return r.json().get("data")
+
+    def test_dashboard(self):
+        from fastapi.testclient import TestClient
+
+        home = self.client.get("/")
+        self.assertEqual(home.status_code, 200)
+        self.assertIn("frame-ancestors 'none'", home.headers["content-security-policy"])
+        for asset in ("console.js", "console.css"):
+            self.assertEqual(self.client.get("/assets/" + asset).status_code, 200)
+        self.assertEqual(self.client.get("/v1/dashboard").status_code, 401)
+        self.login("operator")
+        self.call("model_activate", 403, name="test")
+        for name, user in self.policy["users"].items():
+            user["tenant"] = "other" if name == "trainer" else "team"
+        self.policy["tenants"] = {name: dict(max_running=1, max_gpus=0, allow_model_switch=True)
+                                  for name in ("other", "team")}
+        self.client = TestClient(api.create_app(self.policy, self.root))
+        self.addCleanup(self.client.close)
+        team = self.root / "tenants/team"
+        for name in ("base", "candidate"):
+            Trainer(AutoModel.from_config(self.config)).save(team / name)
+            registry.register(name, team / name, team / "registry.sqlite")
+        for folder, record in [
+            (".dags/flow", dict(plan=dict(order=["start"], nodes={"start": dict(needs=[], when="success")}),
+                                nodes={"start": dict(status="succeeded", history=[])})),
+            (".experiments/search", dict(plan=dict(metric="domain_pass", trials=[{}]), ranking=["trial"],
+                                         results=[dict(job_id="trial", scores=dict(domain_pass=1))])),
+        ]:
+            path = team / "jobs" / folder
+            path.mkdir(parents=True)
+            (path / "status.json").write_text(json.dumps(dict(record, status="succeeded")))
+        self.login("viewer")
+        response = self.client.get("/v1/dashboard")
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertNotIn(str(team), response.text)
+        data = response.json()["data"]
+        self.assertEqual(data["dags"][0]["nodes"][0]["name"], "start")
+        self.assertEqual(data["experiments"][0]["ranking"], ["trial"])
+        self.assertNotIn("model_activate", data["actions"])
+        self.call("model_activate", 403, name="base")
+        self.login("operator")
+        for name in ("base", "candidate"):
+            self.assertEqual(self.call("model_activate", name=name)["active"], name)
+        self.assertEqual(self.call("model_rollback")["active"], "base")
+        data = self.client.get("/v1/dashboard").json()["data"]
+        self.assertEqual([m["name"] for m in data["models"] if m["active"]], ["base"])
+        self.login("trainer")
+        data = self.client.get("/v1/dashboard").json()["data"]
+        for key in ("models", "dags", "experiments", "jobs"):
+            self.assertEqual(data[key], [])
 
     def test_permissions(self):
         self.assertEqual(self.client.get("/v1/tools").status_code, 401)
