@@ -44,20 +44,24 @@ def lock_path(root, info):
     return Path(root).resolve() / ".devices" / key
 
 
+def reserved(root, info):
+    try:
+        with lock_path(root, info).open("rb") as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except FileNotFoundError:
+        return False
+    except BlockingIOError:
+        return True
+    return False
+
+
 def inventory(root):
     gpus = []
     for device in candidates("auto"):
         if device == "cpu":
             continue
         info = gpu_info(device)
-        info["reserved"] = False
-        try:
-            with lock_path(root, info).open("rb") as lock:
-                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
-        except FileNotFoundError:
-            pass
-        except BlockingIOError:
-            info["reserved"] = True
+        info["reserved"] = reserved(root, info)
         gpus.append(info)
     return dict(cpu_threads=os.cpu_count(), cuda_available=bool(gpus), gpus=gpus)
 
@@ -79,32 +83,40 @@ def training_devices(request, world_size):
     return devices
 
 
+def training_gpus(request, world_size):
+    return [gpu_info(device) for device in training_devices(request, world_size) if device != "cpu"]
+
+
+def try_reserve(root, gpus, world_size, locks):
+    """Try once. The caller closes the stack on partial allocation or completion."""
+    if not gpus:
+        return ({"device": "cpu"} if world_size == 1 else
+                {"backend": "gloo", "devices": ["cpu"] * world_size})
+    selected = []
+    for info in gpus:
+        path = lock_path(root, info)
+        path.parent.mkdir(exist_ok=True, parents=True)
+        lock = locks.enter_context(path.open("a"))
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            continue
+        selected.append(info)
+        if len(selected) == world_size:
+            if world_size == 1:
+                return info
+            return dict(backend="nccl", devices=[gpu["device"] for gpu in selected], gpus=selected)
+    return None
+
+
 @contextmanager
 def reserve(root, request, check_cancel, world_size=1):
-    devices = training_devices(request, world_size)
-    if devices == ["cpu"]:
-        yield ({"device": "cpu"} if world_size == 1 else
-               {"backend": "gloo", "devices": ["cpu"] * world_size})
-        return
-    gpus = [gpu_info(device) for device in devices]
+    gpus = training_gpus(request, world_size)
     while True:
         check_cancel()
-        # Drop partial reservations before waiting, so jobs never hold and wait.
         with ExitStack() as locks:
-            selected = []
-            for info in gpus:
-                path = lock_path(root, info)
-                path.parent.mkdir(exist_ok=True, parents=True)
-                lock = locks.enter_context(path.open("a"))
-                try:
-                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
-                    continue
-                selected.append(info)
-                if len(selected) == world_size:
-                    if world_size == 1:
-                        yield info
-                    else:
-                        yield dict(backend="nccl", devices=[gpu["device"] for gpu in selected], gpus=selected)
-                    return
+            allocation = try_reserve(root, gpus, world_size, locks)
+            if allocation:
+                yield allocation
+                return
         time.sleep(0.25)

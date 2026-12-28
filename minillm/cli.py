@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import LLM, jobs, qwen_jobs, registry, resources, services
+from . import LLM, dispatch, jobs, qwen_jobs, registry, resources, services
 from .data import catalog
 from .models.registry import MODELS
 from .evaluation.runner import evaluate
@@ -105,6 +105,8 @@ def schema(parser):
             prop.update(type="array", items={"type": kind}, minItems=1)
         if action.type is positive:
             prop["minimum"] = 1
+        if action.dest == "max_running":
+            prop["minimum"] = 0
         if action.dest == "device":
             prop["pattern"] = resources.DEVICE_PATTERN
         if action.dest == "lr":
@@ -265,6 +267,7 @@ def build():
 
     def execution_options(cmd):
         dataset_option(cmd)
+        cmd.add_argument("--priority", type=int, default=0, help="初始优先级，整数越大越优先，同级按入队顺序")
         cmd.add_argument("--world-size", type=positive, default=1, help="单机 DDP 进程数，每个 CUDA 进程独占一张卡")
         cmd.add_argument("--pause-after", type=positive, help="在指定全局步数保存并暂停一次")
         cmd.add_argument("--dry-run", action="store_true", help="仅验证和预览计划")
@@ -303,6 +306,14 @@ def build():
         cmd.add_argument("--lr", type=float, default=0.003, help="正学习率")
         cmd.add_argument("--seed", type=int, default=42, help="随机种子")
         cmd.add_argument("--save-every", type=positive, default=100, help="每隔指定全局步数保存检查点")
+    cmd = register("queue list", "查看并发上限、运行中的任务及排队顺序和等待原因", dispatch.show)
+    cmd.add_argument("--jobs-dir", default="outputs/jobs", help="共享队列的任务根目录")
+    cmd = register("queue configure", "设置同一任务目录的并发训练任务上限", dispatch.configure)
+    cmd.add_argument("--jobs-dir", default="outputs/jobs", help="共享队列的任务根目录")
+    cmd.add_argument("--max-running", type=int, required=True, help="并发任务上限，0 表示不限制")
+    cmd = register("queue priority", "调整本次排队的优先级，不抢占运行中的任务", dispatch.prioritize)
+    job_options(cmd)
+    cmd.add_argument("--priority", type=int, required=True, help="新优先级，数值越大越优先")
     cmd = register("job list", "列出本地训练和蒸馏任务", lambda a: list(jobs.list_jobs(a.jobs_dir)))
     cmd.add_argument("--jobs-dir", default="outputs/jobs", help="本地任务根目录")
     cmd = register("job status", "读取任务状态和产物路径",

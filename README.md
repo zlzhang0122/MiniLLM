@@ -243,6 +243,33 @@ minillm job resume --job-id demo-resume --wait --json
   请为保存期间的两份文件预留空间。恢复沿用原进程数和设备策略，需要相同的设备类型。
   建议保持代码、依赖和硬件环境一致，GPU 运算可能存在数值差异。
 
+### 训练队列与并发上限
+
+同一 `--jobs-dir` 下的 `train submit`、`distill submit`、`qwen3 submit` 和 `job resume`
+共用一个本地队列。下面将并发上限设为 1，提交两个后台任务，并在第二个任务仍排队时调整优先级。
+
+```bash
+minillm queue configure --max-running 1 --json
+minillm train submit --job-id queue-base --stage pretrain --model configs/model/mini.yaml \
+  --dataset data/pretrain/demo.txt --epochs 100 --device auto --json
+minillm train submit --job-id queue-chat --model configs/model/mini.yaml \
+  --dataset data/sft/demo.jsonl --priority 5 --device auto --json
+minillm queue list --json
+minillm queue priority --job-id queue-chat --priority 10 --json
+minillm queue configure --max-running 0 --json
+```
+
+- `max_running` 按任务计数，单个 DDP 任务占一个名额。默认 0 表示不限并发。设置持久保存在任务根目录，
+  下调上限不会终止运行中的任务。后台任务各有等待进程，排队时也会占用部分主机内存。
+- `priority` 默认为 0，可用负整数。数值越大越优先，同级按输入复制完成后的入队顺序排列。
+  初始优先级参与计划摘要。`queue priority` 仅调整本次等待，不改变原计划。恢复任务按初始优先级重新入队。
+- `queue list` 返回 `running` 和 `queued`。等待任务的 `position` 从 1 开始，`reason` 为
+  `ready`（可启动）、`concurrency_limit`（并发已满）、`devices_busy`（可用 GPU 不足）或
+  `cancelling`（取消中）。调度器按顺序选择能满足资源要求的任务。等待多卡的任务不会占住部分设备，
+  其他可运行任务可以先启动。持续有更高优先级任务或设备不足时，等待时间可能延长。
+- 用 `job cancel` 取消排队任务。工作进程异常退出后，其他进程会在下一次检查队列时回收名额。
+  `--wait` 前台执行也遵守队列规则。JSON 和 MCP 工具为 `queue_list`、`queue_configure`、`queue_priority`。
+
 ### 单机训练设备调度
 
 先运行 `minillm resource list --json` 查看 CPU 逻辑线程数、PyTorch 可见的 GPU 编号、名称、
@@ -258,11 +285,11 @@ minillm train submit --job-id demo-auto --model configs/model/mini.yaml \
 minillm job status --job-id demo-auto --json
 ```
 
-`train submit` 和 `distill submit` 都接受 `--device`。MCP 参数名为 `device`。默认单进程时按下表分配。
+`train submit`、`distill submit` 和 `qwen3 submit` 都接受 `--device`。MCP 参数名为 `device`。默认单进程时按下表分配。
 
 | 选项 | 分配规则 |
 | --- | --- |
-| `cpu` | 默认值，直接使用 CPU |
+| `cpu` | 使用 CPU，仍受队列并发上限约束 |
 | `auto` | 选第一张未预约的可见 GPU，全部忙时排队，没有可见 GPU 时使用 CPU |
 | `cuda` | 选第一张未预约的可见 GPU，全部忙时排队，没有可见 GPU 则报错 |
 | `cuda:0` 等 | 等待指定 GPU，编号以当前进程的可见顺序为准，无效编号报错 |
@@ -272,8 +299,9 @@ minillm job status --job-id demo-auto --json
   蒸馏时教师与学生共用一张卡，导出的权重可在 CPU 加载。
 - 同一台机器上，请让所有训练和资源查询命令共用同一个 `--jobs-dir`（默认 `outputs/jobs`）。
   工作进程通过该目录下的 `.devices` 文件锁独占 GPU，进程退出后自动释放。优先按 GPU UUID 加锁，
-  缺少 UUID 时按可见设备映射标识加锁，此时请保持各进程的设备编号方式一致。排队任务轮询空闲设备，不保证先后顺序。
-- `reserved` 只反映同一任务目录内的 MiniLLM 训练预约。其他程序、推理和评测不参与此调度。
+  缺少 UUID 时按可见设备映射标识加锁，此时请保持各进程的设备编号方式一致。
+- `reserved` 反映同一任务目录内的训练任务和常驻推理服务预约。常驻服务不占训练并发名额。
+  其他程序、单次推理和评测不参与此调度。
   总显存不代表剩余显存，显存不足仍可能导致训练失败。
 
 ### 单机多进程训练与蒸馏

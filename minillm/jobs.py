@@ -16,7 +16,7 @@ from pathlib import Path
 import torch
 
 from . import AutoModel, LLM, Trainer, registry, resources
-from . import qwen_jobs
+from . import dispatch, qwen_jobs
 from .data import catalog
 from .data.dataset import samples
 from .data.incremental import file_digest
@@ -96,7 +96,7 @@ def model_inputs(source, name, files):
 def plan_digest(spec):
     # Omit new defaults for compatibility with plans created by earlier releases.
     fields = spec.copy()
-    for key, default in (("device", "cpu"), ("world_size", 1), ("save_every", 100)):
+    for key, default in (("device", "cpu"), ("world_size", 1), ("save_every", 100), ("priority", 0)):
         if fields.get(key) == default:
             fields.pop(key)
     return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
@@ -132,7 +132,7 @@ def plan(args, folder):
         if args.pause_after > args.epochs * ((count + global_batch - 1) // global_batch):
             raise ValueError("暂停步数超出训练总步数")
         spec["pause_after"] = args.pause_after
-    return dict(plan=spec, plan_hash=plan_digest(spec)), files
+    return spec, files
 
 
 class Cancelled(Exception):
@@ -283,8 +283,9 @@ def run(folder):
     reservations = ExitStack()
     try:
         check_cancel(folder)
-        allocation = reservations.enter_context(
-            resources.reserve(folder.parent, spec.get("device", "cpu"), lambda: check_cancel(folder), world))
+        allocation, priority = reservations.enter_context(
+            dispatch.reserve(folder, lambda: check_cancel(folder)))
+        state["priority"] = priority
         check_cancel(folder)
         state = write_status(folder, dict(state, status="running", pid=os.getpid(), allocation=allocation))
         src = folder / "inputs"
@@ -321,15 +322,15 @@ def run(folder):
         raise
     finally:
         reservations.close()
+        dispatch.remove(folder)
 
 
 def submit(args):
     folder = job_dir(args.jobs_dir, args.job_id)
-    if getattr(args, "backend", None) == "qwen3":
-        spec, files = qwen_jobs.plan(args, folder)
-        state = dict(plan=spec, plan_hash=plan_digest(spec))
-    else:
-        state, files = plan(args, folder)
+    build_plan = qwen_jobs.plan if getattr(args, "backend", None) == "qwen3" else plan
+    spec, files = build_plan(args, folder)
+    spec["priority"] = args.priority
+    state = dict(plan=spec, plan_hash=plan_digest(spec))
     if args.plan_hash is not None and args.plan_hash != state["plan_hash"]:
         raise ValueError("计划摘要不匹配，请重新预览")
     if args.dry_run:
@@ -383,12 +384,14 @@ def resume(args):
             state["progress"] = {key: entry[key] for key in ("epoch", "step", "steps_per_epoch", "mean_loss")}
             if "stage" in entry:
                 state["progress"]["stage"] = entry["stage"]
+            state.pop("priority", None)
             state["resume_count"] = state.get("resume_count", 0) + 1
             state = write_status(folder, dict(state, status="queued"))
         return launch(folder, state, {}, args.wait, lock)
 
 
 def launch(folder, state, files, wait, lock):
+    queued = False
     try:
         if files:
             state = write_status(folder, dict(state, status="queued"))
@@ -396,6 +399,8 @@ def launch(folder, state, files, wait, lock):
             target = folder / "inputs" / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, target)
+        dispatch.enqueue(folder, state["plan"])
+        queued = True
         if not wait:
             with (folder / "worker.log").open("ab") as log:
                 subprocess.Popen([sys.executable, "-m", "minillm.jobs", str(folder)],
@@ -403,6 +408,8 @@ def launch(folder, state, files, wait, lock):
                                  start_new_session=True, pass_fds=(lock.fileno(),))
             return state
     except Exception as exc:
+        if queued:
+            dispatch.remove(folder)
         write_status(folder, dict(state, status="failed", error=str(exc)))
         raise
     return run(folder)
