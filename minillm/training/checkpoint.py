@@ -49,7 +49,8 @@ class TrainingCheckpoint:
             raise ValueError("训练损失不是有限数值")
         index = (epoch - 1) * self.steps_per_epoch + step
         pause = self.rank == 0 and (index == self.spec.get("pause_after")
-                                    or (self.folder / "pause").exists())
+                                    or (self.folder / "pause").exists()
+                                    or ("local_world_size" in self.spec and (self.folder / "cancel").exists()))
         if self.world > 1:
             # All ranks must agree before gathering RNG states or leaving the loop.
             flag = torch.tensor(int(pause), device=device)

@@ -209,6 +209,8 @@ def diagnose(args, folder, state):
             issues.append("已请求取消或已有导出模型")
         result["issues"] = issues
         result["suggestion"] = "检查错误并修复输入，无法恢复时请换任务名重新提交" if issues else "可尝试 job resume"
+        if not issues and "local_world_size" in spec:
+            result["suggestion"] = "使用相同节点布局通过 torchrun 启动 minillm.torchrun resume"
         if status == "interrupted":
             result["error"] = "工作进程退出且未记录终态，请查看 worker 日志"
     return result

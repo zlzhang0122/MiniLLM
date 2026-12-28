@@ -8,6 +8,11 @@ python examples/train.py
 python -m unittest discover -s tests
 ```
 
+## 远程管理和多机训练
+
+[部署与调用指南](docs/remote.md) 介绍了带角色授权和审计的管理 API、通过 SSH 转发提交任务、
+跨节点预览选址，以及通过 torchrun 在多台机器上联合训练和续训。
+
 ## Agent CLI（本地单机）
 
 安装项目后使用 `minillm`，从仓库根目录也可用 `python -m minillm`。当前任务管理依赖 POSIX 文件锁，

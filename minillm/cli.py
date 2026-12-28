@@ -126,7 +126,10 @@ def schema(parser):
 
 
 def call_tool(commands):
-    request = json.load(sys.stdin)
+    return invoke(commands, json.load(sys.stdin))
+
+
+def invoke(commands, request):
     if not isinstance(request, dict) or set(request) != {"name", "arguments"}:
         raise ValueError("请提供 name 和 arguments 两个字段")
     name, values = request["name"], request["arguments"]

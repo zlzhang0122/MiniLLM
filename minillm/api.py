@@ -1,0 +1,180 @@
+"""Serve a role-filtered subset of MiniLLM tools on loopback."""
+import argparse
+import hashlib
+import json
+import re
+import secrets
+import time
+import uuid
+from pathlib import Path
+
+from . import cli
+
+READ = {"plugin_list", "resource_list", "queue_list", "job_list", "job_status",
+        "job_metrics", "job_logs", "job_diagnose", "service_list", "service_status"}
+SUBMIT = {"train_submit", "distill_submit", "qwen3_submit"}
+TRAIN = READ | SUBMIT | {"job_resume", "job_pause", "job_cancel", "dataset_validate"}
+ROLES = {"viewer": READ, "trainer": TRAIN,
+         "operator": TRAIN | {"queue_configure", "queue_priority", "service_start", "service_stop"}}
+HIDDEN = {"jobs_dir", "services_dir", "datasets_dir", "registry", "output", "wait", "port", "priority"}
+ALIASES = {"model": "models", "teacher": "models", "dataset": "datasets", "config": "configs"}
+
+
+class Gateway:
+    def __init__(self, policy, root):
+        self.root = Path(root).resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.max_world_size = policy.get("max_world_size", 1)
+        if type(self.max_world_size) is not int or self.max_world_size < 1:
+            raise ValueError("max_world_size 必须为正整数")
+        self.users = {}
+        for user, entry in policy["users"].items():
+            digest, role = entry["sha256"], entry["role"]
+            if (not user or role not in ROLES or not re.fullmatch("[0-9a-f]{64}", digest)
+                    or digest in self.users):
+                raise ValueError("无效的用户、角色或重复的令牌摘要")
+            self.users[digest] = (user, role)
+        if not self.users:
+            raise ValueError("请配置至少一个用户")
+        self.aliases = {key: policy.get(group, {}) for key, group in ALIASES.items()}
+        _, commands = cli.build()
+        self.commands = {k.replace(" ", "_"): v for k, v in commands.items()}
+        self.catalog = {}
+        for tool in cli.tool_catalog(commands):
+            name = tool["name"]
+            if name not in ROLES["operator"]:
+                continue
+            schema = tool["inputSchema"]
+            props = schema["properties"]
+            for key in HIDDEN:
+                if key != "priority" or name != "queue_priority":
+                    props.pop(key, None)
+            for key in self.aliases.keys() & props.keys():
+                props[key] = dict(type="string", enum=sorted(self.aliases[key]), description="服务端别名")
+                if key not in schema["required"]:
+                    schema["required"].append(key)
+            if any(not self.aliases[key] for key in self.aliases.keys() & props.keys()):
+                continue
+            if name in SUBMIT:
+                props["world_size"]["maximum"] = self.max_world_size
+                schema["anyOf"] = [{"required": ["dry_run"], "properties": {"dry_run": {"const": True}}},
+                                   {"required": ["plan_hash"]}]
+            self.catalog[name] = tool
+
+    def authenticate(self, header):
+        scheme, _, token = header.partition(" ")
+        if scheme.lower() == "bearer" and len(token) >= 32:
+            return self.users.get(hashlib.sha256(token.encode()).hexdigest())
+
+    def prepare(self, name, values):
+        props = self.catalog[name]["inputSchema"]["properties"]
+        if not isinstance(values, dict) or values.keys() - props.keys():
+            raise ValueError("参数必须符合远程工具 Schema")
+        if name in SUBMIT and values.get("dry_run") is not True and not values.get("plan_hash"):
+            raise ValueError("请先 dry_run 预览，再提交 plan_hash")
+        if name in SUBMIT:
+            world = values.get("world_size", 1)
+            if type(world) is not int or not 1 <= world <= self.max_world_size:
+                raise ValueError("训练进程数超出限制")
+        args = values.copy()
+        for key in self.aliases.keys() & props.keys():
+            alias = args.get(key)
+            if not isinstance(alias, str) or alias not in self.aliases[key]:
+                raise ValueError(f"请指定有效的 {key} 别名")
+            args[key] = self.aliases[key][alias]
+        local = cli.schema(self.commands[name])["properties"]
+        for key in ("jobs_dir", "services_dir"):
+            if key in local:
+                args[key] = str(self.root / key.removesuffix("_dir"))
+        return {"name": name, "arguments": args}
+
+    def audit(self, event, status):
+        with (self.root / "audit.jsonl").open("a", encoding="utf-8") as log:
+            log.write(json.dumps(dict(event, time=time.time(), status=status)) + "\n")
+
+
+def create_app(policy, root):
+    from fastapi import FastAPI
+    from fastapi.responses import JSONResponse
+    from starlette.concurrency import run_in_threadpool
+    from starlette.requests import Request
+
+    gateway = Gateway(policy, root)
+    app = FastAPI(openapi_url=None)
+
+    @app.get("/v1/tools")
+    @app.post("/v1/call")
+    async def handle(request: Request):
+        event = dict(id=uuid.uuid4().hex, path=request.url.path, user=None)
+
+        def respond(status, payload):
+            gateway.audit(event, status)
+            return JSONResponse(payload, status_code=status, headers={"Cache-Control": "no-store"})
+
+        def error(status, message):
+            return respond(status, dict(success=False, error=dict(message=message)))
+
+        identity = gateway.authenticate(request.headers.get("authorization", ""))
+        if not identity:
+            return error(401, "无效令牌")
+        event["user"], role = identity
+        allowed = ROLES[role]
+        if request.method == "GET":
+            tools = [v for k, v in gateway.catalog.items() if k in allowed]
+            return respond(200, dict(success=True, data=tools))
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > 65536:
+                return error(413, "请求超过 64 KiB")
+            body.extend(chunk)
+        try:
+            call = json.loads(body)
+            if not isinstance(call, dict) or set(call) != {"name", "arguments"}:
+                raise ValueError("需要 name 和 arguments")
+            name = call["name"]
+            if not isinstance(name, str) or name not in gateway.catalog:
+                return error(403, "未开放的工具")
+            event["tool"] = name
+            if name not in allowed:
+                return error(403, "角色无权调用此工具")
+            prepared = gateway.prepare(name, call["arguments"])
+            args = prepared["arguments"]
+            job_id = args.get("job_id")
+            if isinstance(job_id, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}", job_id):
+                event["job_id"] = job_id
+            if name in SUBMIT:
+                event["preview"] = args.get("dry_run") is True
+        except (ValueError, RecursionError):
+            return error(400, "无效请求，请检查参数、别名与计划摘要")
+        gateway.audit(event, "accepted")
+        try:
+            data = await run_in_threadpool(cli.invoke, gateway.commands, prepared)
+        except (ValueError, FileNotFoundError, OverflowError) as exc:
+            return error(400, str(exc))
+        except Exception:
+            return error(500, "工具执行失败")
+        return respond(200, dict(success=True, data=data))
+
+    return app
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--policy", type=Path)
+    parser.add_argument("--root", default="outputs/api")
+    parser.add_argument("--port", type=int, default=8090)
+    parser.add_argument("--new-token", action="store_true")
+    args = parser.parse_args()
+    if args.new_token:
+        token = secrets.token_urlsafe(32)
+        print(json.dumps(dict(token=token, sha256=hashlib.sha256(token.encode()).hexdigest())))
+        return
+    if not args.policy:
+        parser.error("请使用 --policy 指定访问策略")
+    import uvicorn
+    app = create_app(json.loads(args.policy.read_text()), args.root)
+    uvicorn.run(app, host="127.0.0.1", port=args.port, access_log=False)
+
+
+if __name__ == "__main__":
+    main()

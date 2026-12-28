@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from contextlib import ExitStack
 from datetime import timedelta
@@ -108,7 +109,7 @@ def plan_digest(spec):
 
 
 def plan(args, folder):
-    resources.training_devices(args.device, args.world_size)
+    resources.training_devices(args.device, getattr(args, "local_world_size", args.world_size))
     data, snapshot = catalog.resolve(args.dataset, args.datasets_dir, args.stage)
     data_name = "train" + data.suffix
     files = {data_name: data}
@@ -132,6 +133,8 @@ def plan(args, folder):
                 lora=getattr(args, "lora", False), hashes=hashes)
     catalog.pin(spec, snapshot, {data_name: data})
     spec.update(device=args.device, world_size=args.world_size, save_every=args.save_every)
+    if hasattr(args, "local_world_size"):
+        spec["local_world_size"] = args.local_world_size
     if args.pause_after is not None:
         global_batch = args.batch_size * args.world_size
         if args.pause_after > args.epochs * ((count + global_batch - 1) // global_batch):
@@ -284,7 +287,7 @@ def train_distributed(folder, state):
     return state["progress"]["mean_loss"]
 
 
-def run(folder):
+def run(folder, external=None):
     state = json.loads((folder / "status.json").read_text(encoding="utf-8"))
     if state["status"] != "queued":
         raise ValueError("任务不在排队状态")
@@ -293,9 +296,14 @@ def run(folder):
     reservations = ExitStack()
     try:
         check_cancel(folder)
-        allocation, priority = reservations.enter_context(
-            dispatch.reserve(folder, lambda: check_cancel(folder)))
-        state["priority"] = priority
+        if external:
+            local = spec["local_world_size"]
+            devices = ["cpu" if spec["device"] == "cpu" else f"cuda:{i % local}" for i in range(world)]
+            allocation = dict(launcher="torchrun", devices=devices, nodes=world // local)
+        else:
+            allocation, priority = reservations.enter_context(
+                dispatch.reserve(folder, lambda: check_cancel(folder)))
+            state["priority"] = priority
         check_cancel(folder)
         state = transition(folder, dict(state, status="running", pid=os.getpid(), allocation=allocation))
         src = folder / "inputs"
@@ -307,7 +315,8 @@ def run(folder):
             if file_digest(src / name) != expected:
                 raise ValueError("输入快照与训练计划不一致")
         check_cancel(folder)
-        loss = train_distributed(folder, state) if world > 1 else train_rank(0, folder, state)
+        runner = external or train_distributed
+        loss = runner(folder, state) if world > 1 else train_rank(0, folder, state)
         with (folder / "publish.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             check_cancel(folder)
@@ -332,10 +341,11 @@ def run(folder):
         raise
     finally:
         reservations.close()
-        dispatch.remove(folder)
+        if not external:
+            dispatch.remove(folder)
 
 
-def submit(args):
+def submit(args, *, external=None):
     folder = job_dir(args.jobs_dir, args.job_id)
     build_plan = qwen_jobs.plan if getattr(args, "backend", None) == "qwen3" else plan
     spec, files = build_plan(args, folder)
@@ -348,16 +358,18 @@ def submit(args):
     try:
         folder.mkdir(parents=True)
     except FileExistsError:
+        if external:
+            raise ValueError("任务已存在，请换名或使用 resume")
         previous = read_status(folder)
         if previous["plan_hash"] != state["plan_hash"]:
             raise ValueError("任务名已被其他计划使用")
         return previous
     with (folder / "worker.lock").open("xb") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        return launch(folder, state, files, args.wait, lock)
+        return launch(folder, state, files, args.wait, lock, external)
 
 
-def resume(args):
+def resume(args, *, external=None):
     folder = job_dir(args.jobs_dir, args.job_id)
     if not (folder / "status.json").is_file():
         raise ValueError("任务不存在")
@@ -381,7 +393,12 @@ def resume(args):
             if (entry["file"] != f"checkpoint-{entry['global_step']}.pt"
                     or file_digest(folder / entry["file"]) != entry["sha256"]):
                 raise ValueError("检查点摘要不匹配")
-            devices = resources.training_devices(spec["device"], spec["world_size"])
+            if ("local_world_size" in spec) != bool(external):
+                raise ValueError("请使用与原任务相同的启动方式恢复训练")
+            if external and (args.world_size, args.local_world_size, args.device) != (
+                    spec["world_size"], spec["local_world_size"], spec["device"]):
+                raise ValueError("恢复训练要求原节点布局和设备类型")
+            devices = resources.training_devices(spec["device"], spec.get("local_world_size", spec["world_size"]))
             if devices[0].split(":")[0] != entry["device_type"]:
                 raise ValueError("恢复训练需要原设备类型")
             if (folder / "model").exists() or (folder / "cancel").exists():
@@ -400,10 +417,10 @@ def resume(args):
             state.pop("priority", None)
             state["resume_count"] = state.get("resume_count", 0) + 1
             state = transition(folder, dict(state, status="queued"))
-        return launch(folder, state, {}, args.wait, lock)
+        return launch(folder, state, {}, args.wait, lock, external)
 
 
-def launch(folder, state, files, wait, lock):
+def launch(folder, state, files, wait, lock, external=None):
     queued = False
     try:
         if files:
@@ -412,20 +429,23 @@ def launch(folder, state, files, wait, lock):
             target = folder / "inputs" / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, target)
-        dispatch.enqueue(folder, state["plan"])
-        queued = True
-        if not wait:
+        if not external:
+            dispatch.enqueue(folder, state["plan"])
+            queued = True
+        if not external and not wait:
             with (folder / "worker.log").open("ab") as log:
-                subprocess.Popen([sys.executable, "-m", "minillm.jobs", str(folder)],
-                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                 start_new_session=True, pass_fds=(lock.fileno(),))
+                proc = subprocess.Popen(
+                    [sys.executable, "-m", "minillm.jobs", str(folder)],
+                    stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                    start_new_session=True, pass_fds=(lock.fileno(),))
+                threading.Thread(target=proc.wait, daemon=True).start()
             return state
     except Exception as exc:
         if queued:
             dispatch.remove(folder)
         transition(folder, dict(state, status="failed", error=str(exc)))
         raise
-    return run(folder)
+    return run(folder, external)
 
 
 if __name__ == "__main__":

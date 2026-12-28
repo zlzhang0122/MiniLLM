@@ -1,0 +1,129 @@
+# 远程任务管理与多机训练
+
+单个任务能放进一台机器时，可以用 `minillm-remote place` 比较几台机器的队列和资源，再选一台提交。
+同一任务需要多台机器联合训练时，在各节点用 `torchrun` 启动固定规模的进程组。两种方式都写入 MiniLLM 任务状态和监控指标。
+
+## 启动管理 API
+
+客户端和服务端均安装 `python -m pip install -e '.[api]'`。在服务端仓库根目录运行
+`minillm-api --new-token`，为每位调用者分别生成随机令牌。将输出的 `token` 保存在客户端的密钥管理器中，
+将对应的 `sha256` 写入服务端的 `outputs/policy.json`。以下配置中的两个摘要需要分别替换。
+
+```json
+{
+  "users": {
+    "monitor": {"role": "viewer", "sha256": "替换为第一个令牌的 64 位十六进制摘要"},
+    "agent": {"role": "trainer", "sha256": "替换为第二个令牌的 64 位十六进制摘要"}
+  },
+  "max_world_size": 2,
+  "models": {"mini": "configs/model/mini.yaml"},
+  "datasets": {"demo": "data/sft/demo.jsonl"},
+  "configs": {}
+}
+```
+
+```bash
+minillm-api --policy outputs/policy.json --root outputs/api --port 8090
+```
+
+策略在启动时载入。移除用户或更新令牌后重启管理 API。相对路径以服务端启动目录为准。
+只配置可信模型、数据和 YAML。可在策略中使用已注册的 `@版本名`。蒸馏的 teacher 使用 models 别名。
+Qwen3 需要同时配置 configs、models、datasets，并在调用时显式传入三个别名。
+推理服务启动需要模型目录或已注册版本。未配置所需别名的工具不会出现在列表中。
+
+| 角色 | 可用操作 |
+| --- | --- |
+| viewer | 查询插件、资源、队列、任务、指标、日志、诊断、服务状态 |
+| trainer | 继承 viewer，增加数据校验，训练、蒸馏、Qwen3 提交和暂停、恢复、取消 |
+| operator | 继承 trainer，增加并发上限、排队优先级以及推理服务启停 |
+
+同一实例内所有用户共享任务、日志和服务，trainer 能控制其他用户的任务。不同信任域应使用独立的系统账号、
+目录和服务实例。管理 API 只监听 127.0.0.1，供受信任的团队内使用。推理服务有独立的本机端口，
+其生成接口不经过管理 API 鉴权。请勿将任一端口直接发布到公网。
+
+- `--root` 下的 jobs 和 services 分别保存任务和推理服务。查询同一队列的本地 CLI 需传 `--jobs-dir outputs/api/jobs`。
+- `audit.jsonl` 记录时间、请求 ID、用户、工具、合法任务名和结果状态。通过初步检查的调用在执行前记录
+  accepted，完成后以相同 ID 记录 HTTP 状态码。日志不保存令牌和请求正文。
+- 单次请求正文上限为 64 KiB。max_world_size 默认 1，限制每个远程提交的训练进程数。队列默认不限制并发，
+  可在开放访问前执行 `minillm queue configure --jobs-dir outputs/api/jobs --max-running 1`。
+  进程、内存、磁盘等硬性配额仍需由宿主环境设置。
+
+## 从 Agent 提交任务
+
+在客户端通过 SSH 建立隧道。多个节点分别使用不同的本地端口，下面两条命令可在不同终端运行。
+
+```bash
+ssh -N -L 127.0.0.1:18090:127.0.0.1:8090 user@node-a
+ssh -N -L 127.0.0.1:18091:127.0.0.1:8090 user@node-b
+```
+
+在另一终端读取令牌，发现角色可用的工具并预览任务。只有一个节点时省略第二个端口。
+同一次选址使用同一令牌，各节点需配置相应用户和一致的别名含义。
+
+```bash
+read -rs MINILLM_TOKEN
+export MINILLM_TOKEN
+minillm-remote tools --port 18090
+minillm-remote place --port 18090 --port 18091 <<'JSON'
+{"name":"train_submit","arguments":{"job_id":"demo-01","model":"mini","dataset":"demo","device":"auto","dry_run":true}}
+JSON
+```
+
+place 只做预览。它跳过无法访问或无法生成计划的节点，优先选择并发和设备有空位的节点，
+auto 模式下再优先考虑 GPU，随后比较排队数、运行数和空闲 GPU 数。返回的 `data.errors` 列出失败节点。
+选址不预留设备，各节点有独立的任务名空间。确认 `data.preview.plan` 后，使用返回的 `data.port`
+和 `data.preview.plan_hash` 提交。下例假设选中 18090。
+
+```bash
+minillm-remote call --port 18090 <<'JSON'
+{"name":"train_submit","arguments":{"job_id":"demo-01","model":"mini","dataset":"demo","device":"auto","plan_hash":"替换为预览摘要"}}
+JSON
+minillm-remote call --port 18090 <<'JSON'
+{"name":"job_status","arguments":{"job_id":"demo-01"}}
+JSON
+unset MINILLM_TOKEN
+```
+
+正式提交在后台执行。超时后先在原节点查状态，同节点同任务名和摘要可幂等重试。
+计划摘要校验输入和计划的一致性，不包含主机身份。请保存所选节点与任务名，避免在其他节点重复执行。
+
+也可直接发送带 `Authorization: Bearer <token>` 的 HTTP 请求。用 `GET /v1/tools` 获取工具及输入 Schema，
+用 `POST /v1/call` 发送上述 JSON。检查响应中的 success、data 或 error.message。
+401 表示令牌无效，403 表示工具不可用或角色无权限，400 表示参数或计划错误，413 表示正文超限。
+
+## 多机 DDP 训练
+
+在可信私网内预先分配设备，所有节点安装相同版本的 MiniLLM 和 PyTorch，使用同一绝对路径挂载支持
+POSIX 文件锁与原子重命名的共享任务目录。各节点进程数必须相同。torchrun 任务绕过本地队列和 GPU 锁，
+由外部调度器分配独占资源。当前入口支持 MiniLLM 字节模型的预训练、SFT、LoRA 和蒸馏。
+
+下面在两台各有两张 GPU 的机器上运行同一命令。分别设置 NODE_RANK 为 0 和 1，
+将 node-a 换成各节点可访问的主机名。每个进程用本机 LOCAL_RANK 对应的可见 GPU，
+只有全局 rank 0 读取原始输入、创建共享快照、写指标和发布模型。
+
+```bash
+torchrun --nnodes=2 --nproc-per-node=2 --node-rank="$NODE_RANK" \
+  --master-addr=node-a --master-port=29500 -m minillm.torchrun train \
+  --device cuda --job-id ddp-demo --jobs-dir /shared/jobs \
+  --model configs/model/mini.yaml --dataset data/sft/demo.jsonl --lora --save-every 10
+```
+
+训练参数沿用 `train submit` 或 `distill submit`。进程数由 torchrun 决定，无需指定 world-size。
+CPU 测试可用 `torchrun --standalone --nproc-per-node=2 -m minillm.torchrun train --device cpu`
+并附上任务、模型和数据参数。用普通 CLI 查询和控制任务。
+
+```bash
+minillm job status --job-id ddp-demo --jobs-dir /shared/jobs --json
+minillm job pause --job-id ddp-demo --jobs-dir /shared/jobs --json
+```
+
+等待任务进入 paused 且原进程组退出后，在每台机器用相同节点布局、设备类型和任务目录续训。
+
+```bash
+torchrun --nnodes=2 --nproc-per-node=2 --node-rank="$NODE_RANK" \
+  --master-addr=node-a --master-port=29500 -m minillm.torchrun resume \
+  --device cuda --job-id ddp-demo --jobs-dir /shared/jobs
+```
+
+管理 API 无法代为启动跨机进程组。若需通过 API 查看或暂停这些任务，可令其 jobs 目录对应上述共享目录，
+并确保本地队列不会分配已被外部调度器占用的设备。
