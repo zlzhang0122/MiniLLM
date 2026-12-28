@@ -77,7 +77,7 @@ def build_plan(args):
         raise ValueError("max_parallel 需要正整数")
     plan = dict(dag_id=args.dag_id, jobs_dir=str(Path(args.jobs_dir).resolve()),
                 registry=str(Path(args.registry).resolve()), max_parallel=parallel, nodes={})
-    allowed = {"recipe", "needs", "when", "retries", "model_from"}
+    allowed = {"recipe", "needs", "when", "retries", "model_from", "priority", "retry_delay_seconds"}
     for name, spec in nodes.items():
         if (not isinstance(name, str) or not isinstance(spec, dict)
                 or spec.keys() - allowed or not isinstance(spec.get("recipe"), str)):
@@ -93,10 +93,21 @@ def build_plan(args):
             raise ValueError(f"节点 {name} 的分支条件无效")
         if type(retries) is not int or not 0 <= retries <= 3:
             raise ValueError("自动重试次数须为 0 到 3")
+        priority = spec.get("priority", 0)
+        delay = spec.get("retry_delay_seconds", 0)
+        if type(priority) is not int or not 0 <= priority <= 100:
+            raise ValueError("节点 priority 须为 0 到 100 的整数")
+        if type(delay) is not int or not 0 <= delay <= 3600 or (delay and not retries):
+            raise ValueError("retry_delay_seconds 须为 0 到 3600 的整数，设置延迟需要启用重试")
         source = spec.get("model_from")
         if source is not None and (source not in needs or when != "success"):
             raise ValueError("model_from 必须指定 success 分支中的直接依赖")
         plan["nodes"][name] = dict(needs=needs, when=when, retries=retries, model_from=source, attempts=[])
+        # Keep the digest of existing recipes stable.
+        if priority:
+            plan["nodes"][name]["priority"] = priority
+        if delay:
+            plan["nodes"][name]["retry_delay_seconds"] = delay
     try:
         plan["order"] = list(TopologicalSorter({k: n["needs"] for k, n in plan["nodes"].items()}).static_order())
     except CycleError as exc:
@@ -171,12 +182,16 @@ def advance(plan, node, row):
     row["status"] = result["status"]
     if result["status"] == "failed" and len(row["history"]) <= node["retries"]:
         row["status"] = "pending"
+        delay = node.get("retry_delay_seconds", 0)
+        if delay:
+            row["retry_at"] = time.time() + delay * 2 ** (len(row["history"]) - 1)
 
 
 def run(folder, state):
     plan, rows = state["plan"], state["nodes"]
     if jobs.plan_digest(plan) != state["plan_hash"]:
         raise ValueError("DAG 计划摘要不匹配")
+    schedule = sorted(plan["order"], key=lambda name: -plan["nodes"][name].get("priority", 0))
     while True:
         active = 0
         before = json.dumps(rows)
@@ -186,11 +201,11 @@ def run(folder, state):
                 advance(plan, node, row)
                 active += row["status"] == "running"
         paused = any(r["status"] == "paused" for r in rows.values())
-        for name in plan["order"]:
+        for name in schedule:
             if paused:
                 break
             node, row = plan["nodes"][name], rows[name]
-            if row["status"] != "pending":
+            if row["status"] != "pending" or ("retry_at" in row and time.time() < row["retry_at"]):
                 continue
             deps = {rows[n]["status"] for n in node["needs"]}
             if not deps <= TERMINAL:
@@ -198,6 +213,7 @@ def run(folder, state):
             if not matches(node["when"], deps):
                 row["status"] = "skipped"
             elif active < plan["max_parallel"]:
+                row.pop("retry_at", None)
                 row.update(status="running", job_id=node["attempts"][len(row["history"])]["job_id"])
                 if node["model_from"]:
                     row["source"] = rows[node["model_from"]]["job_id"]

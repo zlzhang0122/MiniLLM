@@ -168,10 +168,11 @@ function workflows(){
   const dag = data.dags.find(x=>x.name===selected.dag)||data.dags[0];
   if(!dag) return panel("工作流",empty("暂无 DAG 记录"));
   selected.dag=dag.name;
-  const rows=dag.nodes.map(n=>[esc(n.name),badge(n.status),esc(n.needs.join(", ")||"—"),esc(n.when),
+  const rows=dag.nodes.map(n=>[esc(n.name),badge(n.status),esc(n.priority??0),
+    n.retry_at?esc(new Date(n.retry_at*1000).toLocaleString()):"—",esc(n.needs.join(", ")||"—"),esc(n.when),
     n.job_id?jobLink(n.job_id):"—",esc(n.source),esc(n.history.at(-1)?.error??"—")]);
   return panel("依赖图",graph(dag.nodes),`<div class="actions">${badge(dag.status)}${selector("dag",data.dags.map(d=>[d.name,d.name]),"选择工作流")}</div>`)+
-    panel("节点详情",table(["节点","状态","依赖","条件","最近任务","模型来源","错误"],rows));
+    panel("节点详情",table(["节点","状态","优先级","下次重试","依赖","条件","最近任务","模型来源","错误"],rows));
 }
 function notice(msg=""){
   $("#notice").hidden=!msg;

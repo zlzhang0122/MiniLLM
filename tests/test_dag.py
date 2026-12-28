@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import yaml
 
-from minillm import cli, dag, jobs
+from minillm import cli, dag, dashboard, jobs
 
 
 class DagTests(unittest.TestCase):
@@ -55,6 +55,61 @@ cases:
         with self.assertRaisesRegex(ValueError, "摘要"):
             self.call("submit", plan_hash=preview["plan_hash"])
         self.assertFalse(self.jobs.exists())
+
+    def test_schedule_options(self):
+        for spec in [dict(priority=True), dict(priority=-1), dict(priority=101),
+                     dict(retry_delay_seconds=1), dict(retries=1, retry_delay_seconds=3601),
+                     dict(retries=1, retry_delay_seconds=0.5)]:
+            self.graph(a=self.node | spec)
+            with self.assertRaises(ValueError):
+                self.call("submit", dry_run=True)
+        self.graph(a=self.node)
+        digest = self.call("submit", dry_run=True)["plan_hash"]
+        self.graph(a=dict(self.node, priority=0, retry_delay_seconds=0))
+        self.assertEqual(self.call("submit", dry_run=True)["plan_hash"], digest)
+        self.graph(a=dict(self.node, priority=1))
+        with self.assertRaisesRegex(ValueError, "摘要"):
+            self.call("submit", plan_hash=digest)
+
+    def test_priority_and_persistent_backoff(self):
+        nodes = dict(a=self.node, b=dict(self.node, priority=5, retries=3, retry_delay_seconds=2),
+                     c=dict(self.node, needs=["b"], priority=10, when="failure"))
+        self.path.write_text(yaml.safe_dump(dict(nodes=nodes, max_parallel=1)))
+        original = dag.invoke
+        calls = []
+        now = 100
+
+        def invoke(plan, node, attempt, preview=False):
+            if preview:
+                return original(plan, node, attempt, preview)
+            name = attempt["job_id"]
+            calls.append((name, now))
+            if name.startswith("test.b."):
+                raise RuntimeError("transient")
+            return dict(status="succeeded", workflow=dict(status="succeeded"))
+
+        def tick(seconds):
+            nonlocal now
+            now += 1
+            if now > 120:
+                self.fail("scheduler did not terminate")
+
+        with patch.object(dag, "invoke", invoke), patch.object(dag, "time") as clock:
+            clock.time.side_effect = lambda: now
+            clock.sleep.side_effect = KeyboardInterrupt
+            with self.assertRaises(KeyboardInterrupt):
+                self.call("submit")
+            graph = next(dashboard.graphs(self.jobs))
+            row = next(n for n in graph["nodes"] if n["name"] == "b")
+            self.assertEqual((row["status"], row["priority"], row["retry_at"]), ("pending", 5, 102))
+            now = 101
+            clock.sleep.side_effect = tick
+            state = self.call("resume")
+        self.assertEqual(calls, [("test.b.1", 100), ("test.a.1", 100), ("test.b.2", 102),
+                                 ("test.b.3", 106), ("test.b.4", 114), ("test.c.1", 115)])
+        self.assertEqual(state["status"], "failed")
+        self.assertNotIn("retry_at", state["nodes"]["b"])
+        self.assertEqual(len(state["nodes"]["b"]["history"]), 4)
 
     def test_parallel_and_resume(self):
         paused = yaml.safe_load(self.recipe.read_text())

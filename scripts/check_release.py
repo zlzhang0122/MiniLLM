@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = (
-    "test_workflow", "test_canary", "test_services", "test_benchmark",
+    "test_workflow", "test_dag", "test_canary", "test_services", "test_benchmark",
     "test_engine", "test_api", "test_end_to_end",
 )
 

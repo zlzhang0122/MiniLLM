@@ -221,7 +221,7 @@ OMP_NUM_THREADS=1 .venv/bin/python -m unittest tests.test_end_to_end -v
 
 [GitHub Actions 工作流](.github/workflows/agent-release.yml) 在提交拉取请求、推送到 `main`、
 推送 `v*` 标签或手动触发时，用 Linux、Python 3.11 和 CPU 版 PyTorch 2.6.0 构建并验证 wheel。
-检查覆盖训练工作流、灰度发布、服务管理、压测、推理引擎、管理 API 和端到端发布。
+检查覆盖训练工作流、DAG 调度与重试、灰度发布、服务管理、压测、推理引擎、管理 API 和端到端发布。
 任一必测用例失败或跳过都会导致检查失败。
 
 推送版本标签时，标签必须与安装包版本一致，例如 `0.1.0` 对应 `v0.1.0`。
@@ -363,6 +363,8 @@ minillm dag status --dag-id demo --json
 - `nodes` 以节点名为键。每个 `recipe` 指向一个工作流 YAML，`needs` 列出直接依赖。
   缺失依赖和循环依赖会在执行前报错。顶层 `max_parallel` 默认 2，排队中的节点也占用并发名额。
   各节点仍由本地训练队列分配设备。
+- `priority` 为 0 到 100 的整数，默认 0。同一 DAG 内满足依赖和重试时间的节点按数值从高到低提交，
+  同优先级沿用拓扑顺序。优先级不会抢占运行中的任务，也不会改变设备队列中已有任务的顺序。
 - `when` 在所有直接依赖结束后判断。`success`（默认）要求全部成功，`failure` 要求至少一个失败或取消，
   `rejected` 要求至少一个未通过评测门槛，`always` 无条件执行。条件不满足的节点标为 skipped。
   即使补救分支成功，整体状态仍保留上游失败、取消或未达标的结果。
@@ -371,6 +373,11 @@ minillm dag status --dag-id demo --json
   运行时再绑定实际权重，并把完整计划摘要记入该次尝试。
 - `retries` 默认 0，最多额外重试 3 次。执行失败后以新任务名从头重试，取消和评测拒绝不会触发重试。
   使用 `data.nodes.<节点名>.history` 查看各次任务、报告和错误。任务名为 `<编排名>.<节点名>.<尝试序号>`。
+- 启用重试后，可设置 `retry_delay_seconds` 为 0 到 3600 的整数，默认 0 表示立即重试。
+  例如，给 candidate 配置 `priority: 80`、`retries: 3` 和 `retry_delay_seconds: 10`，
+  连续失败后会依次等待 10、20、40 秒再参与调度。等待期间节点保持 `pending`，不占用并发名额。
+  `dag status` 返回的 `data.nodes.candidate.retry_at` 是最早可重试的 Unix 时间戳（秒），
+  控制台按本地时间显示。恢复 DAG 时沿用已保存的时间，过期后即可参与调度。
 - 用 `job pause` 暂停正在训练的节点。编排器检测到暂停后停止启动新节点，等待其他在途节点结束。
   整体状态变为 paused 或 interrupted 后运行 `minillm dag resume --dag-id demo --json`。
   恢复时保留已完成的节点，接管仍在运行的任务，并对可恢复的中断训练使用原检查点。

@@ -25,8 +25,8 @@ def graphs(root):
         nodes = []
         for name in plan["order"]:
             row = state["nodes"][name]
-            nodes.append(dict(name=name, **fields(plan["nodes"][name], "needs", "when", "retries"),
-                              **fields(row, "job_id", "status", "source", "phase"),
+            nodes.append(dict(name=name, **fields(plan["nodes"][name], "needs", "when", "retries", "priority", "retry_delay_seconds"),
+                              **fields(row, "job_id", "status", "source", "phase", "retry_at"),
                               history=[fields(h, "job_id", "status", "error") for h in row["history"]]))
         yield dict(name=path.parent.name, status=state["status"], nodes=nodes)
 
