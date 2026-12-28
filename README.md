@@ -217,6 +217,28 @@ OMP_NUM_THREADS=1 .venv/bin/python -m unittest tests.test_end_to_end -v
 1 毫秒的 P95 上限而单独回退。最后执行 `model rollback`，确认两个服务都回到原版。
 样例只验证发布流程，不能衡量模型泛化能力。
 
+### 持续集成与发布检查
+
+[GitHub Actions 工作流](.github/workflows/agent-release.yml) 在提交拉取请求、推送到 `main`、
+推送 `v*` 标签或手动触发时，用 Linux、Python 3.11 和 CPU 版 PyTorch 2.6.0 构建并验证 wheel。
+检查覆盖训练工作流、灰度发布、服务管理、压测、推理引擎、管理 API 和端到端发布。
+任一必测用例失败或跳过都会导致检查失败。
+
+推送版本标签时，标签必须与安装包版本一致，例如 `0.1.0` 对应 `v0.1.0`。
+通过检查后可在该次运行的 Artifacts 中下载 `minillm-wheel`。工作流不会发布到 PyPI 或部署线上服务。
+
+在仓库根目录用全新的 Python 3.11 虚拟环境复现检查，使用空目录存放本次构建的 wheel。
+
+```bash
+wheel_dir=$(mktemp -d)
+python -m pip wheel --no-deps . --wheel-dir "$wheel_dir"
+python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
+wheel=("$wheel_dir"/minillm-*.whl)
+python -m pip install "${wheel[0]}[api]" numpy
+python -m pip check
+OMP_NUM_THREADS=1 python scripts/check_release.py
+```
+
 ### 注册数据集并追溯训练版本
 
 用 `dataset register` 将训练文件或数据目录复制到本地，版本名不能覆盖。注册和查询命令使用裸名称，
