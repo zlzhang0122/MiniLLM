@@ -38,11 +38,12 @@ class Batcher:
         self.worker = threading.Thread(target=self._run, name="inference")
         self.worker.start()
 
-    def submit(self, rid, prompt, params):
+    def submit(self, rid, prompt, params, on_complete=None):
         with self.changed:
             if self.closed or len(self.requests) >= self.capacity:
                 return None
             request = self.requests[rid] = Request(prompt, params)
+            request.on_complete = on_complete
             self.changed.notify()
             return request
 
@@ -97,5 +98,8 @@ class Batcher:
                 del self.requests[rid]
             self.running = len(self.engine.scheduler.running)
         for rid, result in done.items():
+            # Call outside the queue lock so admission and completion cannot deadlock.
+            if batch[rid].on_complete:
+                batch[rid].on_complete(result)
             if result is not None:
                 batch[rid].publish(result)

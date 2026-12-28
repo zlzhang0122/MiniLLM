@@ -29,7 +29,7 @@ def measure(port, payload, timeout):
         response = conn.getresponse()
         if response.status != 200:
             return dict(error=f"http_{response.status}")
-        first = usage = None
+        first = usage = version = None
         finished = False
         for line in response:
             if not line.startswith(b"data: "):
@@ -41,9 +41,14 @@ def measure(port, payload, timeout):
                 count = usage["completion_tokens"]
                 if type(count) is not int or count < 0 or (count and first is None):
                     break
-                return dict(latency_ms=(received - start) * 1000, completion_tokens=count,
+                return dict(latency_ms=(received - start) * 1000, completion_tokens=count, version=version,
                             ttft_ms=(first - start) * 1000 if count else None)
             chunk = json.loads(line[6:])
+            if not isinstance(chunk, dict):
+                return dict(error="invalid_stream")
+            version = chunk.get("system_fingerprint")
+            if version is not None and not isinstance(version, str):
+                return dict(error="invalid_stream")
             if chunk["choices"]:
                 if first is None:
                     first = received
@@ -91,6 +96,7 @@ def summarize(rows, elapsed):
     tokens = sum(row["completion_tokens"] for row in ok)
     return dict(requests=len(rows), succeeded=len(ok), failed=len(rows)-len(ok),
                 errors=dict(Counter(r["error"] for r in rows if "error" in r)),
+                versions=dict(Counter(r["version"] for r in ok if r.get("version"))),
                 elapsed_seconds=elapsed, requests_per_second=len(ok)/elapsed,
                 completion_tokens=tokens, tokens_per_second=tokens/elapsed,
                 latency_ms=distribution(r["latency_ms"] for r in ok),

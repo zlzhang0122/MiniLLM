@@ -105,6 +105,10 @@ def schema(parser):
             prop.update(type="array", items={"type": kind}, minItems=1)
         if action.type is positive:
             prop.get("items", prop)["minimum"] = 1
+        if action.dest == "canary_percent":
+            prop["maximum"] = 99
+        if action.dest == "canary_samples":
+            prop["maximum"] = 10000
         if action.dest == "warmup":
             prop["minimum"] = 0
         if action.dest in ("max_running", "offset"):
@@ -427,6 +431,9 @@ def build():
             registry_option(cmd)
             cmd.add_argument("--model", required=True, help="本地模型目录或 @版本名/别名")
             cmd.add_argument("--follow-active", action="store_true", help="跟随 @active，试推理成功后热切换")
+            cmd.add_argument("--canary-percent", type=positive, help="跟随激活版本时分配给候选的流量百分比，1 到 99")
+            cmd.add_argument("--canary-samples", type=positive, help="全量切换前的候选成功请求数，默认 20")
+            cmd.add_argument("--canary-max-p95-ms", type=positive, help="候选推理 P95 延迟上限（毫秒）")
             cmd.add_argument("--max-num-seqs", type=positive, default=16, help="同时运行的序列上限")
             cmd.add_argument("--max-num-batched-tokens", type=positive, default=4096, help="每步 token 预算")
             cmd.add_argument("--max-requests", type=positive, default=64, help="运行和等待的请求总上限")

@@ -78,6 +78,15 @@ def start(args):
                 max_num_seqs=args.max_num_seqs, max_requests=args.max_requests,
                 max_num_batched_tokens=args.max_num_batched_tokens,
                 jobs_dir=str(Path(args.jobs_dir).resolve()))
+    if args.canary_percent is not None:
+        if not args.follow_active or args.canary_percent > 99:
+            raise ValueError("灰度需要 --follow-active 和 1 到 99 的 --canary-percent")
+        if args.canary_samples and args.canary_samples > 10000:
+            raise ValueError("灰度样本数最多 10000")
+        spec["canary"] = dict(percent=args.canary_percent, samples=args.canary_samples or 20,
+                              max_p95_ms=args.canary_max_p95_ms)
+    elif args.canary_samples or args.canary_max_p95_ms:
+        raise ValueError("灰度参数需要 --canary-percent")
     if args.follow_active:
         spec["registry"] = str(Path(args.registry).resolve())
     folder.mkdir(parents=True, exist_ok=True)
@@ -93,7 +102,12 @@ def start(args):
                 # A concurrent status reader can hold a short shared lock.
                 fcntl.flock(worker, fcntl.LOCK_EX)
             (folder / "stop").unlink(missing_ok=True)
-            state = publish(folder, dict(name=args.name, config=spec, status="starting"))
+            state = dict(name=args.name, config=spec, status="starting")
+            if "canary" in spec and (folder / "status.json").is_file():
+                old = read(folder)
+                if old.get("config", {}).get("registry") == spec["registry"] and old.get("deployment"):
+                    state["deployment"] = old["deployment"]
+            publish(folder, state)
             try:
                 with (folder / "worker.log").open("ab") as log:
                     proc = subprocess.Popen(

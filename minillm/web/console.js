@@ -13,7 +13,7 @@ const labels = {
   running:"运行中",succeeded:"已完成",failed:"失败",queued:"排队中",paused:"已暂停",pausing:"暂停中",pending:"等待中",
   cancelled:"已取消",skipped:"已跳过",rejected:"未达标",interrupted:"已中断",starting:"启动中",
   stopping:"停止中",stopped:"已停止",active:"已激活",reserved:"已预约",free:"空闲",ready:"就绪",
-  registering:"注册中",evaluating:"评测中",activating:"激活中",loading:"加载中",draining:"切换中"
+  registering:"注册中",evaluating:"评测中",activating:"激活中",loading:"加载中",draining:"切换中",canary:"灰度中",rolled_back:"已回退"
 };
 const actions = {job_pause:"暂停",job_resume:"恢复",job_cancel:"取消",model_activate:"激活",model_rollback:"回滚"};
 let token = "", page = "overview", data, automatic = true, busy = false, pending = null, epoch = 0;
@@ -105,7 +105,12 @@ function overview(job,metrics){
     card("GPU 预约",`${used} / ${r.gpus.length}`,r.quota?`租户占用 ${r.quota.reserved_gpus} / ${r.quota.max_gpus}`:`${r.cpu_threads??"—"} 个 CPU 线程`)+
     card("注册版本",models.length,active?`当前版本 ${active.name}`:"暂无激活版本");
   const devices = r.gpus.map(g=>`<div class="item"><div>${esc(g.device)} · ${esc(g.name)}<p>${fmt(g.total_memory_bytes/1073741824,1)} GiB</p></div>${badge(g.reserved?"reserved":"free")}</div>`).join("");
-  const servers = services.map(s=>`<div class="item"><div>${esc(s.name)}<p>${s.deployment?esc(s.deployment.version)+" · "+esc(labels[s.deployment.status]??s.deployment.status):"固定版本"}</p></div>${badge(s.status)}</div>`).join("");
+  const servers = services.map(s=>{
+    const d=s.deployment, c=d?.canary;
+    const details=c?`<p>候选 ${esc(c.candidate)} · ${esc(c.percent)}% · 成功 ${esc(c.succeeded)}/${esc(c.samples)}</p>
+      <p>错误 ${esc(c.errors)} · P95 ${fmt(c.p95_ms,1)} ms</p>`:"";
+    return `<div class="item"><div>${esc(s.name)}<p>${d?esc(d.version)+" · "+esc(labels[d.status]??d.status):"固定版本"}</p>${details}</div>${badge(s.status)}</div>`;
+  }).join("");
   return `<div class="cards">${cards}</div><div class="split">${training(job,metrics)}
     <div class="stack">${panel("计算资源",devices||empty("未检测到可见 GPU"),`<small>CPU · ${esc(r.cpu_threads)} 线程</small>`)}
     ${panel("推理服务",servers||empty("暂无常驻推理服务"))}</div></div>`+

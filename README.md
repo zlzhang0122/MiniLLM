@@ -175,6 +175,33 @@ Agent 应确认状态为 `ready` 且 `version` 与预期版本一致。
 服务不会修改共享注册表。需要全局回退时，可在确认上一个版本可用后执行
 `minillm model rollback --registry outputs/registry.sqlite --json`。
 
+### 灰度发布与自动回退
+
+在已有稳定激活版本时启动以下服务。首次启动直接使用当前激活版本，后续注册表变化才会触发灰度。
+不传 `--canary-percent` 时保留原来的直接热切换行为。灰度期间需同时容纳两套模型和 KV 缓存。
+
+```bash
+minillm service start --name canary-chat --model @active --follow-active \
+  --registry outputs/registry.sqlite --canary-percent 10 --canary-samples 20 \
+  --canary-max-p95-ms 2000 --json
+minillm service status --name canary-chat --json
+```
+
+- `--canary-percent` 取 1 到 99，按服务收到的请求顺序累计分流。示例每 10 个请求中第 10 个交给候选模型。
+  单次请求包括整个 SSE 流都由同一个版本处理。新旧版本共用 `--max-requests` 总上限。
+- 候选模型预热成功后，`data.deployment.status` 变为 `canary`。`version` 表示稳定版，`target` 表示候选版。
+  `data.deployment.canary` 和 `GET /health` 的 `canary` 字段提供候选请求数、在途数、成功数、错误数和 P95。
+  控制台的推理服务区域也显示灰度进度。响应的 `system_fingerprint` 标明实际版本，压测报告按档位在
+  `versions` 中汇总各版本成功请求数。
+- `--canary-samples` 默认为 20，最多 10000。达到指定成功样本数后检查 P95，并再次确认注册表目标。
+  通过后自动切换全部新请求，旧版处理完在途请求后释放。流量不足时继续等待，不会按时间自动放量。
+- 首次候选内部推理错误立即停止分配新流量。可选的 `--canary-max-p95-ms` 在样本收齐后生效，
+  统计从进入服务队列到模型生成结束的时长，包含排队，不包含网络传输。参数错误、队列拒绝及取消不计入有效样本。
+  发生错误或超过延迟上限时服务回退到稳定版，状态为 `rolled_back`，原因见 `error`。
+- 回退仅作用于当前服务，注册表和其他服务保持原状。沿用相同服务名、状态目录、注册表和灰度模式重启时，
+  服务会保留稳定版本及已回退的目标。未完成的灰度重新计数。要重试已回退的版本，先让服务观察到注册表切换到
+  稳定版，再重新激活候选。全量切换完成后停止该轮监测，后续可用 `model rollback` 发起版本回退。
+
 ### 注册数据集并追溯训练版本
 
 用 `dataset register` 将训练文件或数据目录复制到本地，版本名不能覆盖。注册和查询命令使用裸名称，

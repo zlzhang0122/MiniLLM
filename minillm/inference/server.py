@@ -127,6 +127,8 @@ class Handler(BaseHTTPRequestHandler):
         request = self.server.deployment.submit(rid, params, lambda qwen: prompt_for(body, chat, qwen))
         if request is None:
             return self.error(503, "推理队列已满，请稍后重试", "server_busy")
+        if request.version:
+            meta["system_fingerprint"] = request.version
         try:
             result = request.receive()
             prompt_tokens = request.prompt_tokens

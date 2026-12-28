@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .. import registry, services
 from .batching import Batcher
+from .canary import Canary
 from .engine import LLMEngine
 
 
@@ -41,10 +42,15 @@ class Deployment:
         self.stop = threading.Event()
         self.draining = None
         self.watcher = None
-        self.version = target(self.spec["registry"]) if "registry" in self.spec else None
+        self.trial = None
+        previous = state.get("deployment", {}) if "canary" in self.spec else {}
+        self.blocked = previous.get("target") if previous.get("status") == "rolled_back" else None
+        self.version = previous.get("version")
+        if not self.version and "registry" in self.spec:
+            self.version = target(self.spec["registry"])
         engine = load(self.spec, device, self.version)
         self.batcher = Batcher(engine, self.spec["max_requests"])
-        if self.version:
+        if self.version and not previous:
             state["deployment"] = dict(status="ready", version=self.version, target=self.version)
 
     def start(self):
@@ -56,28 +62,45 @@ class Deployment:
         self.stop.set()
         if self.watcher:
             self.watcher.join()
+        if self.trial:
+            self.trial.batcher.close()
         self.batcher.close()
 
     def health(self):
         with self.lock:
             result = self.batcher.health()
-            if self.draining:
-                previous = self.draining.health()
+            other = self.trial.batcher if self.trial else self.draining
+            if other:
+                previous = other.health()
                 for key in ("running", "queued"):
                     result[key] += previous[key]
                 result["busy"] |= previous["busy"]
             if self.version:
                 result["version"] = self.version
+                if self.trial:
+                    result["canary"] = self.trial.summary()
+                elif self.blocked:
+                    result["rolled_back"] = self.blocked
             return result
 
     def submit(self, rid, params, prompt_for):
         with self.lock:
-            if self.draining:
-                stats = self.health()
-                if stats["running"] + stats["queued"] >= self.spec["max_requests"]:
+            other = self.trial.batcher if self.trial else self.draining
+            if other:
+                stats, extra = self.batcher.health(), other.health()
+                if sum(s["running"] + s["queued"] for s in (stats, extra)) >= self.spec["max_requests"]:
                     return None
-            prompt = prompt_for(self.batcher.engine.runner.qwen)
-            return self.batcher.submit(rid, prompt, params)
+            if self.trial and self.trial.select():
+                prompt = prompt_for(self.trial.batcher.engine.runner.qwen)
+                request = self.trial.submit(rid, prompt, params)
+                version = self.trial.name
+            else:
+                prompt = prompt_for(self.batcher.engine.runner.qwen)
+                request = self.batcher.submit(rid, prompt, params)
+                version = self.version
+            if request:
+                request.version = version
+            return request
 
     def report(self, status, name, **extra):
         info = dict(status=status, version=self.version, target=name, **extra)
@@ -85,10 +108,51 @@ class Deployment:
             self.state["deployment"] = info
             services.publish(self.folder, self.state)
 
+    def drain(self, name, status="draining", **extra):
+        try:
+            self.report(status, name, **extra)
+        finally:
+            self.draining.close()
+            with self.lock:
+                self.draining = None
+
+    def observe(self, name):
+        trial = self.trial
+        with self.lock:
+            metrics = trial.summary()
+        if name == trial.name and not metrics["reason"] and metrics["succeeded"] < metrics["samples"]:
+            self.report("canary", name, canary=metrics)
+            return
+        with registry.database(self.spec["registry"]) as db:
+            if self.stop.is_set() or registry.active(db) != name:
+                return
+            with self.lock:
+                self.trial = None
+                if name == trial.name and not trial.reason:
+                    self.draining, self.batcher = self.batcher, trial.batcher
+                    self.version = name
+                else:
+                    self.draining = trial.batcher
+                    if name == trial.name:
+                        self.blocked = name
+        if self.blocked:
+            self.drain(name, "rolled_back", canary=metrics, error=trial.reason)
+            self.report("rolled_back", name, canary=trial.summary(), error=trial.reason)
+        else:
+            self.drain(name, canary=metrics)
+            if name == self.version:
+                self.report("ready", name, canary=metrics)
+
     def refresh(self):
         name = None
         try:
             name = target(self.spec["registry"])
+            if name == self.blocked:
+                return
+            self.blocked = None
+            if self.trial:
+                self.observe(name)
+                return
             if name != self.version:
                 self.report("loading", name)
                 engine = load(self.spec, self.device, name)
@@ -98,16 +162,19 @@ class Deployment:
                         return
                     with self.lock:
                         new = Batcher(engine, self.spec["max_requests"])
+                        if "canary" in self.spec:
+                            self.trial = Canary(name, new, self.spec["canary"], self.lock)
+                            self.report("canary", name, canary=self.trial.summary())
+                            return
                         self.draining, self.batcher = self.batcher, new
                         self.version = name
-                try:
-                    self.report("draining", name)
-                finally:
-                    self.draining.close()
-                    with self.lock:
-                        self.draining = None
-            self.report("ready", name)
+                self.drain(name)
+            if self.state["deployment"]["status"] != "ready":
+                self.report("ready", name)
         except Exception as exc:
+            # A transient registry read failure must not erase a recorded rollback.
+            if self.blocked:
+                return
             self.report("failed", name, error=str(exc))
 
     def _watch(self):
