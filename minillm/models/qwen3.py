@@ -26,8 +26,9 @@ class Qwen3(nn.Module):
         self.context_length = model.config.max_position_embeddings
 
     def prompt(self, question):
+        messages = question if isinstance(question, list) else [{"role": "user", "content": question}]
         return self.tokenizer.apply_chat_template(
-            [{"role": "user", "content": question}], add_generation_prompt=True,
+            messages, add_generation_prompt=True,
             enable_thinking=False, tokenize=True)
 
     def example(self, record, sft):

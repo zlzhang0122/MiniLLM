@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import LLM, jobs, qwen_jobs, registry, resources
+from . import LLM, jobs, qwen_jobs, registry, resources, services
 from .models.registry import MODELS
 from .evaluation.runner import evaluate
 
@@ -276,6 +276,24 @@ def build():
         else:
             cmd.add_argument("--prompt", required=True, help="输入文本")
         cmd.add_argument("--max-tokens", type=positive, default=64, help="每条生成长度上限")
+    for verb, description, handler in [
+        ("start", "启动本机常驻推理服务，返回状态和 API 地址", services.start),
+        ("list", "列出本机推理服务", services.list_services),
+        ("status", "查看服务进程状态和 API 地址", services.status),
+        ("stop", "请求停止服务并释放模型", services.stop),
+    ]:
+        cmd = register(f"service {verb}", description, handler)
+        cmd.add_argument("--services-dir", default="outputs/services", help="服务状态和日志根目录")
+        if verb != "list":
+            cmd.add_argument("--name", required=True, help="服务名，同时作为 API 模型 ID")
+        if verb in ("start", "stop"):
+            cmd.add_argument("--timeout", type=positive, default=30, help="等待状态变化的秒数，超时后可查询状态")
+        if verb == "start":
+            registry_option(cmd)
+            cmd.add_argument("--model", required=True, help="本地模型目录或 @版本名/别名")
+            cmd.add_argument("--port", type=int, default=0, help="本机端口，0 表示自动分配")
+            cmd.add_argument("--device", default="cpu", help="cpu、auto、cuda 或 cuda:N")
+            cmd.add_argument("--jobs-dir", default="outputs/jobs", help="与训练任务共享 GPU 预约的目录")
     discover = verbs.add_parser("commands", help="列出所有操作")
     discover.add_argument("--json", action="store_true")
     discover.set_defaults(handler=lambda _: {name: p.description for name, p in commands.items()})

@@ -40,6 +40,7 @@ class LLMEngine:
         if params.seed is not None:
             generator = torch.Generator(device=self.runner.device).manual_seed(params.seed)
         self.scheduler.add(Sequence(request_id, ids, params, limit, generator))
+        return len(ids)
 
     def abort_request(self, request_id):
         return self.scheduler.remove(request_id)

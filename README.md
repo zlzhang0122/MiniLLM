@@ -74,6 +74,40 @@ JSON
   相对路径以服务进程的工作目录为准，建议显式传入模型、数据、任务目录和注册表的绝对路径。
   工具列表只限制操作类型，文件访问权限由宿主环境控制。仅连接受信任的本地客户端。
 
+### 常驻推理服务
+
+用本地 MiniLLM、Qwen3 模型目录或已注册的 `@版本名` 启动服务。下例假设注册表已有激活版本。
+启动时解析一次别名。切换注册表版本后，需要停止并重新启动服务才能加载新版本。
+
+```bash
+minillm service start --name chat --model @active --port 8080 --json
+minillm service status --name chat --json
+minillm service list --json
+curl http://127.0.0.1:8080/health
+curl http://127.0.0.1:8080/v1/models
+curl -N http://127.0.0.1:8080/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"chat","messages":[{"role":"user","content":"什么是 Flink？"}],"max_tokens":64,"stream":true}'
+minillm service stop --name chat --json
+```
+
+JSON 和 MCP 工具为 `service_start`、`service_status`、`service_list`、`service_stop`。
+省略端口时由系统分配。等待 `data.status` 为 `running` 后，将返回的 `base_url` 作为 OpenAI 兼容客户端的
+API 根地址，`name` 作为模型 ID。用 `health_url` 检查 HTTP 响应和忙闲状态。服务只监听
+`127.0.0.1`，无身份验证，仅适用于受信任的本机环境。
+
+- `POST /v1/chat/completions` 接受文本消息数组 `messages`，支持 system、user 和 assistant，最后一条须为 user。
+  Qwen3 使用原生对话模板，字节模型将多轮历史拼为带角色标记的文本。
+  `POST /v1/completions` 接受单个字符串 `prompt`。两者支持 `stream`、`max_tokens`、`temperature`、
+  `top_p`、`seed`、`frequency_penalty` 和 `presence_penalty`。流式输出使用 SSE，以 `[DONE]` 结束。
+  暂不支持工具调用或多模态内容。每个服务同时处理一个生成请求，忙时返回 503。
+- 同名同配置重复启动返回已有服务。启动和停止默认最多等待 30 秒，可用 `--timeout` 调整。
+  若仍为 `starting` 或 `stopping`，继续查询状态。停止时等待正在处理的请求结束。
+  `failed` 时查看 `error` 和 `outputs/services/<服务名>/worker.log`，进程异常退出时状态为 `interrupted`。
+  所有服务命令可通过 `--services-dir` 指定相同的状态根目录。
+- 默认使用 CPU。指定 `--device cuda` 或 `cuda:N` 时，服务与相同 `--jobs-dir` 下的训练任务共享 GPU 预约。
+  等待设备时保持 `starting`，运行期间独占预约，停止后释放。
+
 ### 从训练计划到推理
 
 下面复用示例训练文件。预训练只接受单个 TXT 或含 text 的 JSONL。微调和蒸馏读取单个
