@@ -51,6 +51,11 @@ def read_status(folder):
             state = json.loads(path.read_text(encoding="utf-8"))
             if state["status"] in ("running", "queued"):
                 return dict(state, status="interrupted")
+    if state.get("workflow", {}).get("status") in ("registering", "evaluating", "activating"):
+        if not dispatch.alive(folder):
+            state = json.loads(path.read_text(encoding="utf-8"))
+            if state["workflow"]["status"] in ("registering", "evaluating", "activating"):
+                state["workflow"]["status"] = "interrupted"
     return state
 
 
@@ -322,7 +327,10 @@ def run(folder, external=None):
             check_cancel(folder)
             (folder / "model.tmp").rename(folder / "model")
             state.pop("pid", None)
-            return transition(folder, dict(state, status="succeeded", loss=loss, model=str(folder / "model")))
+            state.update(status="succeeded", loss=loss, model=str(folder / "model"))
+            if "workflow" in spec:
+                state["workflow"] = dict(status="registering")
+            transition(folder, state)
     except Paused:
         with (folder / "publish.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -344,11 +352,19 @@ def run(folder, external=None):
         if not external:
             dispatch.remove(folder)
 
+    if "workflow" in spec:
+        from .workflow import finish
+        finish(folder, state)
+    return state
 
-def submit(args, *, external=None):
+
+def submit(args, *, external=None, workflow=None):
     folder = job_dir(args.jobs_dir, args.job_id)
     build_plan = qwen_jobs.plan if getattr(args, "backend", None) == "qwen3" else plan
     spec, files = build_plan(args, folder)
+    if workflow:
+        spec["workflow"] = workflow
+        files["workflow-suite.yaml"] = Path(workflow["suite"])
     spec["priority"] = args.priority
     state = dict(plan=spec, plan_hash=plan_digest(spec))
     if args.plan_hash is not None and args.plan_hash != state["plan_hash"]:

@@ -15,13 +15,14 @@ def assess_local(reference, path, cases, limit):
     return dict(model=reference, path=path, api_review=api_review(result["examples"]), **result)
 
 
-def evaluate(args):
+def evaluate(args, *, source=None):
     if args.promote and (not args.model.startswith("@") or args.model in ("@", "@active")):
         raise ValueError("达标激活需要 @候选版本或 @别名")
     output = Path(args.output) if args.output is not None else None
     if output and output.exists():
         raise ValueError("评测报告已存在，请使用新文件名")
-    source = Path(args.suite).read_bytes()
+    if source is None:
+        source = Path(args.suite).read_bytes()
     suite = parse_suite(source)
     report = dict(suite=str(Path(args.suite).resolve()), suite_sha256=hashlib.sha256(source).hexdigest(),
                   max_new_tokens=args.max_tokens, thresholds=suite["thresholds"])

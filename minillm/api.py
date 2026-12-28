@@ -8,16 +8,18 @@ import time
 import uuid
 from pathlib import Path
 
-from . import cli
+from . import cli, jobs
 
 READ = {"plugin_list", "resource_list", "queue_list", "job_list", "job_status",
         "job_metrics", "job_logs", "job_diagnose", "service_list", "service_status"}
-SUBMIT = {"train_submit", "distill_submit", "qwen3_submit"}
-TRAIN = READ | SUBMIT | {"job_resume", "job_pause", "job_cancel", "dataset_validate"}
+TRAINING = {"train_submit", "distill_submit", "qwen3_submit"}
+TRAIN = READ | TRAINING | {"job_resume", "job_pause", "job_cancel", "dataset_validate"}
+SUBMIT = TRAINING | {"workflow_submit"}
 ROLES = {"viewer": READ, "trainer": TRAIN,
-         "operator": TRAIN | {"queue_configure", "queue_priority", "service_start", "service_stop"}}
+         "operator": TRAIN | {"workflow_submit", "queue_configure", "queue_priority", "service_start", "service_stop"}}
 HIDDEN = {"jobs_dir", "services_dir", "datasets_dir", "registry", "output", "wait", "port", "priority"}
-ALIASES = {"model": "models", "teacher": "models", "dataset": "datasets", "config": "configs"}
+ALIASES = {"model": "models", "teacher": "models", "dataset": "datasets", "config": "configs",
+           "recipe": "recipes"}
 
 
 class Gateway:
@@ -39,6 +41,7 @@ class Gateway:
         self.aliases = {key: policy.get(group, {}) for key, group in ALIASES.items()}
         _, commands = cli.build()
         self.commands = {k.replace(" ", "_"): v for k, v in commands.items()}
+        self.commands["workflow_submit"].set_defaults(max_world_size=self.max_world_size)
         self.catalog = {}
         for tool in cli.tool_catalog(commands):
             name = tool["name"]
@@ -56,7 +59,8 @@ class Gateway:
             if any(not self.aliases[key] for key in self.aliases.keys() & props.keys()):
                 continue
             if name in SUBMIT:
-                props["world_size"]["maximum"] = self.max_world_size
+                if "world_size" in props:
+                    props["world_size"]["maximum"] = self.max_world_size
                 schema["anyOf"] = [{"required": ["dry_run"], "properties": {"dry_run": {"const": True}}},
                                    {"required": ["plan_hash"]}]
             self.catalog[name] = tool
@@ -87,6 +91,14 @@ class Gateway:
             if key in local:
                 args[key] = str(self.root / key.removesuffix("_dir"))
         return {"name": name, "arguments": args}
+
+    def execute(self, request, role):
+        args = cli.parse_tool(self.commands, request)
+        if request["name"] == "job_resume" and role != "operator":
+            folder = jobs.job_dir(args.jobs_dir, args.job_id)
+            if "workflow" in jobs.read_status(folder)["plan"]:
+                raise PermissionError("仅 operator 可恢复工作流")
+        return args.handler(args)
 
     def audit(self, event, status):
         with (self.root / "audit.jsonl").open("a", encoding="utf-8") as log:
@@ -148,7 +160,9 @@ def create_app(policy, root):
             return error(400, "无效请求，请检查参数、别名与计划摘要")
         gateway.audit(event, "accepted")
         try:
-            data = await run_in_threadpool(cli.invoke, gateway.commands, prepared)
+            data = await run_in_threadpool(gateway.execute, prepared, role)
+        except PermissionError:
+            return error(403, "无权执行此操作")
         except (ValueError, FileNotFoundError, OverflowError) as exc:
             return error(400, str(exc))
         except Exception:

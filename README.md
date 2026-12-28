@@ -150,6 +150,47 @@ minillm qwen3 evaluate --model /models/Qwen3-0.6B --dataset @flink-data-v1 --jso
 - JSON 和 MCP 工具为 `dataset_register`、`dataset_list`、`dataset_verify`、`dataset_diff`、
   `dataset_lineage` 和 `dataset_validate`。
 
+### Agent 自动化训练工作流
+
+一次提交即可排队训练、按任务名注册模型版本、评测并按策略决定是否激活。
+[示例配方](configs/workflows/demo.yaml) 默认在 CPU 上微调，只评测候选模型。路径相对于命令启动目录。
+在仓库根目录运行以下命令，使用独立的演示注册表。
+
+```bash
+minillm workflow submit --recipe configs/workflows/demo.yaml --job-id flow-demo \
+  --registry outputs/flow-demo.sqlite --dry-run --json
+minillm workflow submit --recipe configs/workflows/demo.yaml --job-id flow-demo \
+  --registry outputs/flow-demo.sqlite --wait --json
+minillm job status --job-id flow-demo --json
+```
+
+Agent 可通过 JSON 或 MCP 调用 `workflow_submit`，先传 `dry_run: true` 查看计划，
+再用 `plan_hash` 携带预览摘要正式提交。摘要包含训练输入、注册表、题集内容摘要、评测参数和基线版本。
+默认后台执行。用 `job_status` 轮询，训练阶段仍支持 `job_pause`、`job_resume` 和 `job_cancel`。
+
+```json
+{"name":"workflow_submit","arguments":{"job_id":"flow-demo","recipe":"configs/workflows/demo.yaml","registry":"outputs/flow-demo.sqlite","dry_run":true}}
+```
+
+配方中的 `training.name` 支持 `train_submit`、`distill_submit`、`qwen3_submit`。
+`training.arguments` 使用相应工具的参数，由工作流统一指定任务名、任务目录、注册表、等待方式与计划校验参数。
+`suite` 指向评测 YAML，`max_tokens` 默认为 64。提交时复制题集，暂停后恢复使用原快照。
+
+| mode | 评测和发布行为 |
+| --- | --- |
+| evaluate（默认） | 评测新版本，保留当前激活版本。首次训练可用 |
+| compare | 与计划中固定的已激活版本对比，返回门槛判断，保留当前激活版本 |
+| promote | 与固定基线对比，报告写入成功且全部达标后尝试激活。若当前基线已变，拒绝切换 |
+
+- `data.status` 表示训练状态。训练成功后继续检查 `data.workflow.status`。
+  registering、evaluating、activating 表示后续步骤仍在进行，succeeded 表示流程完成。
+  只有 `data.workflow.activated` 给出版本名时才表示本次已激活。常驻推理服务需重启才能加载新版本。
+- rejected 表示未通过门槛。failed 表示某个步骤出错，可查看 failed_stage 和 error。
+  interrupted 表示后续步骤中断，请检查注册表和报告。训练产物与已注册的候选版本会保留。
+  评测报告位于任务目录的 `evaluation.json`。重复提交相同计划返回已有状态，不重复训练或发布。
+- 只向受信任且有注册及发布权限的本地客户端开放 `workflow_submit` 和工作流续训权限。
+  远程 API 仅允许 operator 提交服务端配置的配方，详见[远程指南](docs/remote.md)。
+
 ### 从训练计划到推理
 
 下面复用示例训练文件。预训练只接受单个 TXT 或含 text 的 JSONL。微调和蒸馏读取单个

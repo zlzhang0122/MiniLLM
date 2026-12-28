@@ -1,0 +1,10 @@
+training:
+  name: train_submit
+  arguments:
+    model: configs/model/mini.yaml
+    dataset: data/sft/demo.jsonl
+    lora: true
+    device: cpu
+suite: configs/evaluation/flink.yaml
+mode: evaluate
+max_tokens: 16

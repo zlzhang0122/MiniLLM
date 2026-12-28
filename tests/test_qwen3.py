@@ -60,6 +60,29 @@ class QwenTests(unittest.TestCase):
                              num_key_value_heads=1, sliding_window=None, eos_token_id=1, bos_token_id=2)
         Qwen3ForCausalLM(config).save_pretrained(base)
 
+    def test_agent_workflow(self):
+        from minillm import cli
+
+        data = self.root / "dataset"
+        (data / "sft").mkdir(parents=True)
+        for split in ("train", "validation", "test"):
+            name = f"sft/{split}.jsonl"
+            (data / name).write_text((DATA / name).read_text().splitlines()[0])
+        cfg = yaml.safe_load(Path("configs/training/qwen3.yaml").read_text())
+        config = self.root / "config.yaml"
+        cfg.update(threads=1, max_new_tokens=2)
+        config.write_text(yaml.safe_dump(cfg))
+        recipe = self.root / "workflow.yaml"
+        values = dict(config=str(config), model=str(self.base), dataset=str(data), device="cpu")
+        recipe.write_text(yaml.safe_dump(dict(training=dict(name="qwen3_submit", arguments=values),
+                                              suite="configs/evaluation/flink.yaml", max_tokens=1)))
+        args = cli.build()[0].parse_args(["workflow", "submit", "--job-id", "qwen", "--recipe", str(recipe),
+                                         "--jobs-dir", str(self.root / "jobs"), "--wait",
+                                         "--registry", str(self.root / "registry.sqlite")])
+        state = args.handler(args)
+        self.assertEqual(state["workflow"]["status"], "succeeded", state["workflow"])
+        self.assertTrue(Path(state["workflow"]["report"]).is_file())
+
     def test_agent_job(self):
         self.check_agent_job(1)
 

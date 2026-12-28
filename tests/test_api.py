@@ -30,6 +30,7 @@ class ApiTests(unittest.TestCase):
         data.write_text('{"prompt":"q","response":"a"}')
         self.policy = dict(users={role: dict(role=role, sha256=hashlib.sha256((role*8).encode()).hexdigest())
                                   for role in api.ROLES},
+                           recipes={"demo": str(self.root / "workflow.json")},
                            models={"mini": str(self.config)}, datasets={"demo": str(data)})
         self.client = TestClient(api.create_app(self.policy, self.root))
         self.addCleanup(self.client.close)
@@ -70,6 +71,33 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn("viewer"*8, log)
         self.assertNotIn(str(self.config), log)
         self.assertIn(403, [json.loads(line)["status"] for line in log.splitlines()])
+
+    def test_workflow_policy(self):
+        self.login("trainer")
+        args = dict(job_id="flow", recipe="demo", dry_run=True)
+        self.call("workflow_submit", 403, **args)
+        self.login("operator")
+        self.call("workflow_submit", 400, **dict(args, recipe="/tmp/unknown"))
+        recipe = self.root / "workflow.json"
+        values = dict(model=str(self.config), dataset=self.policy["datasets"]["demo"], world_size=2)
+        training = dict(name="train_submit", arguments=values)
+        recipe.write_text(json.dumps(dict(training=training, suite="configs/evaluation/flink.yaml")))
+        self.call("workflow_submit", 400, **args)
+        values.update(world_size=1, pause_after=1)
+        recipe.write_text(json.dumps(dict(training=training, suite="configs/evaluation/flink.yaml")))
+        preview = self.call("workflow_submit", **args)
+        self.assertEqual(preview["plan"]["workflow"]["mode"], "evaluate")
+        args.update(dry_run=False)
+        self.call("workflow_submit", 400, **args)
+        self.call("workflow_submit", **args, plan_hash=preview["plan_hash"])
+        for _ in range(300):
+            state = self.call("job_status", job_id="flow")
+            if state["status"] not in ("running", "queued"):
+                break
+            time.sleep(0.1)
+        self.assertEqual(state["status"], "paused")
+        self.login("trainer")
+        self.call("job_resume", 403, job_id="flow")
 
     def test_training(self):
         self.login("trainer")

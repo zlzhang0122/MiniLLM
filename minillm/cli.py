@@ -130,6 +130,11 @@ def call_tool(commands):
 
 
 def invoke(commands, request):
+    args = parse_tool(commands, request)
+    return args.handler(args)
+
+
+def parse_tool(commands, request):
     if not isinstance(request, dict) or set(request) != {"name", "arguments"}:
         raise ValueError("请提供 name 和 arguments 两个字段")
     name, values = request["name"], request["arguments"]
@@ -160,8 +165,7 @@ def invoke(commands, request):
         else:
             # Bind even strings starting with '--' to their own option.
             argv.append(f"{option}={value}")
-    args = parser.parse_args(argv)
-    return args.handler(args)
+    return parser.parse_args(argv)
 
 
 def tool_catalog(commands):
@@ -309,6 +313,14 @@ def build():
         cmd.add_argument("--lr", type=float, default=0.003, help="正学习率")
         cmd.add_argument("--seed", type=int, default=42, help="随机种子")
         cmd.add_argument("--save-every", type=positive, default=100, help="每隔指定全局步数保存检查点")
+    from . import workflow
+    cmd = register("workflow submit", "按配方训练、注册、评测并可选达标激活", workflow.submit)
+    job_options(cmd)
+    registry_option(cmd)
+    cmd.add_argument("--recipe", required=True, help="工作流 YAML 配方文件")
+    cmd.add_argument("--dry-run", action="store_true", help="预览训练、评测与发布计划")
+    cmd.add_argument("--plan-hash", help="校验预览摘要")
+    cmd.add_argument("--wait", action="store_true", help="前台等待工作流完成")
     cmd = register("queue list", "查看并发上限、运行中的任务及排队顺序和等待原因", dispatch.show)
     cmd.add_argument("--jobs-dir", default="outputs/jobs", help="共享队列的任务根目录")
     cmd = register("queue configure", "设置同一任务目录的并发训练任务上限", dispatch.configure)

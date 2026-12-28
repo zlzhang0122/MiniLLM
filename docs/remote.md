@@ -35,7 +35,7 @@ Qwen3 需要同时配置 configs、models、datasets，并在调用时显式传�
 | --- | --- |
 | viewer | 查询插件、资源、队列、任务、指标、日志、诊断、服务状态 |
 | trainer | 继承 viewer，增加数据校验，训练、蒸馏、Qwen3 提交和暂停、恢复、取消 |
-| operator | 继承 trainer，增加并发上限、排队优先级以及推理服务启停 |
+| operator | 继承 trainer，增加并发上限、排队优先级、推理服务启停、工作流提交与恢复 |
 
 同一实例内所有用户共享任务、日志和服务，trainer 能控制其他用户的任务。不同信任域应使用独立的系统账号、
 目录和服务实例。管理 API 只监听 127.0.0.1，供受信任的团队内使用。推理服务有独立的本机端口，
@@ -47,6 +47,21 @@ Qwen3 需要同时配置 configs、models、datasets，并在调用时显式传�
 - 单次请求正文上限为 64 KiB。max_world_size 默认 1，限制每个远程提交的训练进程数。队列默认不限制并发，
   可在开放访问前执行 `minillm queue configure --jobs-dir outputs/api/jobs --max-running 1`。
   进程、内存、磁盘等硬性配额仍需由宿主环境设置。
+
+## 开放自动化工作流
+
+管理员可在策略顶层增加 `"recipes": {"demo": "configs/workflows/demo.yaml"}`，重启后 operator
+可以调用 `workflow_submit`。训练输入和题集来自服务端配方，路径以服务端启动目录为准。
+配方直接指定本地资源，独立于 models 和 datasets 别名，需由管理员审核并限制写权限。
+工作流使用服务端默认模型注册表，promote 模式可能切换该注册表的激活版本。
+max_world_size 同样约束配方内的训练进程数。未配置 recipes 时不提供提交工具。
+
+```json
+{"name":"workflow_submit","arguments":{"job_id":"flow-01","recipe":"demo","dry_run":true}}
+```
+
+将 dry_run 改为 false 并传入返回的 plan_hash 正式提交。使用 job_status 读取训练和工作流状态。
+trainer 可暂停或取消训练，恢复工作流任务需要 operator 权限。更多细节见[工作流说明](../README.md#agent-自动化训练工作流)。
 
 ## 从 Agent 提交任务
 
