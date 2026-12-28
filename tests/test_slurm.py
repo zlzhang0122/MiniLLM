@@ -18,18 +18,20 @@ class SlurmTests(unittest.TestCase):
     def test_preview(self):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            slurm.main("--nodes 2 --nproc-per-node 4 --partition gpu --dry-run distill "
+            slurm.main("--nodes 2 --nproc-per-node 4 --max-restarts 2 --partition gpu --dry-run distill "
                        "--device cuda --jobs-dir /shared --job-id demo --model m "
                        "--teacher t --dataset d".split())
         plan = json.loads(output.getvalue())
         self.assertEqual(plan["world_size"], 8)
+        self.assertEqual(plan["max_restarts"], 2)
+        self.assertIn('--max-restarts="$5"', plan["command"][plan["command"].index("-c") + 1])
         for flag in ["--nodes=2", "--ntasks=2", "--ntasks-per-node=1", "--gpus-per-node=4",
                      "--partition=gpu", "--kill-on-bad-exit=1"]:
             self.assertIn(flag, plan["command"])
         self.assertNotIn("--dry-run", plan["command"])
 
     def test_invalid(self):
-        for extra in ["--nodes 1", "--master-port 65536", "--jobs-dir relative", "--world-size 8"]:
+        for extra in ["--max-restarts -1", "--nodes 1", "--master-port 65536", "--jobs-dir relative", "--world-size 8"]:
             with self.subTest(extra=extra), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 slurm.launch_plan(("--nodes 2 --nproc-per-node 1 train --device cpu --jobs-dir /shared "
                                    "--job-id demo --model m --dataset d " + extra).split())
@@ -53,8 +55,8 @@ class SlurmTests(unittest.TestCase):
                         port = str(sock.getsockname()[1])
                 except PermissionError:
                     self.skipTest("需要本地通信权限")
-                _, plan = slurm.launch_plan(["--nodes", "2", "--nproc-per-node", "1", "--master-port",
-                                             port, action, "--device", "cpu", "--jobs-dir", tmp,
+                _, plan = slurm.launch_plan(["--nodes", "2", "--nproc-per-node", "1", "--max-restarts", "1",
+                                             "--master-port", port, action, "--device", "cpu", "--jobs-dir", tmp,
                                              "--job-id", "demo", *extra])
                 command = plan["command"]
                 self.assertFalse(any(arg.startswith("--gpus") for arg in command))

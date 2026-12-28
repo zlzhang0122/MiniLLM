@@ -249,4 +249,36 @@ python -m minillm.slurm --nodes 2 --nproc-per-node 2 --partition gpu \
   resume --device cuda --job-id slurm-demo --jobs-dir /shared/jobs
 ```
 
-蒸馏时把 train 换成 distill 并提供 `--teacher`。当前入口不自动重试失败任务。
+蒸馏时把 train 换成 distill 并提供 `--teacher`。
+
+## 分布式训练故障恢复
+
+固定规模训练可通过 `--max-restarts` 限制工作进程组的重启次数。默认 0，保持手动续训行为。
+以下示例在本机用两个 CPU 进程训练，每 10 步保存一次检查点，最多允许重启两次。
+
+```bash
+torchrun --standalone --nproc-per-node=2 --max-restarts=2 -m minillm.torchrun train \
+  --device cpu --job-id resilient-demo --jobs-dir outputs/jobs \
+  --model configs/model/mini.yaml --dataset data/sft/demo.jsonl --epochs 40 --save-every 10
+minillm job status --job-id resilient-demo --json
+minillm job logs --job-id resilient-demo --source events --json
+```
+
+多机直接运行 torchrun 时，在每台机器的 `-m minillm.torchrun` 之前加上相同的
+`--max-restarts=2 --rdzv-id=<本次启动的唯一标识>`，新启动请更换标识。
+使用 Slurm 入口时只需指定重启次数，启动器会为本次作业生成各节点共用的标识。
+
+```bash
+python -m minillm.slurm --nodes 2 --nproc-per-node 2 --max-restarts 2 \
+  train --device cuda --job-id resilient-ddp --jobs-dir /shared/jobs \
+  --model configs/model/mini.yaml --dataset data/sft/demo.jsonl --save-every 10
+```
+
+- 训练、蒸馏和手动 resume 均可启用。启动器存活且工作进程组重建成功时，按原计划、设备类型和进程布局恢复。
+  检查点会恢复模型、优化器、各进程随机数状态和数据进度，未提交的指标会被截断。
+  首次保存前若进程退出，自动恢复会从完整的输入快照重新训练。已有检查点损坏时拒绝加载。
+- 查看任务状态和事件日志中的 `elastic.run_id`、`restart_count`、`max_restarts`。
+  重启后的 `restored_step` 为恢复所用的全局步数，0 表示从头训练。
+  已暂停、已取消或成功的任务不会因工作进程重启而继续训练。
+- 此功能不负责替换故障主机或重新申请 Slurm 资源。启动器退出、分配被收回或重启次数耗尽后，
+  若有可用检查点，等待原进程组完全退出，再按上文的 resume 命令手动续训。

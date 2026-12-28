@@ -368,6 +368,8 @@ def submit(args, *, external=None, workflow=None):
         files["workflow-suite.yaml"] = Path(workflow["suite"])
     spec["priority"] = args.priority
     state = dict(plan=spec, plan_hash=plan_digest(spec))
+    if external and getattr(args, "elastic", None):
+        state["elastic"] = args.elastic
     if args.plan_hash is not None and args.plan_hash != state["plan_hash"]:
         raise ValueError("计划摘要不匹配，请重新预览")
     if args.dry_run:
@@ -398,17 +400,27 @@ def resume(args, *, external=None):
         with (folder / "publish.lock").open("a") as publish:
             fcntl.flock(publish, fcntl.LOCK_EX)
             state = json.loads((folder / "status.json").read_text(encoding="utf-8"))
+            session = getattr(args, "elastic", None) if external else None
+            automatic = session is not None and session["restart_count"] > 0
+            if automatic:
+                previous = state.get("elastic", {})
+                if (previous.get("run_id") != session["run_id"]
+                        or previous.get("max_restarts") != session["max_restarts"]
+                        or previous.get("restart_count", -1) >= session["restart_count"]):
+                    raise ValueError("拒绝接管其他 torchrun 启动或重复的重启轮次")
+                if state["status"] in ("paused", "cancelled", "succeeded"):
+                    return state
             # Owning worker.lock proves that any queued/running status is stale.
             if state["status"] not in ("paused", "failed", "queued", "running", "interrupted"):
                 raise ValueError("只能恢复暂停、失败或中断的任务")
-            entry = state.get("checkpoint")
-            if not entry:
+            entry = state.get("checkpoint", {})
+            if not entry and not automatic:
                 raise ValueError("任务没有可恢复的检查点")
             spec = state["plan"]
             if spec["directory"] != str(folder) or plan_digest(spec) != state["plan_hash"]:
                 raise ValueError("任务目录或训练计划已变化")
-            if (entry["file"] != f"checkpoint-{entry['global_step']}.pt"
-                    or file_digest(folder / entry["file"]) != entry["sha256"]):
+            if entry and (entry["file"] != f"checkpoint-{entry['global_step']}.pt"
+                          or file_digest(folder / entry["file"]) != entry["sha256"]):
                 raise ValueError("检查点摘要不匹配")
             if ("local_world_size" in spec) != bool(external):
                 raise ValueError("请使用与原任务相同的启动方式恢复训练")
@@ -417,12 +429,23 @@ def resume(args, *, external=None):
                 raise ValueError("恢复训练要求原节点布局和设备类型")
             devices = resources.training_devices(spec["device"], spec.get("local_world_size", spec["world_size"]))
             tenants.validate(folder.parent, devices, spec["world_size"])
-            if devices[0].split(":")[0] != entry["device_type"]:
+            if entry and devices[0].split(":")[0] != entry["device_type"]:
                 raise ValueError("恢复训练需要原设备类型")
+            if automatic and (folder / "cancel").exists():
+                state.pop("pid", None)
+                return transition(folder, dict(state, status="cancelled"))
             if (folder / "model").exists() or (folder / "cancel").exists():
                 raise ValueError("任务已导出模型或已请求取消")
+            if automatic and state.get("pausing") and entry:
+                state.pop("pid", None)
+                return transition(folder, dict(state, status="paused"))
+            if session:
+                state["elastic"] = dict(session, restored_step=entry.get("global_step", 0))
+            else:
+                state.pop("elastic", None)
             monitor.rewind(folder, entry)
-            (folder / "pause").unlink(missing_ok=True)
+            if not automatic:
+                (folder / "pause").unlink(missing_ok=True)
             (folder / "rendezvous").unlink(missing_ok=True)
             shutil.rmtree(folder / "model.tmp", ignore_errors=True)
             for key in ("error", "pid", "allocation", "pausing"):
@@ -430,7 +453,7 @@ def resume(args, *, external=None):
             fields = ("epoch", "step", "steps_per_epoch", "mean_loss", "stage", "global_step",
                       "total_steps", "loss", "lr", "time", "validation_loss", "skipped")
             state["progress"] = {key: entry[key] for key in fields if key in entry}
-            if entry["global_step"] == entry.get("total_steps"):
+            if entry and entry["global_step"] == entry.get("total_steps"):
                 state["progress"]["eta_seconds"] = 0
             state.pop("priority", None)
             state["resume_count"] = state.get("resume_count", 0) + 1

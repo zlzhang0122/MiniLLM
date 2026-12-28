@@ -48,19 +48,40 @@ def parse_args(argv=None):
     return args
 
 
+def elastic_session():
+    limit = int(os.environ.get("TORCHELASTIC_MAX_RESTARTS", 0))
+    if not limit:
+        return None
+    run_id = os.environ.get("TORCHELASTIC_RUN_ID")
+    count = int(os.environ.get("TORCHELASTIC_RESTART_COUNT", 0))
+    if not run_id or run_id == "none" or not 0 <= count <= limit:
+        raise ValueError("自动恢复需要有效的重启计数和本次启动独有的 --rdzv-id 或 --standalone")
+    return dict(run_id=run_id, restart_count=count, max_restarts=limit)
+
+
 def main():
     args = parse_args()
     args.world_size = int(os.environ.get("WORLD_SIZE", 1))
     args.local_world_size = int(os.environ.get("LOCAL_WORLD_SIZE", 1))
     if args.world_size < 2 or args.local_world_size < 1 or args.world_size % args.local_world_size:
-        parser.error("需要 torchrun 启动至少两个进程，各节点进程数相同")
+        raise ValueError("需要 torchrun 启动至少两个进程，各节点进程数相同")
+    args.elastic = elastic_session()
     folder = jobs.job_dir(args.jobs_dir, args.job_id)
     if args.device == "cuda":
         if torch.cuda.device_count() < args.local_world_size:
             raise ValueError("当前节点 GPU 数量不足")
         torch.cuda.set_device(int(os.environ["LOCAL_RANK"]))
     backend = "nccl" if args.device == "cuda" else "gloo"
-    dist.init_process_group(backend, timeout=timedelta(minutes=30))
+    timeout = timedelta(minutes=30)
+    if args.elastic:
+        # A launcher can keep its TCPStore alive across worker restarts. Never
+        # let a fresh process group discover addresses from a previous attempt.
+        store, rank, world = next(dist.rendezvous("env://", timeout=timeout))
+        prefix = f"minillm/{args.elastic['run_id']}/{args.elastic['restart_count']}"
+        dist.init_process_group(backend, store=dist.PrefixStore(prefix, store),
+                                rank=rank, world_size=world, timeout=timeout)
+    else:
+        dist.init_process_group(backend, timeout=timeout)
     try:
         # Release waiting peers even if rank zero fails validation or is cancelled during staging.
         signal = torch.zeros(33, dtype=torch.uint8, device=args.device)
@@ -73,7 +94,10 @@ def main():
 
         if dist.get_rank() == 0:
             try:
-                state = args.handler(args, external=start)
+                handler = args.handler
+                if args.elastic and args.elastic["restart_count"] and folder.exists():
+                    handler = jobs.resume
+                state = handler(args, external=start)
                 print(json.dumps(state, ensure_ascii=False))
             finally:
                 if not signal[0].item():

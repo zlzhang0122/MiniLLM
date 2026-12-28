@@ -11,7 +11,7 @@ python -m unittest discover -s tests
 ## 远程管理和多机训练
 
 [部署与调用指南](docs/remote.md) 介绍了带角色授权和审计的管理 API、[多租户隔离与资源配额](docs/remote.md#多租户与资源配额)、通过 SSH 转发提交任务、
-跨节点预览选址，以及通过 Slurm 一次启动多机训练和续训。也支持手动启动 torchrun。
+跨节点预览选址，以及通过 Slurm 一次启动多机训练和续训。也支持手动启动 torchrun 和[工作进程故障自动恢复](docs/remote.md#分布式训练故障恢复)。
 
 启动管理 API 后，打开[浏览器控制台](http://127.0.0.1:8090/) 即可查看训练曲线、GPU 预约、
 模型版本、实验排名和 DAG 依赖图。详见[控制台配置与权限](docs/remote.md#浏览器控制台)。

@@ -25,6 +25,8 @@ def event(folder, state):
     for key in ("error", "pid", "loss", "priority"):
         if key in state:
             row[key] = state[key]
+    if "elastic" in state:
+        row["elastic"] = state["elastic"]
     if "checkpoint" in state:
         row["checkpoint_step"] = state["checkpoint"]["global_step"]
     try:
