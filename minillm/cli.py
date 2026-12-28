@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import LLM, dispatch, jobs, qwen_jobs, registry, resources, services
+from . import LLM, dispatch, jobs, monitor, qwen_jobs, registry, resources, services
 from .data import catalog
 from .models.registry import MODELS
 from .evaluation.runner import evaluate
@@ -105,7 +105,7 @@ def schema(parser):
             prop.update(type="array", items={"type": kind}, minItems=1)
         if action.type is positive:
             prop["minimum"] = 1
-        if action.dest == "max_running":
+        if action.dest in ("max_running", "offset"):
             prop["minimum"] = 0
         if action.dest == "device":
             prop["pattern"] = resources.DEVICE_PATTERN
@@ -318,6 +318,24 @@ def build():
     cmd.add_argument("--jobs-dir", default="outputs/jobs", help="本地任务根目录")
     cmd = register("job status", "读取任务状态和产物路径",
                    lambda a: jobs.read_status(jobs.job_dir(a.jobs_dir, a.job_id)))
+    job_options(cmd)
+    def query(handler):
+        def run(args):
+            folder = jobs.job_dir(args.jobs_dir, args.job_id)
+            return handler(args, folder, jobs.read_status(folder))
+        return run
+
+    cmd = register("job metrics", "查看最近的训练指标并可导出损失曲线", query(monitor.metrics))
+    job_options(cmd)
+    cmd.add_argument("--limit", type=positive, default=100, help="最近的指标条数，最多 10000")
+    cmd.add_argument("--output", help="将返回窗口的训练损失曲线导出到新的 SVG 文件")
+    cmd = register("job logs", "查看任务日志或从字节偏移量继续读取", query(monitor.logs))
+    job_options(cmd)
+    cmd.add_argument("--source", choices=["events", "worker", "metrics"], default="events",
+                     help="状态变更、后台工作进程日志或逐步指标")
+    cmd.add_argument("--limit", type=positive, default=50, help="最多返回的行数，上限 1000")
+    cmd.add_argument("--offset", type=int, help="起始字节偏移，默认读取末尾，轮询传上次的 next_offset")
+    cmd = register("job diagnose", "查询排队原因、失败信息及恢复所需文件的完整性", query(monitor.diagnose))
     job_options(cmd)
     cmd = register("job pause", "请求在下一次更新后保存并暂停任务", jobs.pause)
     job_options(cmd)

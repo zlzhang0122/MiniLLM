@@ -285,7 +285,7 @@ def _train(model, report, out, resume, stop_after, open_writer, job):
                 report["step"] = step
                 pause = step == stop_after
                 if job:
-                    pause = job.update(stage, step, epoch + 1, position + 1, per_epoch, total / units)
+                    pause = job.update(log, position + 1, per_epoch, total / units, group_count)
                 if position + 1 == per_epoch:
                     total = units = 0
                 if pause or step % save_every == 0 or offset == steps:

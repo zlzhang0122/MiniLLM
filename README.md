@@ -189,6 +189,34 @@ minillm distill submit --job-id demo-student --teacher outputs/jobs/demo-chat/mo
   单条样本的训练仅验证流程。Qwen3 本地推理需安装 qwen3 可选依赖。
   Qwen3 LoRA 训练使用下文的 `qwen3 submit`，与字节模型共用任务管理命令。
 
+### 训练指标、日志和异常诊断
+
+对 MiniLLM 预训练、微调、蒸馏及 Qwen3 任务，可通过以下命令查看进度和导出损失曲线。
+
+```bash
+minillm job status --job-id demo-chat --json
+minillm job metrics --job-id demo-chat --limit 500 --output outputs/reports/demo-chat.svg --json
+minillm job logs --job-id demo-chat --source events --json
+minillm job logs --job-id demo-chat --source metrics --offset 0 --limit 20 --json
+minillm job diagnose --job-id demo-chat --json
+```
+
+- `job_metrics` 返回最近的 `history` 和最新指标 `latest`，默认 100 条，最多 10000 条。
+  可选的 `output` 必须是新 SVG 文件，横轴为全局更新步数，纵轴为单步训练损失 `loss`。
+  `mean_loss` 为本轮累计平均值，`lr` 为当前学习率。Qwen3 在验证步额外记录 `validation_loss`。
+  不同训练阶段的损失含义可能不同，请结合 `stage` 解读。
+- `job_status` 的 `progress` 包含 `global_step`、`total_steps`、每秒更新步数 `steps_per_second`、
+  每秒样本数 `samples_per_second` 和预计剩余训练秒数 `eta_seconds`。估算基于本次执行最近最多 20 个
+  步间隔，刚启动或恢复的第一步速度为空，最终导出和训练后评测耗时不在估算内。
+- `job_logs` 默认读取最近 50 行。可选 `events`（任务状态变化）、`metrics`（每步 JSON）或
+  `worker`（后台进程输出）。从头读取时传 `offset=0`，后续轮询将 `next_offset` 作为下一次的字节偏移。
+  单次最多 1000 行，超长行按 64 KiB 分段。续训会将指标回退到检查点，`attempt` 变化后请重新读取指标，
+  状态事件日志会保留历次执行记录。
+- `job_diagnose` 返回等待原因或任务错误。暂停、失败、中断时会校验计划、输入副本和检查点，
+  Qwen3 还会检查原模型文件。大模型和大数据集计算摘要需要时间。诊断只读，不会自动恢复任务。
+- 新任务在目录中追加 `events.jsonl` 和 `metrics.jsonl`，多进程训练只由主进程写指标。
+  历史任务没有记录的步骤不会补写。监控文件写入失败时可查看 `monitor_error`。
+
 ### 通过 Agent 训练和评测 Qwen3
 
 安装 `python -m pip install -e '.[qwen3]'`，将下例的模型路径替换为本机的 Qwen3 基座目录。

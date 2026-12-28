@@ -109,7 +109,8 @@ class Trainer:
                         metric = loss
                     loss.backward()
                     optimizer.step()
-                    total += metric.item()
+                    self.step_loss = metric.item()
+                    total += self.step_loss
                     steps += 1
                     if self.checkpoint is not None:
                         self.checkpoint.update(model, optimizer, device, epoch, steps, total)

@@ -8,7 +8,7 @@ import torch
 import torch.distributed as dist
 import yaml
 
-from . import AutoModel, registry, resources
+from . import AutoModel, monitor, registry, resources
 from .data import catalog
 from .data.dataset import parse_pair, parse_record
 from .data.incremental import file_digest
@@ -152,6 +152,7 @@ class Job:
         self.write_status, self.check_cancel = write_status, check_cancel
         self.spec = state["plan"]
         self.last_update = 0
+        self.recorder = monitor.Recorder(folder, state, self.spec["total_steps"])
 
     def path(self, step):
         return self.folder / f"checkpoint-{step}.pt"
@@ -163,7 +164,8 @@ class Job:
             raise ValueError("检查点摘要不匹配")
         return path
 
-    def update(self, stage, step, epoch, position, per_epoch, loss):
+    def update(self, log, position, per_epoch, loss, samples):
+        step = log["step"]
         if not math.isfinite(loss):
             raise ValueError("训练损失不是有限数值")
         pause = False
@@ -171,8 +173,9 @@ class Job:
             if self.spec["world_size"] == 1:
                 self.check_cancel(self.folder)
             pause = step == self.spec["pause_after"] or (self.folder / "pause").exists()
-            self.state["progress"] = dict(stage=stage, epoch=epoch, step=position,
-                                          steps_per_epoch=per_epoch, mean_loss=loss)
+            progress = dict(epoch=log["epoch"], step=position, steps_per_epoch=per_epoch, mean_loss=loss)
+            self.recorder.record(progress, log["stage"], step, log["loss"], log["lr"], samples,
+                                 validation_loss=log.get("validation_loss"), skipped=log["skipped"])
             if time.monotonic() - self.last_update >= 1:
                 self.write_status(self.folder, self.state)
                 self.last_update = time.monotonic()
@@ -185,7 +188,7 @@ class Job:
     def saved(self, step, pause):
         previous = self.state.get("checkpoint")
         path = self.path(step)
-        self.state["checkpoint"] = dict(self.state["progress"], file=path.name, global_step=step,
+        self.state["checkpoint"] = dict(self.state["progress"], file=path.name, metrics_bytes=self.recorder.offset,
                                         device_type=self.device.type, sha256=file_digest(path))
         if pause:
             self.state["pausing"] = True

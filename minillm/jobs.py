@@ -16,7 +16,7 @@ from pathlib import Path
 import torch
 
 from . import AutoModel, LLM, Trainer, registry, resources
-from . import dispatch, qwen_jobs
+from . import dispatch, monitor, qwen_jobs
 from .data import catalog
 from .data.dataset import samples
 from .data.incremental import file_digest
@@ -63,6 +63,11 @@ def write_status(folder, state):
     tmp.write_text(json.dumps(state, ensure_ascii=False, allow_nan=False), encoding="utf-8")
     tmp.replace(folder / "status.json")
     return state
+
+
+def transition(folder, state):
+    monitor.event(folder, state)
+    return write_status(folder, state)
 
 
 def validate(path, stage, limit):
@@ -163,7 +168,7 @@ def request_stop(args, action):
                 (folder / action).touch()
                 state[action + "_requested"] = True
         elif state["status"] == "paused" and action == "cancel":
-            state = write_status(folder, dict(state, status="cancelled"))
+            state = transition(folder, dict(state, status="cancelled"))
         return state
 
 
@@ -186,6 +191,7 @@ def train_rank(rank, folder, state):
 
     checkpoint = TrainingCheckpoint(folder, state, rank, steps_per_epoch)
     previous = state.get("checkpoint")
+    recorder = monitor.Recorder(folder, state, steps_per_epoch * spec["epochs"])
 
     def progress(epoch, step, loss):
         nonlocal last_update, previous
@@ -195,8 +201,12 @@ def train_rank(rank, folder, state):
             raise ValueError("训练损失不是有限数值")
         if rank != 0:
             return
-        state["progress"] = dict(epoch=epoch, step=step, steps_per_epoch=steps_per_epoch,
-                                 mean_loss=loss)
+        progress = dict(epoch=epoch, step=step, steps_per_epoch=steps_per_epoch, mean_loss=loss)
+        index = (epoch - 1) * steps_per_epoch + step
+        count = min(global_batch, spec["samples"] - (step - 1) * global_batch)
+        recorder.record(progress, spec["stage"], index, trainer.step_loss, spec["lr"], count)
+        if checkpoint.saved:
+            state["checkpoint"].update(progress, metrics_bytes=recorder.offset)
         now = time.monotonic()
         if checkpoint.saved or now - last_update >= 1 or (epoch == spec["epochs"] and step == steps_per_epoch):
             if checkpoint.pausing:
@@ -287,7 +297,7 @@ def run(folder):
             dispatch.reserve(folder, lambda: check_cancel(folder)))
         state["priority"] = priority
         check_cancel(folder)
-        state = write_status(folder, dict(state, status="running", pid=os.getpid(), allocation=allocation))
+        state = transition(folder, dict(state, status="running", pid=os.getpid(), allocation=allocation))
         src = folder / "inputs"
         if spec["architecture"] == "qwen3":
             qwen_jobs.verify(spec)
@@ -303,22 +313,22 @@ def run(folder):
             check_cancel(folder)
             (folder / "model.tmp").rename(folder / "model")
             state.pop("pid", None)
-            return write_status(folder, dict(state, status="succeeded", loss=loss, model=str(folder / "model")))
+            return transition(folder, dict(state, status="succeeded", loss=loss, model=str(folder / "model")))
     except Paused:
         with (folder / "publish.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             state.pop("pid", None)
             state.pop("pausing", None)
             status = "cancelled" if (folder / "cancel").exists() else "paused"
-            return write_status(folder, dict(state, status=status))
+            return transition(folder, dict(state, status=status))
     except Cancelled:
         shutil.rmtree(folder / "model.tmp", ignore_errors=True)
         state.pop("pid", None)
-        return write_status(folder, dict(state, status="cancelled"))
+        return transition(folder, dict(state, status="cancelled"))
     except (Exception, KeyboardInterrupt) as exc:
         shutil.rmtree(folder / "model.tmp", ignore_errors=True)
         state.pop("pid", None)
-        write_status(folder, dict(state, status="failed", error=str(exc) or type(exc).__name__))
+        transition(folder, dict(state, status="failed", error=str(exc) or type(exc).__name__))
         raise
     finally:
         reservations.close()
@@ -376,17 +386,20 @@ def resume(args):
                 raise ValueError("恢复训练需要原设备类型")
             if (folder / "model").exists() or (folder / "cancel").exists():
                 raise ValueError("任务已导出模型或已请求取消")
+            monitor.rewind(folder, entry)
             (folder / "pause").unlink(missing_ok=True)
             (folder / "rendezvous").unlink(missing_ok=True)
             shutil.rmtree(folder / "model.tmp", ignore_errors=True)
             for key in ("error", "pid", "allocation", "pausing"):
                 state.pop(key, None)
-            state["progress"] = {key: entry[key] for key in ("epoch", "step", "steps_per_epoch", "mean_loss")}
-            if "stage" in entry:
-                state["progress"]["stage"] = entry["stage"]
+            fields = ("epoch", "step", "steps_per_epoch", "mean_loss", "stage", "global_step",
+                      "total_steps", "loss", "lr", "time", "validation_loss", "skipped")
+            state["progress"] = {key: entry[key] for key in fields if key in entry}
+            if entry["global_step"] == entry.get("total_steps"):
+                state["progress"]["eta_seconds"] = 0
             state.pop("priority", None)
             state["resume_count"] = state.get("resume_count", 0) + 1
-            state = write_status(folder, dict(state, status="queued"))
+            state = transition(folder, dict(state, status="queued"))
         return launch(folder, state, {}, args.wait, lock)
 
 
@@ -394,7 +407,7 @@ def launch(folder, state, files, wait, lock):
     queued = False
     try:
         if files:
-            state = write_status(folder, dict(state, status="queued"))
+            state = transition(folder, dict(state, status="queued"))
         for name, path in files.items():
             target = folder / "inputs" / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -410,7 +423,7 @@ def launch(folder, state, files, wait, lock):
     except Exception as exc:
         if queued:
             dispatch.remove(folder)
-        write_status(folder, dict(state, status="failed", error=str(exc)))
+        transition(folder, dict(state, status="failed", error=str(exc)))
         raise
     return run(folder)
 

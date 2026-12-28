@@ -172,12 +172,57 @@ class AgentTests(unittest.TestCase):
         resumed = self.cli("job", "resume", *self.jobs, "--job-id", "student", "--wait")
         self.assertEqual(resumed["loss"], baseline["loss"])
 
+    def test_metrics_logs_and_diagnosis(self):
+        from xml.etree import ElementTree
+
+        job = [*self.jobs, "--job-id", "demo"]
+        paused = self.cli(*self.train, "--epochs", "5", "--pause-after", "2", "--wait")
+        self.assertEqual(paused["progress"]["global_step"], 2)
+        self.assertEqual(paused["progress"]["total_steps"], 5)
+        self.assertGreater(paused["progress"]["eta_seconds"], 0)
+        self.assertGreater(paused["progress"]["samples_per_second"], 0)
+        log = self.cli("job", "logs", *job, "--offset", "0")
+        self.assertEqual([json.loads(s)["status"] for s in log["lines"]], ["queued", "running", "paused"])
+        self.assertEqual(self.cli("job", "diagnose", *job)["issues"], [])
+        folder = self.root / "demo"
+        with (folder / "metrics.jsonl").open("ab") as stream:
+            stream.write(b'{"global_step":3}\n{"incomplete":')
+        self.cli("job", "resume", *job, "--wait")
+        extra = self.cli("job", "logs", *job, "--offset", str(log["next_offset"]))
+        self.assertEqual([json.loads(s)["status"] for s in extra["lines"]], ["queued", "running", "succeeded"])
+        output = self.root.parent / "plots/loss.svg"
+        result = self.cli("job", "metrics", *job, "--output", str(output))
+        self.assertEqual([r["global_step"] for r in result["history"]], list(range(1, 6)))
+        self.assertEqual([r["attempt"] for r in result["history"]], [1, 1, 2, 2, 2])
+        self.assertEqual(result["latest"]["eta_seconds"], 0)
+        self.assertIsNone(result["history"][2]["steps_per_second"])
+        self.assertEqual(len(ElementTree.parse(output).find(".//{*}polyline").get("points").split()), 5)
+        self.cli("job", "metrics", *job, "--output", str(output), code=1)
+        self.assertEqual(self.cli("job", "metrics", *job, "--limit", "2")["history"], result["history"][-2:])
+        self.cli("job", "logs", *job, "--offset", "-1", code=2)
+        self.cli("job", "metrics", *job, "--limit", "10001", code=2)
+        worker = folder / "worker.log"
+        worker.write_text("开始\n完成\n")
+        page = self.cli("job", "logs", *job, "--source", "worker", "--offset", "0", "--limit", "1")
+        self.assertEqual(page["lines"], ["开始"])
+        self.assertEqual(page["next_offset"], len("开始\n".encode()))
+        self.assertEqual(self.cli("job", "logs", *job, "--source", "worker", "--limit", "1")["lines"], ["完成"])
+
+    def test_resume_after_last_update(self):
+        job = [*self.jobs, "--job-id", "demo"]
+        self.cli(*self.train, "--pause-after", "1", "--wait")
+        state = self.cli("job", "resume", *job, "--wait")
+        self.assertEqual(state["progress"]["total_steps"], 1)
+        self.assertEqual(state["progress"]["eta_seconds"], 0)
+        self.assertEqual(len(self.cli("job", "metrics", *job)["history"]), 1)
+
     def test_checkpoint_validation(self):
         job = [*self.jobs, "--job-id", "demo"]
         state = self.cli(*self.train, "--epochs", "2", "--pause-after", "1", "--wait")
         path = self.root / "demo" / state["checkpoint"]["file"]
         original = path.read_bytes()
         path.write_bytes(b"bad")
+        self.assertIn("检查点缺失或摘要不匹配", self.cli("job", "diagnose", *job)["issues"])
         self.cli("job", "resume", *job, "--wait", code=2)
         self.assertEqual(self.cli("job", "status", *job)["status"], "paused")
         path.write_bytes(original)
@@ -185,6 +230,7 @@ class AgentTests(unittest.TestCase):
         data.write_bytes(data.read_bytes() + b"\n")
         self.cli("job", "resume", *job, "--wait", code=2)
         self.assertEqual(self.cli("job", "status", *job)["status"], "failed")
+        self.assertIn("train.jsonl", self.cli("job", "diagnose", *job)["issues"][0])
         data.write_bytes(self.data.read_bytes())
         self.assertEqual(self.cli("job", "resume", *job, "--wait")["status"], "succeeded")
 
@@ -237,6 +283,8 @@ class AgentTests(unittest.TestCase):
         parallel = self.cli("job", "resume", *self.jobs, "--job-id", "parallel", "--wait")
         self.assertEqual(parallel["allocation"], dict(backend="gloo", devices=["cpu", "cpu"]))
         self.assertEqual(parallel["progress"]["steps_per_epoch"], 2)
+        metrics = self.cli("job", "metrics", *self.jobs, "--job-id", "parallel")
+        self.assertEqual([r["global_step"] for r in metrics["history"]], [1, 2])
         self.assertAlmostEqual(single["loss"], parallel["loss"], places=5)
 
         def weights(job):
