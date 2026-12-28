@@ -11,20 +11,25 @@ from .evaluation.suite import parse_suite
 
 
 def submit(args):
-    from . import cli
-
-    folder = jobs.job_dir(args.jobs_dir, args.job_id)
-    registry.validate_name(args.job_id)
     try:
         recipe = yaml.safe_load(Path(args.recipe).read_bytes())
     except yaml.YAMLError as exc:
         raise ValueError("无法解析工作流 YAML") from exc
+    return run_recipe(args, recipe)
+
+
+def run_recipe(args, recipe):
+    from . import cli
+
+    folder = jobs.job_dir(args.jobs_dir, args.job_id)
+    registry.validate_name(args.job_id)
     if not isinstance(recipe, dict) or recipe.keys() - {"training", "suite", "mode", "max_tokens"}:
         raise ValueError("工作流仅接受 training、suite、mode 和 max_tokens")
     call = recipe.get("training")
     if (not isinstance(call, dict) or call.get("name") not in ("train_submit", "distill_submit", "qwen3_submit")
             or not isinstance(call.get("arguments"), dict)):
         raise ValueError("training 需要训练工具名和 arguments")
+    call = dict(call, arguments=call["arguments"].copy())
     values = call["arguments"]
     if values.keys() & {"job_id", "jobs_dir", "wait", "registry", "dry_run", "plan_hash"}:
         raise ValueError("任务、注册表和提交选项应由 workflow submit 指定")

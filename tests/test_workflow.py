@@ -3,6 +3,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import torch
 import yaml
@@ -93,6 +94,90 @@ cases:
             time.sleep(0.1)
         self.assertEqual(state["workflow"]["status"], "succeeded", state)
         self.assertEqual(registry.versions(self.db)["student"]["job"]["stage"], "distill")
+
+    def experiment(self, name, grid, mode="evaluate", metric="domain_pass", **options):
+        self.recipe.write_text(yaml.safe_dump(dict(training=self.training, suite=str(self.suite),
+                                                   mode=mode, max_tokens=1, grid=grid, metric=metric)))
+        args = dict(experiment_id=name, jobs_dir=str(self.jobs), recipe=str(self.recipe),
+                    registry=self.db, wait=True)
+        return cli.invoke(self.commands, dict(name="experiment_submit", arguments=args | options))
+
+    def test_experiment_preview(self):
+        for grid in [{}, {"lr": [0.1, 0.1]}, {"lr": [0.1, -1]}, {"seed": list(range(33))},
+                     {"model": ["x"]}, {"epochs": [True]}]:
+            with self.assertRaises(ValueError):
+                self.experiment("search", grid)
+        grid = dict(lr=[0.01, 0.02], epochs=[1, 2])
+        preview = self.experiment("search", grid, dry_run=True)
+        self.assertEqual(len(preview["plan"]["trials"]), 4)
+        with self.assertRaisesRegex(ValueError, "摘要"):
+            self.experiment("search", grid, metric="risk_rate", plan_hash=preview["plan_hash"])
+        self.assertFalse(self.jobs.exists())
+
+    def test_experiment_promotion(self):
+        self.submit("base")
+        registry.switch("base", self.db)
+        grid = dict(lr=[0.01, 0.02])
+        preview = self.experiment("search", grid, "promote", dry_run=True)
+        result = self.experiment("search", grid, "promote", plan_hash=preview["plan_hash"])
+        self.assertEqual(result["status"], "succeeded", result)
+        self.assertEqual(result["activated"], result["best"])
+        self.assertEqual(len(result["ranking"]), 2)
+        for row in result["results"]:
+            report = json.loads(Path(row["report"]).read_text())
+            self.assertEqual(report["baseline"]["model"], "@base")
+        self.assertEqual(self.experiment("search", grid, "promote"), result)
+        self.assertEqual(registry.switch(registry=self.db), "base")
+        self.suite.write_text(self.suite.read_text().replace("pass: 0", "pass: 1"))
+        rejected = self.experiment("reject", grid, "promote")
+        self.assertEqual(rejected["status"], "rejected")
+        self.assertIsNone(rejected["best"])
+        self.assertTrue(registry.versions(self.db)["base"]["active"])
+
+    def test_experiment_baseline_change(self):
+        from minillm import experiments
+        self.submit("base")
+        self.submit("other")
+        registry.switch("base", self.db)
+        original = experiments.trial
+
+        def change_baseline(plan, row, preview):
+            result = original(plan, row, preview)
+            if not preview:
+                registry.switch("other", self.db)
+            return result
+
+        with patch.object(experiments, "trial", change_baseline):
+            result = self.experiment("race", dict(lr=[0.01]), "promote")
+        self.assertEqual(result["status"], "failed")
+        self.assertIsNone(result["activated"])
+        self.assertTrue(registry.versions(self.db)["other"]["active"])
+
+    def test_experiment_ranking(self):
+        from minillm import experiments
+        original = experiments.trial
+
+        def scored(plan, row, preview):
+            result = original(plan, row, preview)
+            if not preview:
+                result["workflow"]["scores"]["risk_rate"] = {1: 0.5, 2: 0.1, 3: 0.1}[row["parameters"]["seed"]]
+            return result
+
+        with patch.object(experiments, "trial", scored):
+            result = self.experiment("risk", dict(seed=[1, 2, 3]), metric="risk_rate")
+        self.assertEqual(result["ranking"], ["risk-002", "risk-003", "risk-001"])
+        self.assertIsNone(result["activated"])
+
+    def test_experiment_background(self):
+        self.experiment("background", dict(batch_size=[1, 2]), wait=False)
+        for _ in range(400):
+            result = cli.invoke(self.commands, dict(name="experiment_status", arguments=dict(
+                experiment_id="background", jobs_dir=str(self.jobs))))
+            if result["status"] != "running":
+                break
+            time.sleep(0.1)
+        self.assertEqual(result["status"], "succeeded", result)
+        self.assertEqual(len(result["results"]), 2)
 
     def test_invalid_recipe(self):
         self.training["name"] = "job_cancel"

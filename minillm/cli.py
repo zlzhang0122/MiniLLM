@@ -321,6 +321,20 @@ def build():
     cmd.add_argument("--dry-run", action="store_true", help="预览训练、评测与发布计划")
     cmd.add_argument("--plan-hash", help="校验预览摘要")
     cmd.add_argument("--wait", action="store_true", help="前台等待工作流完成")
+    from . import experiments
+    for action, description, handler in [
+        ("submit", "按网格搜索训练参数，评测排名并可选激活最佳达标版本", experiments.submit),
+        ("status", "查询实验进度、评测排名和发布结果", experiments.status),
+    ]:
+        cmd = register(f"experiment {action}", description, handler)
+        cmd.add_argument("--experiment-id", required=True, help="实验名，用作各组任务名前缀")
+        cmd.add_argument("--jobs-dir", default="outputs/jobs", help="本地任务根目录")
+        if action == "submit":
+            registry_option(cmd)
+            cmd.add_argument("--recipe", required=True, help="含 grid 的实验 YAML 文件")
+            cmd.add_argument("--dry-run", action="store_true", help="预览所有参数组合和计划摘要")
+            cmd.add_argument("--plan-hash", help="校验实验计划摘要")
+            cmd.add_argument("--wait", action="store_true", help="前台执行新实验")
     cmd = register("queue list", "查看并发上限、运行中的任务及排队顺序和等待原因", dispatch.show)
     cmd.add_argument("--jobs-dir", default="outputs/jobs", help="共享队列的任务根目录")
     cmd = register("queue configure", "设置同一任务目录的并发训练任务上限", dispatch.configure)

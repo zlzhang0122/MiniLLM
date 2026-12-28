@@ -221,6 +221,32 @@ Agent 可通过 JSON 或 MCP 调用 `workflow_submit`，先传 `dry_run: true` �
 - 只向受信任且有注册及发布权限的本地客户端开放 `workflow_submit` 和工作流续训权限。
   远程 API 仅允许 operator 提交服务端配置的配方，详见[远程指南](docs/remote.md)。
 
+### Agent 自动调参与实验排名
+
+[搜索配方](configs/workflows/search.yaml) 在 CPU 上组合两种学习率和两个训练轮数，共训练 4 个候选模型。
+以下示例用独立注册表，默认只评测。运行前应将演示数据和题集替换为适合任务的训练集与独立验证集。
+
+```bash
+minillm experiment submit --experiment-id search --recipe configs/workflows/search.yaml --registry outputs/search.sqlite --dry-run --json
+minillm experiment submit --experiment-id search --recipe configs/workflows/search.yaml --registry outputs/search.sqlite --json
+minillm experiment status --experiment-id search --json
+```
+
+Agent 可通过 JSON 或 MCP 调用 `experiment_submit`，预览时传 `dry_run: true`，正式提交时传入
+预览返回的 `plan_hash` 并移除 `dry_run`。默认后台执行，传 `--wait` 可前台运行。
+用 `experiment_status` 轮询同一 `experiment_id`，用 `job_status` 查看 `current` 对应的训练任务。
+同名同计划重复提交返回已有状态。实验记录位于任务根目录的 `.experiments/<实验名>/status.json`。
+
+- 使用 `train_submit` 或 `distill_submit`。在工作流配方中添加 `grid`，可搜索 `lr`、`epochs`、
+  `batch_size`、`seed` 和微调的 `lora`。网格值覆盖同名训练参数。按参数名排序后依列表顺序组合，
+  每次最多 32 组，依次进入本地队列。各任务名从 `search-001` 开始，独立注册模型并保存评测报告。
+- `metric` 默认按 `domain_pass` 降序排名，也支持 `domain_exact`、`keypoint_recall`、`general_exact`
+  降序或 `risk_rate` 升序。同分时优先选择先执行的组合。`results` 包含每组参数、分数和报告路径。
+- `evaluate` 对所有成功评测的版本排名。`compare` 和 `promote` 只对通过同一基线门槛的版本排名。
+  `ranking` 列出入选版本，`best` 是第一名。仅 `promote` 会在全部评测完成且基线未变时激活第一名，
+  可配合 `--follow-active` 自动部署。全部未达标时返回 `rejected`。训练、评测失败或中途暂停会终止实验，
+  已完成的报告会保留。仅向受信任且有训练、注册和发布权限的客户端开放提交工具。
+
 ### 从训练计划到推理
 
 下面复用示例训练文件。预训练只接受单个 TXT 或含 text 的 JSONL。微调和蒸馏读取单个
