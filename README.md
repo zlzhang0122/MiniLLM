@@ -11,7 +11,7 @@ python -m unittest discover -s tests
 ## 远程管理和多机训练
 
 [部署与调用指南](docs/remote.md) 介绍了带角色授权和审计的管理 API、通过 SSH 转发提交任务、
-跨节点预览选址，以及通过 torchrun 在多台机器上联合训练和续训。
+跨节点预览选址，以及通过 Slurm 一次启动多机训练和续训。也支持手动启动 torchrun。
 
 ## Agent CLI（本地单机）
 

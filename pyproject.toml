@@ -16,6 +16,7 @@ minillm = "minillm.cli:main"
 minillm-mcp = "minillm.mcp_server:main"
 minillm-api = "minillm.api:main"
 minillm-remote = "minillm.remote:main"
+minillm-slurm = "minillm.slurm:main"
 
 [tool.setuptools.packages.find]
 include = ["minillm", "minillm.*", "minivideo", "minivideo.*"]

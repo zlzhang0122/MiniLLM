@@ -33,11 +33,11 @@ def participate(folder, state, digest):
     return loss
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("action", choices=["train", "distill", "resume"])
     parser.add_argument("--device", choices=["cpu", "cuda"], required=True)
-    options, rest = parser.parse_known_args()
+    options, rest = parser.parse_known_args(argv)
     _, commands = cli.build()
     command = "job resume" if options.action == "resume" else options.action + " submit"
     args = commands[command].parse_args(rest)
@@ -45,6 +45,11 @@ def main():
         parser.error("torchrun 负责进程布局，请勿指定 --world-size、--priority 或 --dry-run")
     args.device = options.device
     args.wait = True
+    return args
+
+
+def main():
+    args = parse_args()
     args.world_size = int(os.environ.get("WORLD_SIZE", 1))
     args.local_world_size = int(os.environ.get("LOCAL_WORLD_SIZE", 1))
     if args.world_size < 2 or args.local_world_size < 1 or args.world_size % args.local_world_size:

@@ -142,3 +142,31 @@ torchrun --nnodes=2 --nproc-per-node=2 --node-rank="$NODE_RANK" \
 
 管理 API 无法代为启动跨机进程组。若需通过 API 查看或暂停这些任务，可令其 jobs 目录对应上述共享目录，
 并确保本地队列不会分配已被外部调度器占用的设备。
+
+## 通过 Slurm 一次启动多机任务
+
+在安装了 srun 的提交机使用 `minillm-slurm` 或 `python -m minillm.slurm`。
+计算节点需要 Bash、scontrol、相同绝对路径的 Python 环境和共享工作目录，并满足上面的多机 DDP 条件。
+在可用的 Slurm 分区中执行以下预览，将 gpu 换成实际分区名。
+
+```bash
+python -m minillm.slurm --nodes 2 --nproc-per-node 2 --partition gpu --dry-run \
+  train --device cuda --job-id slurm-demo --jobs-dir /shared/jobs \
+  --model configs/model/mini.yaml --dataset data/sft/demo.jsonl --lora --save-every 10
+```
+
+预览只检查命令参数并输出 JSON 启动计划，不检查文件、分区或资源可用性。
+去掉 `--dry-run` 后前台执行 srun。Slurm 选取节点，每个节点运行一个 torchrun，
+申请与本地进程数相同的 CPU 核数，cuda 模式还申请同等数量的 GPU。示例共启动 4 个训练进程。
+主节点取自本次作业步的节点列表首项，默认端口 29500，可用 `--master-port` 指定其他空闲端口。
+任一节点启动器异常退出时，srun 终止其他任务。排队期间通过 Slurm 查询或取消，
+训练开始后可用上面的 MiniLLM 命令查看状态、暂停或取消。
+
+等待暂停完成并释放资源后，使用相同进程布局续训。
+
+```bash
+python -m minillm.slurm --nodes 2 --nproc-per-node 2 --partition gpu \
+  resume --device cuda --job-id slurm-demo --jobs-dir /shared/jobs
+```
+
+蒸馏时把 train 换成 distill 并提供 `--teacher`。当前入口不自动重试失败任务。
