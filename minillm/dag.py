@@ -40,7 +40,7 @@ def read_yaml(path):
 
 
 def invoke(plan, node, attempt, preview=False):
-    args = SimpleNamespace(jobs_dir=plan["jobs_dir"], registry=plan["registry"],
+    args = SimpleNamespace(**plan.get("context", {}), jobs_dir=plan["jobs_dir"], registry=plan["registry"],
                            job_id=attempt["job_id"], dry_run=preview, wait=False,
                            plan_hash=attempt.get("plan_hash"))
     return workflow.run_recipe(args, node["recipe"])
@@ -77,6 +77,8 @@ def build_plan(args):
         raise ValueError("max_parallel 需要正整数")
     plan = dict(dag_id=args.dag_id, jobs_dir=str(Path(args.jobs_dir).resolve()),
                 registry=str(Path(args.registry).resolve()), max_parallel=parallel, nodes={})
+    if workflow.context(args):
+        plan["context"] = workflow.context(args)
     allowed = {"recipe", "needs", "when", "retries", "model_from", "priority", "retry_delay_seconds"}
     for name, spec in nodes.items():
         if (not isinstance(name, str) or not isinstance(spec, dict)
@@ -233,13 +235,13 @@ def run(folder, state):
         time.sleep(0.2)
 
 
-def launch(folder, state, wait, lock):
+def launch(folder, state, wait, lock, runner=run):
     state["status"] = "running"
     jobs.write_status(folder, state)
     if wait:
-        return run(folder, state)
+        return runner(folder, state)
     with (folder / "worker.log").open("ab") as log:
-        proc = subprocess.Popen([sys.executable, "-m", "minillm.dag", str(folder)],
+        proc = subprocess.Popen([sys.executable, "-m", runner.__module__, str(folder)],
                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                                 start_new_session=True, pass_fds=(lock.fileno(),))
         threading.Thread(target=proc.wait, daemon=True).start()

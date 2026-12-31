@@ -17,7 +17,7 @@ from pathlib import Path
 import torch
 
 from . import AutoModel, LLM, Trainer, registry, resources
-from . import dispatch, monitor, qwen_jobs, tenants
+from . import budget, dispatch, monitor, qwen_jobs, tenants
 from .data import catalog
 from .data.dataset import samples
 from .data.incremental import file_digest
@@ -68,11 +68,16 @@ def write_status(folder, state):
     tmp = folder / "status.tmp"
     tmp.write_text(json.dumps(state, ensure_ascii=False, allow_nan=False), encoding="utf-8")
     tmp.replace(folder / "status.json")
+    if folder.parent.name in (".goals", ".experiments", ".dags") or "workflow" in state:
+        monitor.event(folder, state)
     return state
 
 
 def transition(folder, state):
-    monitor.event(folder, state)
+    if "meter" in state and state["status"] != "running":
+        budget.finish(state)
+    if "workflow" not in state:
+        monitor.event(folder, state)
     return write_status(folder, state)
 
 
@@ -181,7 +186,7 @@ def request_stop(args, action):
 
 
 def check_cancel(folder):
-    if (folder / "cancel").exists():
+    if (folder / "cancel").exists() or (folder / "budget-stop").exists():
         raise Cancelled
 
 
@@ -310,7 +315,10 @@ def run(folder, external=None):
                 dispatch.reserve(folder, lambda: check_cancel(folder)))
             state["priority"] = priority
         check_cancel(folder)
-        state = transition(folder, dict(state, status="running", pid=os.getpid(), allocation=allocation))
+        state.update(status="running", pid=os.getpid(), allocation=allocation)
+        if "budget" in state:
+            budget.start(folder, state, reservations)
+        transition(folder, state)
         src = folder / "inputs"
         if spec["architecture"] == "qwen3":
             qwen_jobs.verify(spec)
@@ -325,6 +333,10 @@ def run(folder, external=None):
         with (folder / "publish.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             check_cancel(folder)
+            if "meter" in state:
+                budget.finish(state)
+                if state["budget_exhausted"]:
+                    raise Cancelled
             (folder / "model.tmp").rename(folder / "model")
             state.pop("pid", None)
             state.update(status="succeeded", loss=loss, model=str(folder / "model"))
@@ -368,6 +380,8 @@ def submit(args, *, external=None, workflow=None):
         files["workflow-suite.yaml"] = Path(workflow["suite"])
     spec["priority"] = args.priority
     state = dict(plan=spec, plan_hash=plan_digest(spec))
+    if hasattr(args, "budget"):
+        state["budget"] = args.budget
     if external and getattr(args, "elastic", None):
         state["elastic"] = args.elastic
     if args.plan_hash is not None and args.plan_hash != state["plan_hash"]:
@@ -411,6 +425,8 @@ def resume(args, *, external=None):
                 if state["status"] in ("paused", "cancelled", "succeeded"):
                     return state
             # Owning worker.lock proves that any queued/running status is stale.
+            if "budget" in state:
+                raise ValueError("目标实验不可脱离预算单独续训")
             if state["status"] not in ("paused", "failed", "queued", "running", "interrupted"):
                 raise ValueError("只能恢复暂停、失败或中断的任务")
             entry = state.get("checkpoint", {})

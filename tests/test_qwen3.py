@@ -83,6 +83,19 @@ class QwenTests(unittest.TestCase):
         self.assertEqual(state["workflow"]["status"], "succeeded", state["workflow"])
         self.assertTrue(Path(state["workflow"]["report"]).is_file())
 
+        (data / "sft/test.jsonl").unlink()
+        recipe.write_text(yaml.safe_dump(dict(training=dict(name="qwen3_submit", arguments=values),
+                                              suite="configs/evaluation/flink.yaml", max_tokens=1,
+                                              grid=dict(rank=[2], lr=[0.0002], epochs=[1], batch_size=[1]))))
+        args = cli.build()[0].parse_args(["goal", "submit", "--goal-id", "qsearch", "--recipe", str(recipe),
+                                         "--jobs-dir", str(self.root / "jobs"), "--wait", "--target-score", "0",
+                                         "--registry", str(self.root / "registry.sqlite")])
+        result = args.handler(args)
+        self.assertEqual(result["status"], "succeeded", result)
+        metrics = json.loads((self.root / "jobs/qsearch.goal-001/model/metrics.json").read_text())
+        self.assertNotIn("after_test", metrics)
+        self.assertEqual(metrics["config"]["training"]["rank"], 2)
+
     def test_agent_job(self):
         self.check_agent_job(1)
 

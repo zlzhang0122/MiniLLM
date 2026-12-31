@@ -90,6 +90,9 @@ def plan(args, folder):
     if not isinstance(cfg, dict) or not isinstance(cfg.get("training"), dict):
         raise ValueError("请提供含 training 的 Qwen3 YAML 配置")
     opts = cfg["training"]
+    for key in ("lr", "epochs", "batch_size", "rank"):
+        if getattr(args, key, None) is not None:
+            opts[key] = getattr(args, key)
     if opts.get("use_lora") is not True:
         raise ValueError("Qwen3 任务需要 use_lora: true")
     for key in ("epochs", "batch_size", "rank", "alpha"):
@@ -129,7 +132,8 @@ def plan(args, folder):
         steps += epochs * math.ceil(counts[stage] / (batch * opts["gradient_accumulation_steps"] * args.world_size))
     if args.pause_after and args.pause_after > steps:
         raise ValueError("暂停步数超出训练总步数")
-    for split in ("validation", "test"):
+    validation_only = getattr(args, "validation_only", False)
+    for split in (("validation",) if validation_only else ("validation", "test")):
         name = f"sft/{split}.jsonl"
         files[name] = root / name
         if not count_rows(files[name], "sft"):
@@ -140,6 +144,8 @@ def plan(args, folder):
                 hashes={name: file_digest(path) for name, path in files.items()}, samples=counts,
                 device=device, world_size=args.world_size, pause_after=args.pause_after,
                 total_steps=steps, tensorboard=args.tensorboard)
+    if validation_only:
+        spec["validation_only"] = True
     catalog.pin(spec, snapshot, files)
     json.dumps(spec, allow_nan=False)
     return spec, files
@@ -206,13 +212,15 @@ def train(folder, state, rank, device, write_status, check_cancel):
     stages = spec["stage"].split("-")
     report = dict(config=cfg, base=spec["model"], cpt="cpt" in stages,
                   cpt_only=stages == ["cpt"], dpo="dpo" in stages)
+    if spec.get("validation_only"):
+        report["validation_only"] = True
     if "snapshot" in spec:
         report["snapshot"] = spec["snapshot"]
     job = Job(folder, state, rank, device, write_status, check_cancel)
     resume = "checkpoint" in state
 
     def measure(when):
-        for split in ("validation", "test"):
+        for split in (("validation",) if spec.get("validation_only") else ("validation", "test")):
             check_cancel(folder)
             path = folder / "inputs/sft" / f"{split}.jsonl"
             report[f"{when}_{split}"] = evaluate(model, path, cfg["max_new_tokens"])

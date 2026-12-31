@@ -18,6 +18,11 @@ def submit(args):
     return run_recipe(args, recipe)
 
 
+def context(args):
+    """Persist server constraints for child workflows, including retries."""
+    return {k: getattr(args, k) for k in ("datasets_dir", "max_world_size") if hasattr(args, k)}
+
+
 def run_recipe(args, recipe):
     from . import cli
 
@@ -39,7 +44,7 @@ def run_recipe(args, recipe):
         values["datasets_dir"] = args.datasets_dir
     if args.plan_hash is not None:
         values["plan_hash"] = args.plan_hash
-    training = cli.parse_tool({k.replace(" ", "_"): v for k, v in cli.build()[1].items()}, call)
+    training = cli.parse_tool(cli.tool_index(cli.build()[1]), call)
 
     if hasattr(args, "max_world_size") and training.world_size > args.max_world_size:
         raise ValueError("工作流训练进程数超出限制")
@@ -69,6 +74,10 @@ def run_recipe(args, recipe):
                 name = registry.active(db)
                 registry.checked_path(db, name)
                 spec["baseline"] = "@" + name
+    if getattr(args, "validation_only", False):
+        training.validation_only = True
+    if hasattr(args, "budget"):
+        training.budget = args.budget
     return jobs.submit(training, workflow=spec)
 
 

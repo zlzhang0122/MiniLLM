@@ -200,6 +200,63 @@ class ApiTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             api.create_app(self.policy, self.root)
 
+    def test_remote_goals(self):
+        from fastapi.testclient import TestClient
+
+        suite = self.root / "suite.yaml"
+        suite.write_text("""
+thresholds: {min_domain_pass: 0, min_keypoint_recall: 0, max_risk_rate: 1, max_general_drop: 1}
+cases:
+  - {id: d, group: domain, prompt: abc, expected: abc, keypoints: [[abc]]}
+  - {id: g, group: general, prompt: def, expected: def}
+""")
+        training = dict(name="train_submit", arguments=dict(model=str(self.config),
+                        dataset=self.policy["datasets"]["demo"], world_size=2))
+        recipe = dict(training=training, suite=str(suite), max_tokens=1)
+        flow, graph, grid = [self.root / f"{name}.json" for name in ("flow", "graph", "grid")]
+        graph.write_text(json.dumps(dict(nodes={"fit": dict(recipe=str(flow))})))
+        for user in self.policy["users"].values():
+            user["tenant"] = "red"
+        self.policy["tenants"] = dict(red=dict(max_running=1, max_gpus=0, goals={"search": str(grid)},
+            dags={"graph": str(graph)}, experiments={"exp": str(grid)}, suites={"suite": str(suite)},
+            models={"trained": "@demo.goal-001"}))
+        self.client = TestClient(api.create_app(self.policy, self.root))
+        self.addCleanup(self.client.close)
+        args = dict(goal_id="demo", target_score=0, recipe="search")
+        self.login("trainer")
+        self.call("goal_submit", 403, **args, dry_run=True)
+        self.login("operator")
+        self.call("goal_submit", 400, **args)
+        self.call("goal_submit", 400, **dict(args, recipe=str(grid)), dry_run=True)
+        for world, code in ((2, 400), (1, 200)):
+            training["arguments"]["world_size"] = world
+            flow.write_text(json.dumps(recipe))
+            grid.write_text(json.dumps(dict(recipe, grid={"epochs": [1]})))
+            self.call("dag_submit", code, dag_id="dag", recipe="graph", dry_run=True)
+            self.call("experiment_submit", code, experiment_id="test", recipe="exp", dry_run=True)
+            preview = self.call("goal_submit", code, **args, dry_run=True)
+        self.assertEqual(preview["plan"]["context"]["datasets_dir"], str(self.root / "tenants/red/datasets"))
+        self.call("goal_submit", **args, plan_hash=preview["plan_hash"])
+        self.login("viewer")
+        for _ in range(300):
+            result = self.call("goal_report", goal_id="demo")
+            if result["status"] != "running":
+                break
+            time.sleep(0.1)
+        self.assertEqual(result["recommendation"], "@demo.goal-001", result)
+        self.assertTrue(self.call("task_events", task_id="demo", kind="goal")["events"])
+        self.login("operator")
+        self.call("evaluation_run", 400, model="trained", suite=str(suite))
+        self.call("evaluation_run", model="trained", suite="suite", max_tokens=1)
+        self.call("evaluation_compare", model="trained", baseline="trained", suite="suite", max_tokens=1)
+
+    def test_cross_node_query(self):
+        with patch.object(remote, "request", side_effect=lambda client, port, call: port):
+            self.assertEqual(remote.query_nodes(None, [8091, 8092], dict(name="job_list", arguments={})),
+                             [dict(port=p, data=p) for p in (8091, 8092)])
+            with self.assertRaises(ValueError):
+                remote.query_nodes(None, [8091, 8092], dict(name="goal_resume", arguments={}))
+
     def test_workflow_policy(self):
         self.login("trainer")
         args = dict(job_id="flow", recipe="demo", dry_run=True)

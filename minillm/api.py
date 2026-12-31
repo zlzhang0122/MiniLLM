@@ -13,16 +13,21 @@ from types import SimpleNamespace
 from . import cli, dashboard, jobs, services, tenants
 
 READ = {"plugin_list", "resource_list", "queue_list", "job_list", "job_status",
-        "job_metrics", "job_logs", "job_diagnose", "service_list", "service_status"}
+        "job_metrics", "job_logs", "job_diagnose", "service_list", "service_status",
+        "dag_status", "experiment_status", "goal_status", "goal_report", "task_events", "task_list"}
 SWITCH = {"model_activate", "model_rollback"}
 TRAINING = {"train_submit", "distill_submit", "qwen3_submit"}
 TRAIN = READ | TRAINING | {"job_resume", "job_pause", "job_cancel", "dataset_validate"}
-SUBMIT = TRAINING | {"workflow_submit"}
+RECIPES = {"workflow_submit": "recipes", "dag_submit": "dags",
+           "experiment_submit": "experiments", "goal_submit": "goals"}
+SUBMIT = TRAINING | RECIPES.keys()
 ROLES = {"viewer": READ, "trainer": TRAIN,
-         "operator": TRAIN | SWITCH | {"workflow_submit", "queue_configure", "queue_priority", "service_start", "service_stop"}}
+         "operator": TRAIN | SWITCH | set(RECIPES) | {
+             "dag_resume", "goal_pause", "goal_resume", "evaluation_run", "evaluation_compare",
+             "queue_configure", "queue_priority", "service_start", "service_stop"}}
 HIDDEN = {"jobs_dir", "services_dir", "datasets_dir", "registry", "output", "wait", "port", "priority"}
 ALIASES = {"model": "models", "teacher": "models", "dataset": "datasets", "config": "configs",
-           "recipe": "recipes"}
+           "baseline": "models", "suite": "suites"}
 
 
 class Gateway:
@@ -42,10 +47,14 @@ class Gateway:
             self.users[digest] = (user, role)
         if not self.users and tenant is None:
             raise ValueError("请配置至少一个用户")
-        self.aliases = {key: policy.get(group, {}) for key, group in ALIASES.items()}
+        self.aliases = {}
+        self.context = dict(max_world_size=self.max_world_size)
+        if tenant:
+            self.context["datasets_dir"] = str(self.root / "datasets")
         _, commands = cli.build()
-        self.commands = {k.replace(" ", "_"): v for k, v in commands.items()}
-        self.commands["workflow_submit"].set_defaults(max_world_size=self.max_world_size)
+        self.commands = cli.tool_index(commands)
+        for name in RECIPES:
+            self.commands[name].set_defaults(**self.context)
         self.catalog = {}
         for tool in cli.tool_catalog(commands):
             name = tool["name"]
@@ -58,11 +67,16 @@ class Gateway:
             for key in HIDDEN:
                 if key != "priority" or name != "queue_priority":
                     props.pop(key, None)
-            for key in self.aliases.keys() & props.keys():
-                props[key] = dict(type="string", enum=sorted(self.aliases[key]), description="服务端别名")
+            groups = ALIASES.copy()
+            if name in RECIPES:
+                groups["recipe"] = RECIPES[name]
+            aliases = {k: policy.get(groups[k], {}) for k in groups.keys() & props.keys()}
+            self.aliases[name] = aliases
+            for key, mapping in aliases.items():
+                props[key] = dict(type="string", enum=sorted(mapping), description="服务端别名")
                 if key not in schema["required"]:
                     schema["required"].append(key)
-            if any(not self.aliases[key] for key in self.aliases.keys() & props.keys()):
+            if any(not mapping for mapping in aliases.values()):
                 continue
             if name in SUBMIT:
                 if "world_size" in props:
@@ -87,11 +101,11 @@ class Gateway:
             if type(world) is not int or not 1 <= world <= self.max_world_size:
                 raise ValueError("训练进程数超出限制")
         args = values.copy()
-        for key in self.aliases.keys() & props.keys():
+        for key, mapping in self.aliases[name].items():
             alias = args.get(key)
-            if not isinstance(alias, str) or alias not in self.aliases[key]:
+            if not isinstance(alias, str) or alias not in mapping:
                 raise ValueError(f"请指定有效的 {key} 别名")
-            args[key] = self.aliases[key][alias]
+            args[key] = mapping[alias]
         local = cli.schema(self.commands[name])["properties"]
         for key in ("jobs_dir", "services_dir"):
             if key in local:
@@ -105,8 +119,12 @@ class Gateway:
 
     def execute(self, request, role):
         args = cli.parse_tool(self.commands, request)
-        if self.tenant and request["name"] == "workflow_submit":
-            args.datasets_dir = str(self.root / "datasets")
+        if request["name"] in ("dag_resume", "goal_resume"):
+            from . import dag, goals
+            module = dag if request["name"] == "dag_resume" else goals
+            plan = module.status(args)["plan"]
+            if plan.get("context") != self.context:
+                raise ValueError("服务端训练策略已变化，请重新预览并提交新任务")
         if request["name"] == "job_resume":
             folder = jobs.job_dir(args.jobs_dir, args.job_id)
             plan = jobs.read_status(folder)["plan"]
@@ -144,7 +162,7 @@ def tenant_gateways(policy, main):
     for name, config in configs.items():
         if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}", name) or not isinstance(config, dict):
             raise ValueError("无效的租户名或配置")
-        if config.keys() - {"max_running", "max_gpus", "allow_model_switch", *ALIASES.values()}:
+        if config.keys() - {"max_running", "max_gpus", "allow_model_switch", *ALIASES.values(), *RECIPES.values()}:
             raise ValueError("未知租户配置")
         local = dict(config, max_world_size=main.max_world_size)
         gateway = Gateway(local, main.root / "tenants" / name, name)
@@ -187,7 +205,9 @@ def create_app(policy, root):
             return JSONResponse(payload, status_code=status, headers={"Cache-Control": "no-store"})
 
         def error(status, message):
-            return respond(status, dict(success=False, error=dict(message=message)))
+            kind = {400: "ValueError", 401: "AuthenticationError", 403: "PermissionError",
+                    413: "RequestTooLarge"}.get(status, "RuntimeError")
+            return respond(status, dict(success=False, error=dict(type=kind, message=message)))
 
         identity = main.authenticate(request.headers.get("authorization", ""))
         if not identity:
@@ -225,9 +245,10 @@ def create_app(policy, root):
             args = prepared["arguments"]
             if name == "model_activate" and isinstance(args.get("name"), str):
                 event["version"] = args["name"]
-            job_id = args.get("job_id")
-            if isinstance(job_id, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}", job_id):
-                event["job_id"] = job_id
+            for key in ("job_id", "goal_id", "dag_id", "experiment_id", "task_id"):
+                value = args.get(key)
+                if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}", value):
+                    event[key] = value
             if name in SUBMIT:
                 event["preview"] = args.get("dry_run") is True
         except (ValueError, RecursionError):

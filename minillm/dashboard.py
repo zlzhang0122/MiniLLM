@@ -44,7 +44,7 @@ def snapshot(gateway, user, role, allowed):
             phase = "pausing" if phase == "paused" else "stopping"
         tasks.append(dict(status=phase, **fields(plan, "job_id", "stage", "architecture", "device", "world_size"),
                           **fields(state, "progress", "loss", "error", "pause_requested", "cancel_requested"),
-                          can_resume=bool(state.get("checkpoint")) and ("workflow" not in plan or role == "operator"),
+                          can_resume="budget" not in state and bool(state.get("checkpoint")) and ("workflow" not in plan or role == "operator"),
                           workflow=state.get("workflow", {}).get("status")))
     servers = services.list_services(SimpleNamespace(services_dir=gateway.root / "services"))
     inventory = resources.inventory(root)

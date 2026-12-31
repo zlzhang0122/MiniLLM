@@ -83,7 +83,9 @@ def _train(model, report, out, resume, stop_after, open_writer, job):
     metadata = [None, None]
     if rank == 0:
         metadata[0] = [build_index(root / stage, path) for stage, path in zip(stages, paths)]
-        metadata[1] = [fingerprint(valid), fingerprint(root / "sft/test.jsonl")]
+        metadata[1] = [fingerprint(valid)]
+        if not report.get("validation_only"):
+            metadata[1].append(fingerprint(root / "sft/test.jsonl"))
     if world > 1:
         dist.broadcast_object_list(metadata, src=0)
     datasets = [Shards(root / stage, path, shards)

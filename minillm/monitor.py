@@ -22,7 +22,13 @@ def append(path, row):
 
 def event(folder, state):
     row = dict(time=timestamp(), status=state["status"], attempt=state.get("resume_count", 0) + 1)
-    for key in ("error", "pid", "loss", "priority"):
+    if "workflow" in state:
+        row["workflow"] = state["workflow"]["status"]
+    if "nodes" in state:
+        row["nodes"] = {k: v["status"] for k, v in state["nodes"].items()}
+    if "results" in state:
+        row["completed"] = len(state["results"])
+    for key in ("error", "pid", "loss", "priority", "current", "best", "stop_reason", "gpu_hours", "train_seconds"):
         if key in state:
             row[key] = state[key]
     if "elastic" in state:
@@ -216,3 +222,61 @@ def diagnose(args, folder, state):
         if status == "interrupted":
             result["error"] = "工作进程退出且未记录终态，请查看 worker 日志"
     return result
+
+
+TASK_DIRS = {"job": "", "dag": ".dags", "experiment": ".experiments", "goal": ".goals"}
+
+
+def tasks(args):
+    from . import jobs
+
+    rows = []
+    for kind, directory in TASK_DIRS.items():
+        if args.kind and kind != args.kind:
+            continue
+        root = Path(args.jobs_dir) / directory
+        for path in sorted(root.glob("*/status.json")):
+            state = jobs.read_status(path.parent)
+            row = dict(kind=kind, task_id=path.parent.name, status=state["status"])
+            if "workflow" in state:
+                row["workflow"] = state["workflow"]["status"]
+            for key in ("current", "best", "stop_reason", "gpu_hours", "train_seconds", "error"):
+                if key in state:
+                    row[key] = state[key]
+            rows.append(row)
+    return rows
+
+
+def events(args):
+    from . import jobs
+
+    if not 0 <= args.timeout <= 30 or args.offset < 0:
+        raise ValueError("timeout 须为 0 到 30 秒，offset 不能为负")
+    root = Path(args.jobs_dir) / TASK_DIRS[args.kind]
+    folder = jobs.job_dir(root, args.task_id)
+    deadline = time.monotonic() + args.timeout
+    path = folder / "events.jsonl"
+    rows, offset = [], args.offset
+    while True:
+        state = jobs.read_status(folder)
+        if path.exists():
+            with path.open("rb") as stream:
+                if offset > stream.seek(0, 2):
+                    raise ValueError("事件游标超出文件长度")
+                if offset:
+                    stream.seek(offset - 1)
+                    if stream.read(1) != b"\n":
+                        raise ValueError("事件游标须位于行首")
+                stream.seek(offset)
+                for _ in range(100):
+                    line = stream.readline()
+                    if not line.endswith(b"\n"):
+                        break
+                    rows.append(json.loads(line))
+                    offset = stream.tell()
+        live = state["status"] in ("queued", "running") or state.get("workflow", {}).get("status") in (
+            "registering", "evaluating", "activating")
+        if rows or not live or time.monotonic() >= deadline:
+            return dict(kind=args.kind, task_id=args.task_id, status=state["status"], events=rows,
+                        next_offset=offset)
+        time.sleep(0.2)

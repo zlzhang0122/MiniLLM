@@ -30,7 +30,8 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
             command=sys.executable, args=["-m", "minillm.mcp_server", "--tool", "train_submit",
                                           "--tool", "job_status", "--tool", "model_register",
                                           "--tool", "inference_run", "--tool", "evaluation_run",
-                                          "--tool", "resource_list", "--tool", "job_resume"],
+                                          "--tool", "resource_list", "--tool", "job_resume",
+                                          "--tool", "goal_submit", "--tool", "task_list"],
             env={"PYTHONPATH": os.environ.get("PYTHONPATH", "")},
         )
         with tempfile.TemporaryDirectory() as tmp, anyio.fail_after(90):
@@ -39,8 +40,13 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
                 actual = {t.name: t.inputSchema for t in (await client.list_tools()).tools}
                 expected = {t["name"]: t["inputSchema"] for t in tool_catalog(build()[1])
                             if t["name"] in {"train_submit", "job_status", "model_register", "inference_run",
-                                             "evaluation_run", "resource_list", "job_resume"}}
+                                             "evaluation_run", "resource_list", "job_resume", "goal_submit", "task_list"}}
                 self.assertEqual(actual, expected)
+                preview = await client.call_tool("goal_submit", dict(
+                    jobs_dir=tmp, goal_id="check", recipe="configs/workflows/search.yaml",
+                    registry=str(Path(tmp) / "registry.sqlite"), target_score=0.8, dry_run=True))
+                self.assertFalse(preview.isError, preview.content)
+                self.assertEqual(len(preview.structuredContent["data"]["plan"]["trials"]), 4)
                 inventory = await client.call_tool("resource_list", {"jobs_dir": tmp})
                 self.assertFalse(inventory.isError, inventory.content)
                 self.assertIn("gpus", inventory.structuredContent["data"])

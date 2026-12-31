@@ -22,15 +22,19 @@ def status(args):
     return jobs.read_status(directory(args))
 
 
-def trial(plan, row, preview):
+def trial(plan, row, preview, budget=None):
     recipe = plan["recipe"]
     training = recipe["training"]
     values = dict(training["arguments"], **row["parameters"])
     spec = dict(training=dict(training, arguments=values), suite=recipe["suite"],
                 max_tokens=recipe.get("max_tokens", 64),
                 mode="evaluate" if recipe.get("mode", "evaluate") == "evaluate" else "compare")
-    args = SimpleNamespace(job_id=row["job_id"], jobs_dir=plan["jobs_dir"], registry=plan["registry"],
+    args = SimpleNamespace(**plan.get("context", {}), job_id=row["job_id"], jobs_dir=plan["jobs_dir"], registry=plan["registry"],
                            wait=True, dry_run=preview, plan_hash=row.get("plan_hash"))
+    if training["name"] == "qwen3_submit":
+        args.validation_only = True
+    if budget is not None:
+        args.budget = budget
     return workflow.run_recipe(args, spec)
 
 
@@ -38,17 +42,19 @@ def preview(args, recipe):
     if not isinstance(recipe, dict) or recipe.keys() - {"training", "suite", "max_tokens", "mode", "grid", "metric"}:
         raise ValueError("实验需要工作流配方、grid 和可选的 metric")
     training = recipe.get("training")
-    if (not isinstance(training, dict) or training.get("name") not in ("train_submit", "distill_submit")
+    if (not isinstance(training, dict) or training.get("name") not in ("train_submit", "distill_submit", "qwen3_submit")
             or not isinstance(training.get("arguments"), dict) or "pause_after" in training["arguments"]):
-        raise ValueError("实验需要 train_submit 或 distill_submit 和 arguments，不能预设暂停")
+        raise ValueError("实验需要 train_submit、distill_submit 或 qwen3_submit 和 arguments，不能预设暂停")
     if recipe.get("mode", "evaluate") not in ("evaluate", "compare", "promote") or not recipe.get("suite"):
         raise ValueError("请指定 suite，模式须为 evaluate、compare 或 promote")
     metric = recipe.get("metric", "domain_pass")
     if metric not in ("domain_pass", "domain_exact", "keypoint_recall", "general_exact", "risk_rate"):
         raise ValueError("不支持的评测指标")
     grid = recipe.get("grid")
-    if not isinstance(grid, dict) or not grid or grid.keys() - {"lr", "epochs", "batch_size", "seed", "lora"}:
-        raise ValueError("grid 仅支持 lr、epochs、batch_size、seed、lora")
+    keys = {"lr", "epochs", "batch_size"}
+    keys.update({"rank"} if training["name"] == "qwen3_submit" else {"seed", "lora"})
+    if not isinstance(grid, dict) or not grid or grid.keys() - keys:
+        raise ValueError(f"grid 仅支持 {sorted(keys)}")
     for values in grid.values():
         if (not isinstance(values, list) or not values or any(type(v) not in (int, float, bool) for v in values)
                 or len(set(values)) != len(values)):
@@ -57,6 +63,8 @@ def preview(args, recipe):
         raise ValueError("单次实验最多 32 组参数")
     plan = dict(experiment_id=args.experiment_id, recipe=recipe, metric=metric,
                 jobs_dir=str(Path(args.jobs_dir).resolve()), registry=str(Path(args.registry).resolve()), trials=[])
+    if workflow.context(args):
+        plan["context"] = workflow.context(args)
     keys = sorted(grid)
     for i, values in enumerate(itertools.product(*(grid[k] for k in keys)), 1):
         row = dict(job_id=f"{args.experiment_id}-{i:03}", parameters=dict(zip(keys, values)))
@@ -67,6 +75,8 @@ def preview(args, recipe):
             raise ValueError(f"任务名已被其他计划使用：{row['job_id']}")
         inputs = dict(hashes=spec["hashes"], suite=spec["workflow"]["suite_sha256"],
                       baseline=spec["workflow"].get("baseline"))
+        if "model_hashes" in spec:
+            inputs["model_hashes"] = spec["model_hashes"]
         if plan.setdefault("inputs", inputs) != inputs:
             raise ValueError("各组训练输入、题集或基线不一致")
         row["plan_hash"] = result["plan_hash"]

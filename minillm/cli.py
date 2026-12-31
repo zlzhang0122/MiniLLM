@@ -115,7 +115,11 @@ def schema(parser):
             prop["minimum"] = 0
         if action.dest == "device":
             prop["pattern"] = resources.DEVICE_PATTERN
-        if action.dest == "lr":
+        if action.dest == "target_score":
+            prop.update(minimum=0, maximum=1)
+        if action.dest == "timeout" and action.type is int:
+            prop.update(minimum=0, maximum=30)
+        if action.dest in ("lr", "max_gpu_hours", "max_train_seconds", "max_cost", "gpu_hour_price"):
             prop["exclusiveMinimum"] = 0
         if action.choices:
             prop["enum"] = list(action.choices)
@@ -175,9 +179,13 @@ def parse_tool(commands, request):
     return parser.parse_args(argv)
 
 
+def tool_index(commands):
+    return {name.replace(" ", "_"): cmd for name, cmd in commands.items()}
+
+
 def tool_catalog(commands):
-    return [{"name": name.replace(" ", "_"), "description": cmd.description, "inputSchema": schema(cmd)}
-            for name, cmd in commands.items()]
+    return [{"name": name, "description": cmd.description, "inputSchema": schema(cmd)}
+            for name, cmd in tool_index(commands).items()]
 
 
 def build():
@@ -300,6 +308,8 @@ def build():
     cmd.add_argument("--stage", default="sft", choices=["cpt", "sft", "cpt-sft", "sft-dpo", "cpt-sft-dpo"],
                      help="按顺序执行的训练阶段")
     cmd.add_argument("--tensorboard", action="store_true", help="在任务目录记录 TensorBoard 指标")
+    for key in ("epochs", "batch-size", "rank", "lr"):
+        cmd.add_argument("--" + key, type=float if key == "lr" else positive, help="覆盖 Qwen3 training 参数")
     for name, description in [("train submit", "提交本地 MiniLLM 预训练或微调"),
                               ("distill submit", "提交 MiniLLM 字节模型回答位置蒸馏")]:
         cmd = register(name, description, jobs.submit)
@@ -358,6 +368,42 @@ def build():
             cmd.add_argument("--dry-run", action="store_true", help="预览所有参数组合和计划摘要")
             cmd.add_argument("--plan-hash", help="校验实验计划摘要")
             cmd.add_argument("--wait", action="store_true", help="前台执行新实验")
+    from . import goals
+    for action, description, handler in [
+        ("submit", "按目标分数与训练预算自适应搜索，仅推荐模型", goals.submit),
+        ("status", "查看训练目标进度及预算", goals.status),
+        ("pause", "在当前实验结束后暂停训练目标", goals.pause),
+        ("resume", "继续暂停或中断的训练目标", goals.resume),
+        ("report", "查看实验分析、停止原因和模型推荐", goals.report),
+    ]:
+        cmd = register(f"goal {action}", description, handler)
+        cmd.add_argument("--goal-id", required=True, help="目标名称")
+        cmd.add_argument("--jobs-dir", default="outputs/jobs", help="共享任务根目录")
+        if action == "submit":
+            registry_option(cmd)
+            cmd.add_argument("--recipe", required=True, help="包含候选参数网格与验证题集的 YAML")
+            cmd.add_argument("--target-score", required=True, type=float, help="目标指标，risk_rate 越低越好")
+            cmd.add_argument("--max-experiments", type=positive, default=10, help="最多执行的实验数")
+            cmd.add_argument("--max-gpu-hours", type=float, help="累计训练 GPU 卡时上限")
+            cmd.add_argument("--max-train-seconds", type=float, help="累计训练秒数上限，含 CPU")
+            cmd.add_argument("--max-cost", type=float, help="训练费用上限，需要 gpu_hour_price")
+            cmd.add_argument("--gpu-hour-price", type=float, help="每张 GPU 每小时价格，用于估算费用")
+            cmd.add_argument("--patience", type=positive, help="连续未改善次数上限")
+            cmd.add_argument("--strategy", choices=["auto", "grid"], default="auto", help="自适应或顺序搜索")
+            cmd.add_argument("--reuse-goal", help="优先复用相同输入的历史目标最佳参数")
+            cmd.add_argument("--dry-run", action="store_true", help="预览候选和预算")
+            cmd.add_argument("--plan-hash", help="校验预览摘要")
+        if action in ("submit", "resume"):
+            cmd.add_argument("--wait", action="store_true", help="等待目标结束")
+    cmd = register("task list", "统一查看训练、DAG、实验及目标任务", monitor.tasks)
+    cmd.add_argument("--jobs-dir", default="outputs/jobs", help="任务根目录")
+    cmd.add_argument("--kind", choices=list(monitor.TASK_DIRS), help="筛选任务类型")
+    cmd = register("task events", "按字节游标订阅任务状态变化", monitor.events)
+    cmd.add_argument("--jobs-dir", default="outputs/jobs", help="任务根目录")
+    cmd.add_argument("--kind", required=True, choices=list(monitor.TASK_DIRS), help="任务类型")
+    cmd.add_argument("--task-id", required=True, help="任务名称")
+    cmd.add_argument("--offset", type=int, default=0, help="上次返回的 next_offset")
+    cmd.add_argument("--timeout", type=int, default=0, help="等待新事件的秒数，0 到 30")
     cmd = register("queue list", "查看并发上限、运行中的任务及排队顺序和等待原因", dispatch.show)
     cmd.add_argument("--jobs-dir", default="outputs/jobs", help="共享队列的任务根目录")
     cmd = register("queue configure", "设置同一任务目录的并发训练任务上限", dispatch.configure)
@@ -443,7 +489,7 @@ def build():
     discover = verbs.add_parser("commands", help="列出所有操作")
     discover.add_argument("--json", action="store_true")
     discover.set_defaults(handler=lambda _: {name: p.description for name, p in commands.items()})
-    tools = {name.replace(" ", "_"): cmd for name, cmd in commands.items()}
+    tools = tool_index(commands)
     tools_parser = verbs.add_parser("tools", help="导出工具列表和输入 Schema")
     tools_parser.add_argument("--json", action="store_true")
     tools_parser.set_defaults(handler=lambda _: tool_catalog(commands))

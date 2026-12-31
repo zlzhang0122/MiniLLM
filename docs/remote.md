@@ -33,9 +33,9 @@ Qwen3 需要同时配置 configs、models、datasets，并在调用时显式传�
 
 | 角色 | 可用操作 |
 | --- | --- |
-| viewer | 查询插件、资源、队列、任务、指标、日志、诊断、服务状态 |
+| viewer | 查询插件、资源、队列、任务、指标、日志、诊断、服务状态、目标报告和编排进度 |
 | trainer | 继承 viewer，增加数据校验，训练、蒸馏、Qwen3 提交和暂停、恢复、取消 |
-| operator | 继承 trainer，增加并发上限、排队优先级、推理服务启停、工作流提交与恢复 |
+| operator | 继承 trainer，增加并发上限、排队优先级、推理服务启停、工作流与 DAG 提交和恢复、实验、目标训练和评测 |
 
 默认未配置租户时，所有用户共享任务、日志和服务，trainer 能控制其他用户的任务。不同信任域应使用独立的系统账号、
 目录和服务实例。管理 API 只监听 127.0.0.1，供受信任的团队内使用。推理服务有独立的本机端口，
@@ -77,7 +77,7 @@ minillm experiment submit --experiment-id search --recipe configs/workflows/sear
 ```
 
 启用多租户时，命令应使用 `--jobs-dir <root>/tenants/<租户名>/jobs` 和
-`--registry <root>/tenants/<租户名>/registry.sqlite`。实验和 DAG 仍由本地 CLI 或 MCP 提交。
+`--registry <root>/tenants/<租户名>/registry.sqlite`。实验和 DAG 也可通过远程工具提交。
 
 **手动切换**　默认关闭。单工作区在策略顶层设置 `"allow_model_switch": true`，多租户模式在指定租户的
 配置对象内设置，重启 API 后生效。该选项向 operator 开放 `model_activate` 和 `model_rollback`，
@@ -127,6 +127,43 @@ minillm experiment submit --experiment-id search --recipe configs/workflows/sear
   统计基于当前保留的记录，不计算历史 GPU 卡时或费用。
 - 隔离范围为管理 API 和协作式本地调度。拥有宿主文件访问权限的用户、直接访问推理端口的客户端、
   外部 torchrun 和 Slurm 作业不受这套租户访问控制约束。
+
+## 远程编排与目标训练
+
+管理员可在策略顶层或对应租户中加入以下字段。配方和嵌套引用由服务端维护，应检查数据来源与发布权限。
+普通工作流、实验和 DAG 中的 `promote` 可以激活模型，仅给需要发布权限的 operator 配置此类配方。
+目标配方只允许 evaluate 或 compare。
+
+```json
+{
+  "dags": {"daily": "configs/workflows/dag.yaml"},
+  "experiments": {"grid": "configs/workflows/search.yaml"},
+  "goals": {"search": "configs/workflows/search.yaml"},
+  "suites": {"validation": "configs/evaluation/flink.yaml"}
+}
+```
+
+- operator 使用 `dag_submit`、`experiment_submit`、`goal_submit`，分别从 dags、experiments、goals
+  选择 recipe 别名。先预览，再带原参数和返回的 plan_hash 提交。所有子任务继承 max_world_size 限制和租户目录。
+  operator 还可以调用 `dag_resume`、`goal_pause`、`goal_resume`。恢复时检查原训练上下文与服务端设置是否一致。
+- `evaluation_run` 和 `evaluation_compare` 仅对 operator 开放。显式指定 suites 中的 suite 别名和 models
+  中的 model 别名，对比时也要传 models 中的 baseline 别名。请使用可加载的权重目录或注册版本。
+  返回完整报告，不接受客户端输出路径。
+- 所有角色均可使用 `task_list`、`task_events`、`dag_status`、`experiment_status`、`goal_status` 和 `goal_report`。
+  远程错误包含 `error.type` 与 `error.message`。任务本身的结果请检查 `data.status`。
+
+```bash
+minillm-remote call --port 18090 <<'JSON'
+{"name":"goal_submit","arguments":{"goal_id":"daily","recipe":"search","target_score":0.85,"max_experiments":3,"dry_run":true}}
+JSON
+
+minillm-remote query --port 18090 --port 18091 <<'JSON'
+{"name":"task_list","arguments":{"kind":"goal"}}
+JSON
+```
+
+`query` 使用同一个 MINILLM_TOKEN 并发请求多个本地转发端口，按端口返回 data 或 error。它只接受只读查询。
+写操作用 `call --port` 明确选择一个节点。各节点保留自己的任务目录，查询结果不做跨节点去重。
 
 ## 开放自动化工作流
 

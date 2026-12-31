@@ -333,6 +333,8 @@ Agent 可通过 JSON 或 MCP 调用 `experiment_submit`，预览时传 `dry_run:
 用 `experiment_status` 轮询同一 `experiment_id`，用 `job_status` 查看 `current` 对应的训练任务。
 同名同计划重复提交返回已有状态。实验记录位于任务根目录的 `.experiments/<实验名>/status.json`。
 
+- Qwen3 使用 `qwen3_submit`，网格支持 `lr`、`epochs`、`batch_size` 和 LoRA `rank`。
+  搜索只读取训练与验证数据，跳过内置的 sft/test.jsonl 评测。独立提交 Qwen3 训练仍保留原有测试集评测。
 - 使用 `train_submit` 或 `distill_submit`。在工作流配方中添加 `grid`，可搜索 `lr`、`epochs`、
   `batch_size`、`seed` 和微调的 `lora`。网格值覆盖同名训练参数。按参数名排序后依列表顺序组合，
   每次最多 32 组，依次进入本地队列。各任务名从 `search-001` 开始，独立注册模型并保存评测报告。
@@ -342,6 +344,56 @@ Agent 可通过 JSON 或 MCP 调用 `experiment_submit`，预览时传 `dry_run:
   `ranking` 列出入选版本，`best` 是第一名。仅 `promote` 会在全部评测完成且基线未变时激活第一名，
   可配合 `--follow-active` 自动部署。全部未达标时返回 `rejected`。训练、评测失败或中途暂停会终止实验，
   已完成的报告会保留。仅向受信任且有训练、注册和发布权限的客户端开放提交工具。
+
+### 按目标和预算自主训练
+
+Agent 指定目标分数、训练预算和允许搜索的配方。下面使用已有的 [CPU 搜索配方](configs/workflows/search.yaml)，
+在 4 组候选中最多尝试 3 组。示例数据仅用于检查流程，0.85 是停止条件，不能保证达到。
+
+```bash
+minillm goal submit --goal-id flink-demo --recipe configs/workflows/search.yaml \
+  --target-score 0.85 --max-experiments 3 --patience 2 --max-train-seconds 120 \
+  --registry outputs/goal-demo.sqlite --dry-run --json
+```
+
+如需训练 Qwen3，可安装 qwen3 可选依赖，将 [Qwen3 目标配方](configs/workflows/qwen3-goal.yaml) 中的
+`model` 替换为本地基座目录，检查训练数据和题集后改用该配方。它搜索学习率、LoRA rank 和批大小，
+并在搜索后单独复核 Flink 保留集。设备为 auto，无 GPU 时会使用 CPU，建议同时设置训练秒数上限。
+
+确认预览后，把 `--dry-run` 换成 `--plan-hash <返回的摘要>` 提交。可增加 `--wait` 前台运行。
+同名同计划提交返回已有记录。JSON 和 MCP 使用 `goal_submit`、`goal_status`、`goal_report`、
+`goal_pause`、`goal_resume`。远程请求使用[服务端配方别名](docs/remote.md#远程编排与目标训练)。
+
+```bash
+minillm task list --kind goal --json
+minillm goal status --goal-id flink-demo --json
+minillm task events --kind goal --task-id flink-demo --offset 0 --timeout 20 --json
+minillm goal report --goal-id flink-demo --json
+```
+
+- 目标沿用实验配方。默认 `--strategy auto` 先跑第一组，再选择与当前最优组合在各参数排序中距离之和最小的候选。
+  距离相同时参考各参数值已观测的平均分。优先选择通过门槛的模型作为参照。`--strategy grid` 按原始顺序执行。
+  `--reuse-goal <已结束的目标名>` 在输入摘要、基线和指标相同且原推荐参数仍在网格内时，优先重试它。
+  不沿用旧分数。每次只运行一个候选，便于根据结果调整下一次选择。
+- `evaluate` 模式只看验证题集的主指标。`compare` 要求已有激活基线，只有通过配方题集门槛的候选可以推荐。
+  `risk_rate` 达到或低于目标即停止，其他指标达到或超过目标即停止。`promote` 不能用于目标训练。
+  目标不切换激活版本，正式发布应由有权限的操作者另行审核。
+- 可在配方顶层添加 `holdout: path/to/final.yaml`。预览检查其摘要、格式以及与验证集的同文问题重复。
+  搜索结束后只对最佳候选做一次保留集复核，结果不会反馈给搜索。`compare` 复核未通过会撤回推荐。
+  训练集去重、语义重合和跨目标重复使用保留集仍需数据负责人检查。
+- `--max-experiments` 默认 10，候选总数最多 32。`--patience N` 在连续 N 次未改善时停止。
+  可同时设置 `--max-train-seconds 1800`、`--max-gpu-hours 8`、`--gpu-hour-price 3 --max-cost 24`。
+  费用按用户提供的单卡小时价格估算，币种由用户决定。按实际预约卡数乘训练用时累计，CPU 不消耗卡时。
+  从资源分配后到训练导出结束计时，包含训练内验证，排队、外部题集评测和复核不计。
+  到期后在下一次取消检查停止，可能有单步超时，不提供硬实时限额。预算按目标独立累计。
+- `goal pause` 在候选之间暂停，`goal resume` 保留已有结果和用量。请勿直接暂停目标的子任务。
+  协调进程中断后可恢复已完成的候选。如果训练本身中断且没有可信的完整用量，目标会失败，需核对用量后另建目标。
+- 状态文件位于 `<jobs-dir>/.goals/<goal-id>/status.json`。`succeeded` 表示验证目标达成，
+  `exhausted` 表示用尽候选、次数、耐心或预算，仍可能有可供参考的最佳版本。`stop_reason` 说明停止原因。
+  每个结果包含评测报告路径、参数、分数、用量和最近 1000 步内的损失变化。验证损失回升同时训练损失降低时，
+  `possible_overfit` 提示可能过拟合。`recommendation` 为注册版本引用，无可推荐版本时为 null。
+- `task list` 汇总同一任务根目录中的 job、dag、experiment 和 goal。`task events` 每次读取最多 100 条状态事件。
+  后续请求使用返回的 `next_offset`，`timeout` 可设 0 到 30 秒等待新事件。原始训练指标仍由 `job metrics` 提供。
 
 ### DAG 工作流编排
 
@@ -358,7 +410,7 @@ minillm dag status --dag-id demo --json
 本地 JSON 和 MCP 工具为 `dag_submit`、`dag_status`、`dag_resume`。
 先传 `dry_run: true` 检查依赖和训练计划，提交时移除该字段并传入返回的 `plan_hash`。
 默认后台运行，提交和恢复时均可传 `--wait`。仅向可信且具有相应工作流发布权限的客户端开放。
-远程管理 API 暂未开放 DAG 工具。
+远程管理 API 通过 [dags 别名](docs/remote.md#远程编排与目标训练) 开放提交。
 
 - `nodes` 以节点名为键。每个 `recipe` 指向一个工作流 YAML，`needs` 列出直接依赖。
   缺失依赖和循环依赖会在执行前报错。顶层 `max_parallel` 默认 2，排队中的节点也占用并发名额。

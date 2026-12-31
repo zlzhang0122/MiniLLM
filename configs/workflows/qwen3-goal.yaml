@@ -1,0 +1,18 @@
+# 将 model 替换为已下载的本地 Qwen3 基座目录。
+training:
+  name: qwen3_submit
+  arguments:
+    config: configs/training/qwen3.yaml
+    model: /models/Qwen3-1.7B
+    dataset: data/bigdata
+    device: auto
+    stage: sft
+grid:
+  lr: [0.0001, 0.00005]
+  rank: [8, 16]
+  batch_size: [2, 1]
+metric: domain_pass
+suite: configs/evaluation/flink.yaml
+holdout: configs/evaluation/flink_holdout_v1.yaml
+mode: evaluate
+max_tokens: 64

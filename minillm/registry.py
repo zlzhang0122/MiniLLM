@@ -48,7 +48,7 @@ def summarize(folder):
     adapter = json.loads((folder / "adapter_config.json").read_text())
     scores = {}
     protocol = [report["config"]["max_new_tokens"]]
-    for split in ("validation", "test"):
+    for split in (("validation",) if report.get("validation_only") else ("validation", "test")):
         values = report["after_" + split]
         examples = [(x["question"], x["expected"]) for x in values["examples"]]
         if not examples:
